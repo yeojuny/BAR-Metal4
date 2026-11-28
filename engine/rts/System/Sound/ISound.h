@@ -25,6 +25,7 @@ public:
 	static void Shutdown(bool reload);
 	static bool IsInitialized() { return (singleton != nullptr); }
 	static inline ISound* GetInstance() { return singleton; }
+	bool IsNullOutput() const;
 
 
 	virtual ~ISound() {}

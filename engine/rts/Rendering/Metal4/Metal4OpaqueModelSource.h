@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "Metal4OpaqueModelMRT.h"
+#include "Metal4MRTFrontier209.h"
 #include "Metal4EngineModelForward.h"
 #include "Metal4AlphaPass166Policy.h"
 #include <functional>
@@ -34,6 +35,8 @@ public:
 	// forward bodies remain Unknown; no lifecycle or source ordinal is consumed.
 	ModelPhaseExecution165 InspectPhaseExecution165(size_t,const NativeOpaqueModelFrame* invocation,
 		uint64_t actualDrawFrame,uint64_t actualSubmission)const;
+	bool CanScopeFirstPair220()const;
+ void EncodeFirstMRTScoped220(id<MTL4CommandBuffer>);
 	void EncodeMRTPhase(size_t,id<MTL4CommandBuffer>);
 	// End the scene encoder before dependencies; resume the same scene targets
 	// with Load before EncodeForwardPhase. No source callback is replayed.
@@ -56,7 +59,7 @@ private:
 		CUSSourceGPU&,EngineModelDeferredGPU&,EngineModelForwardGPU&,
 		std::shared_ptr<const NativeOpaqueModelFrame>,const CUSSourceTarget&,
 		const EngineDeferredGeometryProvider&,const CUSSourceImageProvider&,
-		uint64_t,uint64_t,bool,double&,const NativeTextureRegistry*);
+		uint64_t,uint64_t,bool,double&,const MRTFrontier209*);
 };
 
 // Prepare all actual MRT phases first, so every consumer sees its six fulfilled
@@ -66,5 +69,5 @@ std::unique_ptr<PreparedOpaqueModelSource> PrepareOpaqueModelSource(RuntimeLease
 	std::shared_ptr<const NativeOpaqueModelFrame>,const CUSSourceTarget& actualForwardTarget,
 	const EngineDeferredGeometryProvider&,const CUSSourceImageProvider&,
 	uint64_t actualDrawFrame,uint64_t actualSubmission,bool validation,double& milliseconds,
- const NativeTextureRegistry* sealedMainRegistry209=nullptr);
+ const MRTFrontier209* sealedMainRegistry209=nullptr);
 } // namespace rendering::metal4

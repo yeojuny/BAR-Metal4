@@ -1,0 +1,746 @@
+--- a/language/en/units.json
++++ b/language/en/units.json
+@@ -979,7 +979,8 @@
+ 			"xmasball2_3": "Xmas ball",
+ 			"xmasball2_4": "Xmas ball",
+ 			"xmasball2_5": "Xmas ball",
+-			"xmasball2_6": "Xmas ball"
++			"xmasball2_6": "Xmas ball",
++			"cosmeticitem": "Cosmetic"
+ 		},
+ 		"descriptions": {
+ 			"legsplab": "Constructs Seaplanes",
+@@ -1954,7 +1955,8 @@
+ 			"xmasball2_3": "Xmas ball",
+ 			"xmasball2_4": "Xmas ball",
+ 			"xmasball2_5": "Xmas ball",
+-			"xmasball2_6": "Xmas ball"
++			"xmasball2_6": "Xmas ball",
++			"cosmeticitem": "Wearable Cosmetic Item. Capturable."
+ 		}
+ 	}
+ }
+--- a/luarules/configs/barb/stable/config/behaviour.json
++++ b/luarules/configs/barb/stable/config/behaviour.json
+@@ -682,8 +682,8 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"armcarry": {
+-		"role": ["support", "heavy"],
++	"armantiship": {
++		"role": ["support"],
+ 		"retreat": 0.75
+ 	},
+ 	"armmship": {
+@@ -945,7 +945,7 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"corcarry": {
++	"corantiship": {
+ 		"role": ["support", "heavy"],
+ 		"retreat": 0.75
+ 	},
+--- /dev/null
++++ b/luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json
+@@ -0,0 +1,73 @@
++{
++  "porcupine": {
++    "unit": {
++      "legion": [
++        "leglht",
++        "legtl",
++        "legrl",
++        "legmg",
++        "leghive",
++        "legdtr",
++        "legrhapsis",
++        "leglupara",
++        "legapopupdef",
++        "leghive",
++        "legflak",
++        "legacluster",
++        "legbastion",
++        "legcluster",
++        "legabm",
++        "legrad",
++        "legjam",
++        "legestor",
++        "legmstor",
++        "legadvsol",
++        "legnanotc",
++        "legarad",
++        "legtarg",
++        "legadvestore",
++        "legperdition",
++        "legajam",
++        "legfus",
++        "legsolar",
++        "legdeflector",
++        "legnavaldefturret",
++        "leganavalaaturret",
++        "leganavaltorpturret",
++        "leganavaldefturret"
++      ]
++    }
++  },
++  "behaviour": {
++    "legnavaldefturret": {
++      "limit": 3,
++      "power": 1.0,
++      "role": [
++        "static"
++      ],
++      "since": 360,
++      "threat": {
++        "air": 0.0,
++        "default": 0.0,
++        "surf": 0.0,
++        "water": 0.0
++      }
++    }
++  },
++  "building": {
++    "class_land": {
++      "naval_balance_leg_hvy": {
++        "radius": 8,
++        "type": [
++          "circle",
++          "def_low"
++        ]
++      }
++    },
++    "instance": {
++      "naval_balance_leg_hvy": [
++        "legnavaldefturret"
++      ]
++    }
++  }
++}
+--- a/luarules/configs/barb/stable/config/easy/behaviour.json
++++ b/luarules/configs/barb/stable/config/easy/behaviour.json
+@@ -697,8 +697,8 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"armcarry": {
+-		"role": ["support", "heavy"],
++	"armantiship": {
++		"role": ["support"],
+ 		"retreat": 0.75
+ 	},
+ 	"armmship": {
+@@ -963,7 +963,7 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"corcarry": {
++	"corantiship": {
+ 		"role": ["support", "heavy"],
+ 		"retreat": 0.75
+ 	},
+--- a/luarules/configs/barb/stable/config/easy/factory.json
++++ b/luarules/configs/barb/stable/config/easy/factory.json
+@@ -178,7 +178,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armcarry", "armmship", "armbats", "armepoch"],
++		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armantiship", "armmship", "armbats", "armepoch"],
+ 		"land": {
+ 			"tier0": [ 0.57,       0.12,      0.00,     0.19,      0.00,       0.06,       0.06,      0.00],
+ 			"tier1": [ 0.35,       0.11,      0.04,     0.07,      0.04,       0.14,       0.18,      0.07]
+@@ -431,7 +431,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corcarry", "cormship", "corbats", "corblackhy"],
++		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corantiship", "cormship", "corbats", "corblackhy"],
+ 		"land": {
+ 			"tier0": [ 0.01,       0.28,       0.00,      0.43,      0.00,       0.14,       0.14,      0.00],
+ 			"tier1": [ 0.02,       0.16,       0.05,      0.11,      0.05,       0.22,       0.28,      0.11]
+--- a/luarules/configs/barb/stable/config/factory.json
++++ b/luarules/configs/barb/stable/config/factory.json
+@@ -182,7 +182,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armcarry", "armmship", "armbats", "armepoch"],
++		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armantiship", "armmship", "armbats", "armepoch"],
+ 		"land": {
+ 			"tier0": [ 0.57,       0.12,      0.00,     0.19,      0.00,       0.06,       0.06,      0.00],
+ 			"tier1": [ 0.35,       0.11,      0.04,     0.07,      0.04,       0.14,       0.18,      0.07]
+@@ -438,7 +438,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corcarry", "cormship", "corbats", "corblackhy"],
++		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corantiship", "cormship", "corbats", "corblackhy"],
+ 		"land": {
+ 			"tier0": [ 0.01,       0.28,       0.00,      0.43,      0.00,       0.14,       0.14,      0.00],
+ 			"tier1": [ 0.02,       0.16,       0.05,      0.11,      0.05,       0.22,       0.28,      0.11]
+--- a/luarules/configs/barb/stable/config/hard/behaviour.json
++++ b/luarules/configs/barb/stable/config/hard/behaviour.json
+@@ -1380,7 +1380,7 @@
+ 			"retreat": 0.75,
+             "limit": 3
+ 		},
+-		"armcarry": {
++		"armantiship": {
+ 			"role": ["support"],
+ 			"retreat": 0.75,
+             "limit": 2
+@@ -1609,6 +1609,9 @@
+ 
+ 		// 	CORTEX ADV VELICLE PLANT
+ 		"corseal": {
++			"role": ["raider"]
++		},
++		"corsala": {
+ 			"role": ["raider"]
+ 		},
+ 		"corparrow": {
+@@ -1721,7 +1724,7 @@
+ 			"role": ["support"],
+ 			"retreat": 0.75
+ 		},
+-		"corcarry": {
++		"corantiship": {
+ 			"role": ["support"],
+ 			"retreat": 0.75,
+             "limit": 2
+@@ -1792,6 +1795,10 @@
+ 			"role": ["heavy", "air"],
+ 			"retreat": 0.4
+ 		},
++		"corcrwh": {
++			"role": ["heavy", "air"],
++			"retreat": 0.4
++		},
+ 
+ 
+ 
+@@ -1829,7 +1836,7 @@
+ 
+ 		// RAPTORS --------------------------------------------------------------------
+         
+-		"raptor_queen_epiq": {
++		"raptor_queen_epic": {
+ 			"role": ["super"],
+             "threat": {"air":0.0, "water":0.0, "surf": 0.01},
+ 			"retreat": 0.8
+--- a/luarules/configs/barb/stable/config/hard/build_chain_leg.json
++++ b/luarules/configs/barb/stable/config/hard/build_chain_leg.json
+@@ -8,12 +8,12 @@
+ 						"legnanotc",		"legarad",					"legtarg",		"legadvestore", "legperdition",	"legajam",		"legfus",     	"legsolar",     "legdeflector", "legfmg",
+ 					
+ 					//Sea Defenses
+-						"leganavalaaturret", "leganavalatorpturret", 	"leganavaldefturret"]
++						"leganavalaaturret", "leganavaltorpturret", 	"leganavaldefturret"]
+ 		},
+ 		
+ 	// Actual number of defences per cluster bounded by income - the order of defenses that should be build with numbers as above.
+ 	"land":  [0, 3, 5, 6, 4, 8, 10, 12],
+-	"water": [29, 29, 30, 31, 31, 32, 32, 32, 33, 33, 33],
++	"water_by_side": {"legion": [29, 29, 30, 31, 31, 32, 32, 32]},
+ 	"prevent": 1,  // number of preventive defences
+ 	"amount": {  // income bound factor
+ 		"offset": [-2.0, 2.0],
+--- a/luarules/configs/barb/stable/config/hard/factory.json
++++ b/luarules/configs/barb/stable/config/hard/factory.json
+@@ -254,7 +254,7 @@
+ 
+ 		"income_tier": [50, 100],
+ 
+-		"unit":      ["armacsub", "armmls", "armsjam", "armsubk", "armserp", "armaas", "armcrus", "armcarry", "armmship", "armbats", "armepoch"],
++		"unit":      ["armacsub", "armmls", "armsjam", "armsubk", "armserp", "armaas", "armcrus", "armantiship", "armmship", "armbats", "armepoch"],
+ 
+ 		"water": {
+ 			"tier0": [ 0.20,        0.05,      0.05,    0.10,      0.00,       0.01,      0.50,      0.00,      0.20,        0.10,        0.00],
+@@ -476,7 +476,7 @@
+ 
+ 		"income_tier": [30, 60],
+ 
+-		"unit":      ["coracv", "correap", "corgol", "cormart", "corsent", "corvroc", "corban", "cortrem", "cormabm",	"corvrad",	"coreter",	"corseal",	"corparrow"],
++		"unit":      ["coracv", "correap", "corgol", "cormart", "corsent", "corvroc", "corban", "cortrem", "cormabm",	"corvrad",	"coreter",	"corsala",	"corparrow"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.30,     0.35,      0.01,     0.20,      0.00,      0.04,      0.10,     0.00,      0.00,		0.03,		0.00,		0.00,		0.00],
+@@ -578,7 +578,7 @@
+ 
+ 		"income_tier": [50],
+ 
+-		"unit":      ["coraca", "corvamp", "corawac", "corhurc", "corape", "corcrw"],
++		"unit":      ["coraca", "corvamp", "corawac", "corhurc", "corape", "corcrwh"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.10,     0.20,       0.15,      0.05,       0.40,      0.00],
+@@ -617,7 +617,7 @@
+ 
+ 		"income_tier": [50, 100],
+ 
+-		"unit":      ["coracsub", "cormls",  "corsjam",  "corshark", "corssub",  "corarch", "corcrus", "corcarry", "cormship", "corbats", "corblackhy"],
++		"unit":      ["coracsub", "cormls",  "corsjam",  "corshark", "corssub",  "corarch", "corcrus", "corantiship", "cormship", "corbats", "corblackhy"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.20,     	0.05,		0.05,		0.20,		0.00,       0.01,      0.40,       0.00,      0.15,      0.20,      0.00],
+@@ -674,7 +674,7 @@
+ 
+ 		"income_tier": [30],
+ 
+-		"unit":      ["cormuskrat", "corgarp", "corseal", "corparrow", "corcrash", "coraak"],
++		"unit":      ["cormuskrat", "corgarp", "corsala", "corparrow", "corcrash", "coraak"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.10,        0.00,       0.30,       0.00,       0.00,       0.00],
+--- /dev/null
++++ b/luarules/configs/barb/stable/config/hard/factory_scav_units.json
+@@ -0,0 +1,15 @@
++// Keep the original Archaic Dragon production policy when Scav units for players are enabled.
++{
++	"factory": {
++		"coraap": {
++			"unit": [
++				"coraca",
++				"corvamp",
++				"corawac",
++				"corhurc",
++				"corape",
++				"corcrw"
++			]
++		}
++	}
++}
+--- a/luarules/configs/barb/stable/config/hard_aggressive/behaviour.json
++++ b/luarules/configs/barb/stable/config/hard_aggressive/behaviour.json
+@@ -1379,7 +1379,7 @@
+ 			"retreat": 0.75,
+             "limit": 3
+ 		},
+-		"armcarry": {
++		"armantiship": {
+ 			"role": ["support"],
+ 			"retreat": 0.75,
+             "limit": 2
+@@ -1608,6 +1608,9 @@
+ 
+ 		// 	CORTEX ADV VELICLE PLANT
+ 		"corseal": {
++			"role": ["raider"]
++		},
++		"corsala": {
+ 			"role": ["raider"]
+ 		},
+ 		"corparrow": {
+@@ -1720,7 +1723,7 @@
+ 			"role": ["support"],
+ 			"retreat": 0.75
+ 		},
+-		"corcarry": {
++		"corantiship": {
+ 			"role": ["support"],
+ 			"retreat": 0.75,
+             "limit": 2
+@@ -1791,6 +1794,10 @@
+ 			"role": ["heavy", "air"],
+ 			"retreat": 0.4
+ 		},
++		"corcrwh": {
++			"role": ["heavy", "air"],
++			"retreat": 0.4
++		},
+ 
+ 
+ 
+@@ -1828,7 +1835,7 @@
+ 
+ 		// RAPTORS --------------------------------------------------------------------
+         
+-		"raptor_queen_epiq": {
++		"raptor_queen_epic": {
+ 			"role": ["super"],
+             "threat": {"air":0.0, "water":0.0, "surf": 0.01},
+ 			"retreat": 0.8
+--- a/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json
++++ b/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json
+@@ -8,12 +8,12 @@
+ 						"legnanotc",		"legarad",					"legtarg",		"legadvestore", "legperdition",	"legajam",		"legfus",     	"legsolar",     "legdeflector", "legfmg",
+ 					
+ 					//Sea Defenses
+-						"leganavalaaturret", "leganavalatorpturret", 	"leganavaldefturret"]
++						"leganavalaaturret", "leganavaltorpturret", 	"leganavaldefturret"]
+ 		},
+ 		
+ 	// Actual number of defences per cluster bounded by income - the order of defenses that should be build with numbers as above.
+ 	"land":  [0, 3, 5, 6, 4, 8, 10, 12],
+-	"water": [29, 29, 30, 31, 31, 32, 32, 32, 33, 33, 33],
++	"water_by_side": {"legion": [29, 29, 30, 31, 31, 32, 32, 32]},
+ 	"prevent": 1,  // number of preventive defences
+ 	"amount": {  // income bound factor
+ 		"offset": [-2.0, 2.0],
+--- a/luarules/configs/barb/stable/config/hard_aggressive/factory.json
++++ b/luarules/configs/barb/stable/config/hard_aggressive/factory.json
+@@ -254,7 +254,7 @@
+ 
+ 		"income_tier": [50, 100],
+ 
+-		"unit":      ["armacsub", "armmls", "armsjam", "armsubk", "armserp", "armaas", "armcrus", "armcarry", "armmship", "armbats", "armepoch"],
++		"unit":      ["armacsub", "armmls", "armsjam", "armsubk", "armserp", "armaas", "armcrus", "armantiship", "armmship", "armbats", "armepoch"],
+ 
+ 		"water": {
+ 			"tier0": [ 0.20,        0.05,      0.05,    0.10,      0.00,       0.01,      0.50,      0.00,      0.20,        0.10,        0.00],
+@@ -476,7 +476,7 @@
+ 
+ 		"income_tier": [30, 60],
+ 
+-		"unit":      ["coracv", "correap", "corgol", "cormart", "corsent", "corvroc", "corban", "cortrem", "cormabm",	"corvrad",	"coreter",	"corseal",	"corparrow"],
++		"unit":      ["coracv", "correap", "corgol", "cormart", "corsent", "corvroc", "corban", "cortrem", "cormabm",	"corvrad",	"coreter",	"corsala",	"corparrow"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.30,     0.35,      0.01,     0.20,      0.00,      0.04,      0.10,     0.00,      0.00,		0.03,		0.00,		0.00,		0.00],
+@@ -578,7 +578,7 @@
+ 
+ 		"income_tier": [50],
+ 
+-		"unit":      ["coraca", "corvamp", "corawac", "corhurc", "corape", "corcrw"],
++		"unit":      ["coraca", "corvamp", "corawac", "corhurc", "corape", "corcrwh"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.10,     0.20,       0.15,      0.05,       0.40,      0.00],
+@@ -617,7 +617,7 @@
+ 
+ 		"income_tier": [50, 100],
+ 
+-		"unit":      ["coracsub", "cormls",  "corsjam",  "corshark", "corssub",  "corarch", "corcrus", "corcarry", "cormship", "corbats", "corblackhy"],
++		"unit":      ["coracsub", "cormls",  "corsjam",  "corshark", "corssub",  "corarch", "corcrus", "corantiship", "cormship", "corbats", "corblackhy"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.20,     	0.05,		0.05,		0.20,		0.00,       0.01,      0.40,       0.00,      0.15,      0.20,      0.00],
+@@ -674,7 +674,7 @@
+ 
+ 		"income_tier": [30],
+ 
+-		"unit":      ["cormuskrat", "corgarp", "corseal", "corparrow", "corcrash", "coraak"],
++		"unit":      ["cormuskrat", "corgarp", "corsala", "corparrow", "corcrash", "coraak"],
+ 
+ 		"land": {
+ 			"tier0": [ 0.10,        0.00,       0.30,       0.00,       0.00,       0.00],
+--- /dev/null
++++ b/luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json
+@@ -0,0 +1,15 @@
++// Keep the original Archaic Dragon production policy when Scav units for players are enabled.
++{
++	"factory": {
++		"coraap": {
++			"unit": [
++				"coraca",
++				"corvamp",
++				"corawac",
++				"corhurc",
++				"corape",
++				"corcrw"
++			]
++		}
++	}
++}
+--- a/luarules/configs/barb/stable/config/medium/behaviour.json
++++ b/luarules/configs/barb/stable/config/medium/behaviour.json
+@@ -673,8 +673,8 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"armcarry": {
+-		"role": ["support", "heavy"],
++	"armantiship": {
++		"role": ["support"],
+ 		"retreat": 0.75
+ 	},
+ 	"armmship": {
+@@ -935,7 +935,7 @@
+ 		"role": ["assault", "skirmish"],
+ 		"attribute": ["anti_sub"]
+ 	},
+-	"corcarry": {
++	"corantiship": {
+ 		"role": ["support", "heavy"],
+ 		"retreat": 0.75
+ 	},
+--- a/luarules/configs/barb/stable/config/medium/factory.json
++++ b/luarules/configs/barb/stable/config/medium/factory.json
+@@ -181,7 +181,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armcarry", "armmship", "armbats", "armepoch"],
++		"unit":      ["armacsub", "armsubk", "armaas", "armcrus", "armantiship", "armmship", "armbats", "armepoch"],
+ 		"land": {
+ 			"tier0": [ 0.57,       0.12,      0.00,     0.19,      0.00,       0.06,       0.06,      0.00],
+ 			"tier1": [ 0.35,       0.11,      0.04,     0.07,      0.04,       0.14,       0.18,      0.07]
+@@ -437,7 +437,7 @@
+ 		"importance": [0.0, 0.6],
+ 		"require_energy": true,
+ 		"income_tier": [70],
+-		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corcarry", "cormship", "corbats", "corblackhy"],
++		"unit":      ["coracsub", "corshark", "corarch", "corcrus", "corantiship", "cormship", "corbats", "corblackhy"],
+ 		"land": {
+ 			"tier0": [ 0.01,       0.28,       0.00,      0.43,      0.00,       0.14,       0.14,      0.00],
+ 			"tier1": [ 0.02,       0.16,       0.05,      0.11,      0.05,       0.22,       0.28,      0.11]
+--- a/luarules/configs/barb/stable/script/common.as
++++ b/luarules/configs/barb/stable/script/common.as
+@@ -264,7 +264,7 @@
+ 		// Armed Legion static defenses
+ 		"leglht", "legtl", "legrl", "legmg", "leghive", "legdtr", "legrhapsis", "leglupara",
+ 		"legapopupdef", "legflak", "legacluster", "legbastion", "legcluster", "legabm", "legtarg",
+-		"legfmg", "legperdition", "leglrpc", "leganavalaaturret", "leganavalatorpturret", "leganavaldefturret"
++		"legfmg", "legperdition", "leglrpc", "leganavalaaturret", "leganavaltorpturret", "leganavaldefturret"
+ 	};
+ 
+ 	SetFireStateForUnits(units, 3);
+--- a/luarules/configs/barb/stable/script/hard/init.as
++++ b/luarules/configs/barb/stable/script/hard/init.as
+@@ -19,12 +19,15 @@
+ 		AiLog("Inserting Legion");
+ 		Side::LEGION = aiSideMasker.GetTypeMask("legion");
+ 		data.profile.insertAt(data.profile.length(), {"behaviour_leg", "build_chain_leg", "commander_leg", "economy_leg", "factory_leg"});
++		if (string(aiSetupMgr.GetModOptions()["naval_balance_tweaks"]) == "1") {
++			data.profile.insertAt(data.profile.length(), {"build_chain_leg_naval_balance"});
++		}
+ 	} else {
+ 		AiLog("Ignoring Legion");
+ 	}
+ 	if (string(aiSetupMgr.GetModOptions()["scavunitsforplayers"]) == "1") {
+ 		AiLog("Inserting Scav Units");
+-		data.profile.insertAt(data.profile.length(), {"behaviour_scav_units"});
++		data.profile.insertAt(data.profile.length(), {"behaviour_scav_units", "factory_scav_units"});
+ 	} else {
+ 		AiLog("Ignoring Scav Units");
+ 	}
+--- a/luarules/configs/barb/stable/script/hard_aggressive/init.as
++++ b/luarules/configs/barb/stable/script/hard_aggressive/init.as
+@@ -19,12 +19,15 @@
+ 		AiLog("Inserting Legion");
+ 		Side::LEGION = aiSideMasker.GetTypeMask("legion");
+ 		data.profile.insertAt(data.profile.length(), {"behaviour_leg", "build_chain_leg", "commander_leg", "economy_leg", "factory_leg"});
++		if (string(aiSetupMgr.GetModOptions()["naval_balance_tweaks"]) == "1") {
++			data.profile.insertAt(data.profile.length(), {"build_chain_leg_naval_balance"});
++		}
+ 	} else {
+ 		AiLog("Ignoring Legion");
+ 	}
+ 	if (string(aiSetupMgr.GetModOptions()["scavunitsforplayers"]) == "1") {
+ 		AiLog("Inserting Scav Units");
+-		data.profile.insertAt(data.profile.length(), {"behaviour_scav_units"});
++		data.profile.insertAt(data.profile.length(), {"behaviour_scav_units", "factory_scav_units"});
+ 	} else {
+ 		AiLog("Ignoring Scav Units");
+ 	}
+--- a/luaui/widgets/cmd_context_build.lua
++++ b/luaui/widgets/cmd_context_build.lua
+@@ -99,7 +99,7 @@
+ 	{ "leglht", "legtl" },
+ 	{ "leghive", "legfhive" },
+ 	{ "legnanotc", "legnanotcplat" },
+-	{ "legvp", "legamsub" },
++	{ "legvp", "legamphlab" },
+ 	{ "leggeo", "leguwgeo" },
+ 	--{'cortarg','corfatf'}, --asym pairs cannot overlap with core placeholders
+ 	--{'cormmkr','coruwmmm'},
+--- a/luaui/widgets/map_start_position_suggestions.lua
++++ b/luaui/widgets/map_start_position_suggestions.lua
+@@ -598,7 +598,9 @@
+ local function drawAllStartLocations()
+ 	glPushAttrib(GL.ALL_ATTRIB_BITS)
+ 	glResetState()
+-	glUseShader(0)
++	if glUseShader then
++		glUseShader(0)
++	end
+ 	glTexture(false)
+ 	glBlending(GL.SRC_ALPHA, GL.ONE_MINUS_SRC_ALPHA)
+ 	glDepthTest(false)
+--- a/modinfo.lua
++++ b/modinfo.lua
+@@ -2,7 +2,7 @@
+ 	name = "Beyond All Reason",
+ 	description = "Beyond All Reason",
+ 	shortName = "BYAR", -- 'BAR' is used by original bar project still
+-	version = "test-31691-a617033-native220-defaults01",
++	version = "test-31691-a617033-native220-official-logfix07",
+ 	mutator = "Local08 intent-restored source corrections",
+ 	game = "Beyond All Reason",
+ 	shortGame = "BYAR",
+--- a/units/other/hats/commander_cosmetics.lua
++++ b/units/other/hats/commander_cosmetics.lua
+@@ -48,6 +48,7 @@
+ 
+ -- Pirate
+ units.cor_hat_pirate = table.copy(def)
++units.cor_hat_pirate.customparams.i18nfromunit = "cosmeticitem"
+ units.cor_hat_pirate.objectname = "hats/cor_hat_pirate.s3o"
+ units.cor_hat_pirate.customparams.normaltex = "unittextures/cor_normal.dds"
+ 
+@@ -63,6 +64,7 @@
+ 
+ -- PtaQ Hat - Gnome
+ units.cor_hat_gnome = table.copy(def)
++units.cor_hat_gnome.customparams.i18nfromunit = "cosmeticitem"
+ units.cor_hat_gnome.objectname = "hats/cor_hat_gnome.s3o"
+ units.cor_hat_gnome.customparams.normaltex = "unittextures/cor_normal.dds"
+ 
+@@ -73,31 +75,37 @@
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Armada EEC
+ units.arm_leftshoulder_nationwars_eec = table.copy(def)
++units.arm_leftshoulder_nationwars_eec.customparams.i18nfromunit = "cosmeticitem"
+ units.arm_leftshoulder_nationwars_eec.objectname = "hats/arm_leftshoulder_nationwars_eec.s3o"
+ units.arm_leftshoulder_nationwars_eec.customparams.normaltex = "unittextures/arm_normal.dds"
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Armada Germany
+ units.arm_leftshoulder_nationwars_ger = table.copy(def)
++units.arm_leftshoulder_nationwars_ger.customparams.i18nfromunit = "cosmeticitem"
+ units.arm_leftshoulder_nationwars_ger.objectname = "hats/arm_leftshoulder_nationwars_ger.s3o"
+ units.arm_leftshoulder_nationwars_ger.customparams.normaltex = "unittextures/arm_normal.dds"
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Armada USA
+ units.arm_leftshoulder_nationwars_us = table.copy(def)
++units.arm_leftshoulder_nationwars_us.customparams.i18nfromunit = "cosmeticitem"
+ units.arm_leftshoulder_nationwars_us.objectname = "hats/arm_leftshoulder_nationwars_us.s3o"
+ units.arm_leftshoulder_nationwars_us.customparams.normaltex = "unittextures/arm_normal.dds"
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Cortex EEC
+ units.cor_leftshoulder_nationwars_eec = table.copy(def)
++units.cor_leftshoulder_nationwars_eec.customparams.i18nfromunit = "cosmeticitem"
+ units.cor_leftshoulder_nationwars_eec.objectname = "hats/cor_leftshoulder_nationwars_eec.s3o"
+ units.cor_leftshoulder_nationwars_eec.customparams.normaltex = "unittextures/cor_normal.dds"
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Cortex Germany
+ units.cor_leftshoulder_nationwars_ger = table.copy(def)
++units.cor_leftshoulder_nationwars_ger.customparams.i18nfromunit = "cosmeticitem"
+ units.cor_leftshoulder_nationwars_ger.objectname = "hats/cor_leftshoulder_nationwars_ger.s3o"
+ units.cor_leftshoulder_nationwars_ger.customparams.normaltex = "unittextures/cor_normal.dds"
+ 
+ -- Nationwars 2026 Left Shoulder Pad - Cortex USA
+ units.cor_leftshoulder_nationwars_us = table.copy(def)
++units.cor_leftshoulder_nationwars_us.customparams.i18nfromunit = "cosmeticitem"
+ units.cor_leftshoulder_nationwars_us.objectname = "hats/cor_leftshoulder_nationwars_us.s3o"
+ units.cor_leftshoulder_nationwars_us.customparams.normaltex = "unittextures/cor_normal.dds"
+ 
+--- a/units/scavengers/vehicles/legapollyon.lua
++++ b/units/scavengers/vehicles/legapollyon.lua
+@@ -70,7 +70,7 @@
+ 				footprintz = 5,
+ 				height = 4,
+ 				metal = 3750,
+-				object = "Units/cor6X6.s3o",
++				object = "Units/cor6X6C.s3o",
+ 				reclaimable = true,
+ 				resurrectable = 0,
+ 			},
+diff --git a/units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua b/units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua
+index 0910928..3bf1bbe 100644
+--- a/units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua
++++ b/units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua
+@@ -8,7 +8,7 @@ return {
+ 		metalcost = 120,
+ 		builddistance = 500,
+ 		builder = false,
+-		buildpic = "raptors/raptor_turrets_burrow.DDS",
++		buildpic = "raptors/raptor_turrets.DDS",
+ 		buildtime = 2700,
+ 		canattack = true,
+ 		canreclaim = false,
+diff --git a/units/other/raptors/structures/raptor_worm_green.lua b/units/other/raptors/structures/raptor_worm_green.lua
+index cb1c504..06c98ed 100644
+--- a/units/other/raptors/structures/raptor_worm_green.lua
++++ b/units/other/raptors/structures/raptor_worm_green.lua
+@@ -8,7 +8,7 @@ return {
+ 		metalcost = 240,
+ 		builddistance = 500,
+ 		builder = false,
+-		buildpic = "raptors/raptor_worm_green.DDS",
++		buildpic = "raptors/raptor_turretxl_meteor.DDS",
+ 		buildtime = 5200,
+ 		canattack = true,
+ 		canreclaim = false,
+diff --git a/units/scavengers/boss/scavengerbossv4.lua b/units/scavengers/boss/scavengerbossv4.lua
+index 8d819fd..4936046 100644
+--- a/units/scavengers/boss/scavengerbossv4.lua
++++ b/units/scavengers/boss/scavengerbossv4.lua
+@@ -511,7 +511,6 @@ for difficulty, stats in pairs(difficultyParams) do
+ 				projectiles = 4,
+ 				range = 1200,
+ 				reloadtime = 4,
+-				slaveto = 5,
+ 				smoketrail = true,
+ 				smokePeriod = 7,
+ 				smoketime = 48,
+@@ -913,6 +912,7 @@ for difficulty, stats in pairs(difficultyParams) do
+ 			[8] = {
+ 				badtargetcategory = "SURFACE",
+ 				def = "turbo_missilelauncher",
++				slaveto = 5,
+ 				onlytargetcategory = "NOTSUB",
+ 			},
+ 			[9] = {
+diff --git a/units/scavengers/buildings/utility/armgatet3.lua b/units/scavengers/buildings/utility/armgatet3.lua
+index 193d68a..bc085cd 100644
+--- a/units/scavengers/buildings/utility/armgatet3.lua
++++ b/units/scavengers/buildings/utility/armgatet3.lua
+@@ -117,7 +117,6 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 999,
+ 					power = 49400,
+diff --git a/units/scavengers/buildings/utility/corgatet3.lua b/units/scavengers/buildings/utility/corgatet3.lua
+index b0a7ec8..9cb7959 100644
+--- a/units/scavengers/buildings/utility/corgatet3.lua
++++ b/units/scavengers/buildings/utility/corgatet3.lua
+@@ -117,7 +117,6 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 951,
+ 					power = 66500,
+diff --git a/units/scavengers/other/scavmists.lua b/units/scavengers/other/scavmists.lua
+index b295828..26b103c 100644
+--- a/units/scavengers/other/scavmists.lua
++++ b/units/scavengers/other/scavmists.lua
+@@ -173,9 +173,7 @@ for lvl, stats in pairs(lvlParams) do
+ 				noselfdamage = true,
+ 				range = stats.unitspawnrange,
+ 				reloadtime = 60,
+-				rgb = 0.0,
+-				0.0,
+-				0.0,
++				rgbcolor = "0 0 0",
+ 				soundhit = "",
+ 				soundhitwet = "",
+ 				soundstart = "",
+@@ -219,9 +217,7 @@ for lvl, stats in pairs(lvlParams) do
+ 				proximitypriority = -1,
+ 				range = stats.turretspawnrange,
+ 				reloadtime = 60,
+-				rgb = 0.0,
+-				0.0,
+-				0.0,
++				rgbcolor = "0 0 0",
+ 				soundhit = "",
+ 				soundhitwet = "",
+ 				soundstart = "",
+@@ -267,9 +263,7 @@ for lvl, stats in pairs(lvlParams) do
+ 				proximitypriority = -1,
+ 				range = stats.turretspawnrange,
+ 				reloadtime = 60,
+-				rgb = 0.0,
+-				0.0,
+-				0.0,
++				rgbcolor = "0 0 0",
+ 				soundhit = "",
+ 				soundhitwet = "",
+ 				soundstart = "",

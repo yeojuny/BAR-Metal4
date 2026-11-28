@@ -9,6 +9,7 @@
 #include "Metal4SensorPreviewNative.h"
 #include "Metal4SensorLOSNative.h"
 #include "Rendering/Backend/ScreenDrawList.h"
+#include "Rendering/Backend/NativeRendererAccessGate.h"
 #include "Rendering/Backend/NativePostprocessData.h"
 #include <functional>
 #include <memory>
@@ -34,7 +35,9 @@ public:
 	PreparedScreenFrame();
 	~PreparedScreenFrame();
 	void Encode(id<MTL4RenderCommandEncoder> encoder) const;
-	void EncodeRange(id<MTL4RenderCommandEncoder> encoder, std::uint32_t firstOriginalCommand, std::uint32_t endOriginalCommand) const;
+	enum class RangeAcquire { DrawDependencies, AfterPostprocess };
+	void EncodeRange(id<MTL4RenderCommandEncoder> encoder, std::uint32_t firstOriginalCommand, std::uint32_t endOriginalCommand,
+	                 RangeAcquire acquire = RangeAcquire::DrawDependencies) const;
 	std::uint32_t CommandCount() const;
 	MTLViewport Viewport() const;
 	// All resources have been prepared before Begin. Encode cached-panel
@@ -139,7 +142,7 @@ public:
 	id<MTLSamplerState> PrepareSampler(RuntimeLease&,const ScreenSampler&);
 	// Real same-owner allocation only; no contents/readability or submission.
 	id<MTLTexture> PrepareAttachmentAllocation(RuntimeLease&,const std::shared_ptr<const ScreenTexture>&);
- id<MTLTexture> ReserveAttachmentAllocationForCapture(const std::shared_ptr<const ScreenTexture>&);
+ id<MTLTexture> ReserveAttachmentAllocationForControl(const std::shared_ptr<const ScreenTexture>&,const NativeRendererAccessGate::Scope& owner);
 	// No image may be sampled before this plan's dependencies on the SAME
 	// submission. Call after all Prepare/PrepareImage operations, before Begin.
 	std::unique_ptr<PreparedScreenMipmaps> PrepareMipmaps(RuntimeLease& lease);
@@ -151,6 +154,10 @@ public:
 		std::optional<NativePostprocessConsumer> consumer = std::nullopt,
 		std::function<void(PreparedScreenExternalImage)> retainExternal = {},
 		id<MTLSamplerState> actualSampler = nil);
+ // S01 admits only a retained CPU image whose optional mip producer has
+ // actually completed. RTT, external and merely queued/encoded images fail.
+ std::function<bool()> CaptureGrassCPUImageCheckpointS01(const std::shared_ptr<const ScreenTexture>&,
+  id<MTLTexture> expected) const;
 	// The image is an actual retained attachment/resolve with an encode-time
 	// readability receipt, never a prior presented frame or synthetic bitmap.
 	std::shared_ptr<PreparedScreenReadback> PrepareReadback(RuntimeLease&,

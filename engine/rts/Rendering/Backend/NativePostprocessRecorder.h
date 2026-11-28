@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "NativePostprocessData.h"
+#include "NativeCompletedFrameLedger.h"
+#include "NativeGameFrameLimit.h"
 #include <functional>
 #include <optional>
 
@@ -24,6 +26,13 @@ public:
 	std::shared_ptr<const NativePostprocessFrame> SnapshotPrefix(std::uint64_t cutoff) const;
 	void AbortFrame() noexcept;
 	void RetireCompletedFrame(std::uint64_t serial);
+ bool HasSubmittedCapacity(std::uint64_t identity) const noexcept;
+ void ValidateSubmittedCapacity(std::uint64_t identity) const;
+ void ValidateHeldFrame(std::uint64_t identity) const;
+ void TransferPreparedFrame(std::uint64_t identity) noexcept;
+ void ValidateRestoreHeldFrame(std::uint64_t identity) const;
+ void RestoreHeldFrame(std::uint64_t identity) noexcept;
+ void QuarantineHeldFrame(std::uint64_t identity) noexcept;
  void HoldSubmittedFrame(std::uint64_t serial);
 	// Frame transaction only: mark exactly the selected output publications
 	// after real Begin, then retire them after their actual batch completes.
@@ -52,6 +61,7 @@ public:
  void DrawCAS(std::shared_ptr<const NativePostprocessVersion> input, NativeCASUniforms uniforms,
   NativePostprocessRect viewport, std::uint32_t screenCommandOffset);
 private:
+ bool admissionFailed=false;
 	struct Change {
 		std::shared_ptr<NativePostprocessBinding> binding;
 		std::shared_ptr<const NativePostprocessVersion> previous, published;
@@ -66,8 +76,12 @@ private:
 	std::shared_ptr<NativePostprocessFrame> recording;
 	std::shared_ptr<const NativePostprocessFrame> pending;
 	std::vector<Change> changes;
- struct SubmittedFrame {std::shared_ptr<const NativePostprocessFrame> frame;std::vector<Change> changes;};
- std::optional<SubmittedFrame> submittedFrame;
+ struct SubmittedFrame {
+  std::shared_ptr<const NativePostprocessFrame> frame;std::vector<Change> changes;
+  SubmittedFrame(std::shared_ptr<const NativePostprocessFrame>&& f,std::vector<Change>&& c) noexcept:
+   frame(std::move(f)),changes(std::move(c)) {}
+ };
+ NativeCompletedFrameLedger<SubmittedFrame,3> submittedFrames{GameFrameReceiptCapacity()};
  PublicationObserver publicationObserver;
 };
 } // namespace rendering

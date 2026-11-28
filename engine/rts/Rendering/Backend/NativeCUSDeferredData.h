@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "NativeCUSSourceData.h"
+#include <type_traits>
+#include <utility>
 #include "NativeDeferredColorData.h"
 #include "NativeShieldDepthPublication.h"
 
@@ -20,6 +22,16 @@ struct NativeCUSDeferredPhase {
 	std::shared_ptr<const NativeCUSSourceFrame> lua;
 };
 
+// Allocate the durable receipt BEFORE Begin publishes registry contents. Begin
+// rolls back its own failures; after it succeeds there is no throwing ownership
+// gap before the caller receives the receipt. Do not wrap Begin in make_shared.
+template<class Begin> std::shared_ptr<NativeCUSDeferredPhase> OwnNativeCUSDeferredPhase(Begin&& begin) {
+ static_assert(std::is_nothrow_move_assignable_v<NativeCUSDeferredPhase>);
+ auto owner=std::make_shared<NativeCUSDeferredPhase>();
+ *owner=std::forward<Begin>(begin)();
+ return owner;
+}
+
 // Call only for an actual selected source phase, before its original Lua
 // callbacks. Six names keep one logical lifetime; each captured phase keeps
 // its own immutable contents so PostDeferred consumers cannot observe a
@@ -32,6 +44,7 @@ NativeCUSDeferredPhase BeginNativeMapDeferredPhase(NativeTextureRegistry&,
 void FinishNativeMapDeferredPhase(NativeCUSDeferredPhase&,std::shared_ptr<const NativeCUSSourceFrame>);
 void FinishNativeCUSDeferredPhase(NativeCUSDeferredPhase&,
 	std::shared_ptr<const NativeCUSSourceFrame> actualCallback);
+bool CanCancelNativeCUSDeferredPhase(const NativeCUSDeferredPhase&) noexcept;
 void CancelNativeCUSDeferredPhase(NativeTextureRegistry&,const NativeCUSDeferredPhase&) noexcept;
 void ValidateNativeCUSDeferredPhase(const NativeCUSDeferredPhase&);
 } // namespace rendering

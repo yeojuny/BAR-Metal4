@@ -1,12 +1,20 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
-#include "Rendering/EngineBridge/NativeOpaqueModelCapture.h"
+#include "Metal4MRTFrontier209.h"
 #include <limits>
+#include <cstdlib>
 #include <new>
 #include <optional>
 #include <utility>
 
 namespace rendering::metal4 {
+inline bool MRTLuaWriteReuseInterventionEnabled() {
+ static const bool enabled=[] {
+  const char* value=std::getenv("BAR_NATIVE_INTERVENTION_MRT_LUA_REUSE");
+  return value&&value[0]=='1'&&value[1]=='\0';
+ }();
+ return enabled;
+}
 // A narrowly scoped permission, NOT a general shared_ptr last-reader test.
 // The only production issuer is the sealed normal-main opaque Prepare path,
 // before either fresh MRT has a native Resource. All later samplers in that
@@ -21,7 +29,7 @@ public:
   frame(other.frame),submission(other.submission),used(std::exchange(other.used,true)) {}
 
  static std::optional<MRTWriteReuse209> Try(const NativeOpaqueModelFrame& source,
-  uint64_t actualFrame,uint64_t actualSubmission,const NativeTextureRegistry* sealedMainRegistry) {
+  uint64_t actualFrame,uint64_t actualSubmission,const MRTFrontier209* sealedMainRegistry) {
   if(!sealedMainRegistry||!actualFrame||!actualSubmission||source.sourceDrawFrame!=actualFrame||
    source.alphaStage||source.drawReflection||source.drawRefraction||source.passes.size()!=4)return {};
   for(size_t n=0;n<4;++n){const auto& p=source.passes[n];
@@ -31,9 +39,13 @@ public:
     bool(p.mrt)!=(n%2==0))return {};
   }
   const auto& up=source.passes[0];const auto& fp=source.passes[2];
-  // Fast empty-feature frames keep164 without six registry lookups. This
-  // first candidate only handles the observed actual engine feature route.
-  if(fp.engine->beforeLua.empty()&&fp.engine->afterLua.empty())return {};
+  // Empty feature frames still take readonly164. The intervention also
+  // admits Lua-only writing features, but NONE of the sealed registry,
+  // exclusive-owner, exact publication/version or view proofs below change.
+  // A source sampler of the U publication adds an owner and rejects reuse.
+  const bool engineWrites=!fp.engine->beforeLua.empty()||!fp.engine->afterLua.empty();
+  const bool luaWrites=MRTLuaWriteReuseInterventionEnabled()&&fp.lua&&!fp.lua->draws.empty();
+  if(!engineWrites&&!luaWrites)return {};
   if(!up.FullInitialClear()||fp.initialClear)return {};
   const auto& u=*up.mrt;const auto& f=*fp.mrt;
   if(&u==&f||u.role!=NativeGeometryTextureRole::Models||f.role!=u.role||u.feature||!f.feature||
@@ -52,12 +64,12 @@ public:
     a.backing->Metadata().attachment!=n||b.backing->Metadata().attachment!=n||
     !SameView(view,a.backing->Metadata().view)||!SameView(view,b.backing->Metadata().view)||
     !ExclusiveFreshPair(a.previous,a.current,a.backing,b.previous,b.current,b.backing,actualFrame,view,
-     *sealedMainRegistry,false))return {};
+     sealedMainRegistry->context,sealedMainRegistry->current[n],false))return {};
   }
   if(u.depth.backing->Kind()!=NativeTextureBackingKind::ModelDepth||
    f.depth.backing->Kind()!=NativeTextureBackingKind::ModelDepth||
    !ExclusiveFreshPair(u.depth.previous,u.depth.published,u.depth.backing,
-    f.depth.previous,f.depth.published,f.depth.backing,actualFrame,view,*sealedMainRegistry,true))return {};
+    f.depth.previous,f.depth.published,f.depth.backing,actualFrame,view,sealedMainRegistry->context,sealedMainRegistry->current[5],true))return {};
   return MRTWriteReuse209(u,f,actualFrame,actualSubmission);
  }
 
@@ -90,11 +102,11 @@ private:
   const std::shared_ptr<const NativeCUSTextureObject>& u,const std::shared_ptr<const Backing>& ub,
   const std::shared_ptr<const NativeCUSTextureObject>& fPrevious,
   const std::shared_ptr<const NativeCUSTextureObject>& f,const std::shared_ptr<const Backing>& fb,
-  uint64_t draw,const NativeShieldDepthMetadata& view,const NativeTextureRegistry& registry,bool depth) {
+  uint64_t draw,const NativeShieldDepthMetadata& view,uint64_t context,const std::shared_ptr<const NativeCUSTextureObject>& current,bool depth) {
   if(!preU||!u||!ub||!f||!fb||preU==u||u==f||ub==fb||
    !SameOwner(u,fPrevious)||!SameOwner(u->backing,ub)||!SameOwner(f->backing,fb)||
    !SameLogicalAllocation(*preU,*u)||!SameLogicalAllocation(*u,*f)||
-   preU->backing.get()==ub.get()||registry.ContextGeneration()!=u->contextGeneration||
+   preU->backing.get()==ub.get()||context!=u->contextGeneration||
    u->image||f->image||u->target!=NativeCUSTextureTarget::Image2D||
    u->storage!=NativeTextureStorageKnowledge::Published||f->storage!=NativeTextureStorageKnowledge::Published||
    ub->content!=NativeTextureContent::ProducerVersion||fb->content!=NativeTextureContent::ProducerVersion||
@@ -113,15 +125,14 @@ private:
   // A sampler-state clone can pass the object test but fails the backing test.
   constexpr long structuralObjectMembers=2,structuralBackingMembers=2;
   if(u.use_count()!=structuralObjectMembers||ub.use_count()!=structuralBackingMembers)return false;
-  try {
-   const auto current=registry.Find(f->name);
+  {
    // Normal sealed Prepare has no later source writer. If a downstream
    // receipt transfer fails, reverse F->U->preU cancellation must have two
    // version increments available, with all original matching preconditions.
    return current&&SameLogicalAllocation(*current,*f)&&SameOwner(current->backing,fb)&&
     current->image==f->image&&current->storage==f->storage&&current->version>=f->version&&
     current->version<=std::numeric_limits<uint64_t>::max()-2;
-  } catch(const std::bad_alloc&) { return false; } // Optional normalization may allocate; COW remains valid.
+  }
  }
 };
 } // namespace rendering::metal4

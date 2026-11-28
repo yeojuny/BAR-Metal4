@@ -12,5 +12,7 @@ cmake -S barb-build -B build-barb -G Ninja -DRECOIL_SOURCE="$PWD/engine" -DCMAKE
 cmake --build build-barb --target BARb
 ```
 
-The portable path translation has not been independently rebuilt. The release module
-was compiled on Apple Silicon against the 27.2 SDK from the pinned original BARb files.
+BAR Metal4 v1.11.7 pairs the rebuilt Apple Silicon module with its single-player
+game data. The build uses the macOS 27.2 SDK and the archived wrappers. See the
+[paired build and verification instructions](../game-overlays/v1.11.62-official-logfix/README.md)
+for the source changes, binary hash and in-game checks.

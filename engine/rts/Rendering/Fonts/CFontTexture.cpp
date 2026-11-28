@@ -4,6 +4,7 @@
 #include "glFontRenderer.h"
 #include "FontLogSection.h"
 
+#include <algorithm>
 #include <cstring> // for memset, memcpy
 #include <string>
 #include <vector>
@@ -1144,8 +1145,11 @@ void CFontTexture::LoadWantedGlyphs(const std::vector<char32_t>& allWanted)
 		if (!atlasAlloc.Allocate())
 			LOG_L(L_WARNING, "[CFontTexture::%s] Texture limit reached! (try to reduce the font size and/or outlinewidth)", __func__);
 
-		wantedTexWidth  = atlasAlloc.GetAtlasSize().x;
-		wantedTexHeight = atlasAlloc.GetAtlasSize().y;
+		// The row allocator reports the used extent. Keep existing atlas pixels
+		// when the first glyph rows use less than the initial canvas on one axis.
+		const auto usedSize = atlasAlloc.GetAtlasSize();
+		wantedTexWidth  = std::max(atlasUpdate.xsize, int(usedSize.x));
+		wantedTexHeight = std::max(atlasUpdate.ysize, int(usedSize.y));
 
 		if ((atlasUpdate.xsize != wantedTexWidth) || (atlasUpdate.ysize != wantedTexHeight))
 			atlasUpdate = atlasUpdate.CanvasResize(wantedTexWidth, wantedTexHeight, false);

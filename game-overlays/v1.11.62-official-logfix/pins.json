@@ -1,0 +1,273 @@
+{
+  "added": 3,
+  "candidate_sdp": "711691d27b577726d52997e6c8666ba4",
+  "candidate_sdp_sha256": "c1822dcf8df397ee18949a28aea3706b697ebe946f499e51e7669ecdb3a4858b",
+  "changed": 30,
+  "changed_members": {
+    "language/en/units.json": {
+      "candidate_pool_md5": "13e8253c0af66a1b61f90181117e756f",
+      "candidate_sha256": "1878770ef09d4e938b407eb73a828f0888325bbaa874a15ee8c47549429f1551",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9938",
+      "source_pool_md5": "25281d757f81acccaeb180aff51d24f7",
+      "source_sha256": "56101cfd45b964371e1b7a7aa0788f612d738b1147902914e29c5ff19166c750"
+    },
+    "luarules/configs/barb/stable/config/behaviour.json": {
+      "candidate_pool_md5": "3c56354c2fabb1a97f96a127c870607e",
+      "candidate_sha256": "c65eba3178d5d8374be94adc0d3ec3d71878182f411b98f6f3127e0c8a278f68",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "6e50876b07104c582ad8ded2289fbfae",
+      "source_sha256": "0c6b16ad8a0c602a5057864914f1011324244a874c45af6cd8ea766bf74c0c9a"
+    },
+    "luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json": {
+      "candidate_pool_md5": "4478b330cc87244149f2b7d97e2c08db",
+      "candidate_sha256": "9440d9d9a03db5fce5507bfe0dba8c33d31e368b6f48488ce45e5814c32da126",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812 @ 18959790d17a1e165982d1886e3388c6d8c5fb95 exact Legion overlay blob d6382357a31.",
+      "source_pool_md5": null,
+      "source_sha256": null
+    },
+    "luarules/configs/barb/stable/config/easy/behaviour.json": {
+      "candidate_pool_md5": "b2bae1d7d95a5307ba74fdab395d5f0a",
+      "candidate_sha256": "bf751b5351f8686c0d99ec014a1d0bb329c95613382562bc135802841bde3621",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "5298ea1fc98db5461774161a10741bbb",
+      "source_sha256": "65b72192aab67c53beced5b540746c16bf5f618cc255030cd4586e668b793bbf"
+    },
+    "luarules/configs/barb/stable/config/easy/factory.json": {
+      "candidate_pool_md5": "f00f7c7ddc1b660b093edc635daded0e",
+      "candidate_sha256": "8a0dca0e3b5535790855851ae4ec8f84685d814287bc44901de465a0f2de235f",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "8e895103e7688fb1a912d5a0ac80b177",
+      "source_sha256": "eda7e5f8305025fffddcc34c25ab1ecac1b4a92d1eb4122f60d0ba57c068fa29"
+    },
+    "luarules/configs/barb/stable/config/factory.json": {
+      "candidate_pool_md5": "54aac53b429b97dfa10a98b187fa1eb1",
+      "candidate_sha256": "f285241dc279c8f7b93754ce53953e70b356ac972b448c73182b87a25a23e17e",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "8b641808886cc5aa9f17ea47ba56ead5",
+      "source_sha256": "9dbbc35a03fd83b73d8c6599f2f215b1620dc09caadb53709e3d0ba566ddbb74"
+    },
+    "luarules/configs/barb/stable/config/hard/behaviour.json": {
+      "candidate_pool_md5": "85f1347e0c4d45b4ad05d80faebae90e",
+      "candidate_sha256": "ab2b4305e27218726958266a0eff8eac713b078f55a1dd1ddaee16dc22c93533",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+        "Local UnitDef spelling repair against pinned epic queen and original super strategy."
+      ],
+      "source_pool_md5": "a74cddba907db4ba90126f6d5a92ec23",
+      "source_sha256": "4e5a87f904283ff39cc0ae25cdc1ab91ea9c532de1c27c7a7c32ecb55da768e3"
+    },
+    "luarules/configs/barb/stable/config/hard/build_chain_leg.json": {
+      "candidate_pool_md5": "3b387e7aa50d7a51d0ec759b4ee8a0d7",
+      "candidate_sha256": "0e840af9d385badf1a86913aabea42798aa28f59e3a4cb834fcc80e2d3a85cf7",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812 @ 18959790d17a1e165982d1886e3388c6d8c5fb95",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/commit/cfcdaec04e9ddb92e5fcf8c66feb6809cfd1bd2e",
+        "Local per-side schema preserves the original eight resolvable positions. Retired trailing 33, 33, 33 with no authored UnitDef."
+      ],
+      "source_pool_md5": "8aae3d69ed2fe59f83fae61f64601ad8",
+      "source_sha256": "fa56e065ba2c529ffc3d814b90249b9aa9fdfba8a022a8a4a044f5583a12470f"
+    },
+    "luarules/configs/barb/stable/config/hard/factory.json": {
+      "candidate_pool_md5": "83012a5220f0159b246149da51d75c21",
+      "candidate_sha256": "f9109d39e3c60d384fba5ebb2dd697f7fc7a1d43d831ebbf0d3f16a4cbbc1516",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814"
+      ],
+      "source_pool_md5": "2dbd1412710a0fe48853e7dad3b250ab",
+      "source_sha256": "b87ea2add61876f08d7ea6a1af5f5193a9fd989286f22792e687bf4487dc1158"
+    },
+    "luarules/configs/barb/stable/config/hard/factory_scav_units.json": {
+      "candidate_pool_md5": "50197763882313e16c5a2ad5a7a8fa7a",
+      "candidate_sha256": "f4f836056a63333392b86ac1aa886a20c1bbcb7ae2d3af353e0f173c1eb7394d",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+      "source_pool_md5": null,
+      "source_sha256": null
+    },
+    "luarules/configs/barb/stable/config/hard_aggressive/behaviour.json": {
+      "candidate_pool_md5": "babef707633b72f6041e4a2478906870",
+      "candidate_sha256": "c8de588ec2a7cbef0e473eee0a2e7df88e819b631b9e8d356794d4fb26eaaf84",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+        "Local UnitDef spelling repair against pinned epic queen and original super strategy."
+      ],
+      "source_pool_md5": "5e5447d7e102e4bc340a55f7d1f9e8a0",
+      "source_sha256": "8db77cbd982b9937ddfcc7e3ac65053ae0e2b3f507b0a7ec4d9c7cd22a7252f9"
+    },
+    "luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json": {
+      "candidate_pool_md5": "3b387e7aa50d7a51d0ec759b4ee8a0d7",
+      "candidate_sha256": "0e840af9d385badf1a86913aabea42798aa28f59e3a4cb834fcc80e2d3a85cf7",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812 @ 18959790d17a1e165982d1886e3388c6d8c5fb95",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/commit/cfcdaec04e9ddb92e5fcf8c66feb6809cfd1bd2e",
+        "Local per-side schema preserves the original eight resolvable positions. Retired trailing 33, 33, 33 with no authored UnitDef."
+      ],
+      "source_pool_md5": "8aae3d69ed2fe59f83fae61f64601ad8",
+      "source_sha256": "fa56e065ba2c529ffc3d814b90249b9aa9fdfba8a022a8a4a044f5583a12470f"
+    },
+    "luarules/configs/barb/stable/config/hard_aggressive/factory.json": {
+      "candidate_pool_md5": "6c4e8ef56395a157aac39f5529164af4",
+      "candidate_sha256": "6b44ed450b55c8d66562798a3144421284349c76057615d7b84f9feb81009647",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814"
+      ],
+      "source_pool_md5": "7dc2180ac54860f98686e573524436e3",
+      "source_sha256": "89daf45ea4f75dea34e8358b0f64a8f24fdefe42b927eb0118a649aacffa76bf"
+    },
+    "luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json": {
+      "candidate_pool_md5": "50197763882313e16c5a2ad5a7a8fa7a",
+      "candidate_sha256": "f4f836056a63333392b86ac1aa886a20c1bbcb7ae2d3af353e0f173c1eb7394d",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+      "source_pool_md5": null,
+      "source_sha256": null
+    },
+    "luarules/configs/barb/stable/config/medium/behaviour.json": {
+      "candidate_pool_md5": "f8b55d4d0926a8b584c3a185a5a3278e",
+      "candidate_sha256": "49c3db950a69bc8597ac63f1fc9ffa7795b768cc1d84fcd0b1a98c9832e89bc9",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "5b551b3772acc2ce91cececb15cc17ee",
+      "source_sha256": "1d6f0fe77802e933278e5d85f62b56c330fb13a2adf65ba6438ffb405dfddee6"
+    },
+    "luarules/configs/barb/stable/config/medium/factory.json": {
+      "candidate_pool_md5": "f318537318742cdc7d14b36f2f665730",
+      "candidate_sha256": "e9161095904721be921b7e3c918ec9ad6ea4351a826a928ce06caba57e41dc28",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "source_pool_md5": "8f85beb2257009fdf4069cb1e39cbbc5",
+      "source_sha256": "79a011b18e3297f983363123c5b4cc702604b5f4f28847ee2647dcc9bb9806f5"
+    },
+    "luarules/configs/barb/stable/script/common.as": {
+      "candidate_pool_md5": "1a6d861c058958e4c8bb5d18db09bc4f",
+      "candidate_sha256": "ef75d862a1e4e047fa715f87adf8f714ed85fa3e4349905c8064a29153375562",
+      "origin": "Local fire-state spelling repair against existing Legion UnitDef.",
+      "source_pool_md5": "996b75c836120b82a844af36df960d62",
+      "source_sha256": "597e07fe9312acf0013fcf70a9b3e2e47a814e60104de4914dd93cad86bafe20"
+    },
+    "luarules/configs/barb/stable/script/hard/init.as": {
+      "candidate_pool_md5": "2aab55a91555d5e50031b24868f95c5c",
+      "candidate_sha256": "0f6d6d36c2f262461c54c059c5cc41a44fbf8bc01b871edc94fa9d8a72e45053",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812 @ 18959790d17a1e165982d1886e3388c6d8c5fb95 selective Legion option gate."
+      ],
+      "source_pool_md5": "910426425a924e51de011113fceab919",
+      "source_sha256": "f59f8530777846fe8f78841a8618d540563dcac41ed61b79ceff1033650c7f69"
+    },
+    "luarules/configs/barb/stable/script/hard_aggressive/init.as": {
+      "candidate_pool_md5": "e8b2556e1a0fb17d7dc3c9e2c274f85e",
+      "candidate_sha256": "e9d53ee2025d3e57f836102a5aa070a3cdee23ea51f81df51829c693bd3ab0f4",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812 @ 18959790d17a1e165982d1886e3388c6d8c5fb95 selective Legion option gate."
+      ],
+      "source_pool_md5": "9c5bc83e2d66f7dfeb743ab469a3a75a",
+      "source_sha256": "2d71b4c7140588e937b1d2b8598a19718035c58967ae2400b132d70d74caade7"
+    },
+    "luaui/widgets/cmd_context_build.lua": {
+      "candidate_pool_md5": "4c4f2f1952fc999ce379cd0f25563512",
+      "candidate_sha256": "6e737c6f42104732ab2b0bd2aa7a0e0e100f496219d8ace10dd4b35123ab8274",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9997",
+      "source_pool_md5": "6bc518f9836ab56c2fa025a506850d28",
+      "source_sha256": "01a0dc0650a1bd4d88bda4ef5f5d8633add9def125930f7baf8c68ad67de0a8a"
+    },
+    "luaui/widgets/map_start_position_suggestions.lua": {
+      "candidate_pool_md5": "9e62d61f9d5e3d5df918bbb42ede3681",
+      "candidate_sha256": "ce14f9ce1b181905a56e4100e696dbc599a759298b5722b5a5aad94e03e494a9",
+      "origin": "local capability guard for the original start-position widget",
+      "source_pool_md5": "21cc4876fd08d0d77e3e1168ae29e5cf",
+      "source_sha256": "7dc2c5c4c0b79c9c4f345bed81f773a73008710dac50c2605271a321572c92ae"
+    },
+    "modinfo.lua": {
+      "candidate_pool_md5": "25bf6ad948cfaac52b7f22d4949e169f",
+      "candidate_sha256": "f7020290484fe8b878eceefd4f4ad9fade61ae46dc08987e8fa5f27c2c29c3f8",
+      "origin": "BAR Metal4 v1.11.7 content identity",
+      "source_pool_md5": "096026c809dad512fc210020200dbc90",
+      "source_sha256": "b37a3bd7921da227e2cf9b3f5702399958f22758a9dd4000912f78038bb6b171"
+    },
+    "units/other/hats/commander_cosmetics.lua": {
+      "candidate_pool_md5": "98cb11bb3484b8206c30d243dbd3d0da",
+      "candidate_sha256": "eff867b121a0668e9effdcd555edb2b0fb5e304c88c0e4bc6ec32f1c03cada3c",
+      "origin": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9938",
+      "source_pool_md5": "93b27abe867982b7fa1f971f187bc57b",
+      "source_sha256": "61502e46017470d9e79e9393a82a9ac70a52710e5cb73478f88c42310a019794"
+    },
+    "units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua": {
+      "candidate_pool_md5": "7e46b90732f557617427884db70e7be5",
+      "candidate_sha256": "65749acbca9cf6ff9b4dd4ab1707fb9fe6224d1bbe052205129ca3f0f90fdd73",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/other/raptors/Structures/raptor_turret_burrow_t2_v1.lua"
+      ],
+      "source_pool_md5": "6f7f643b25517fc637efbaf7b6be420a",
+      "source_sha256": "45a6391b7c36c532e8e8d512cb32c38ec2cdab45686225b4e21173e8cb3ebfd7"
+    },
+    "units/other/raptors/structures/raptor_worm_green.lua": {
+      "candidate_pool_md5": "01af25d7ad4268b47debe2ea96e3cad0",
+      "candidate_sha256": "699fcd7bf1aaac791af81c211f503ed58898a936a2f81497f46180cf9f8dadb0",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/other/raptors/Structures/raptor_worm_green.lua",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/other/raptors/Structures/raptor_turret_meteor_t4_v1.lua"
+      ],
+      "source_pool_md5": "c2a2f887fc4d17a7c427440a97978ae2",
+      "source_sha256": "99a0135479293a4df3374ec1ec13911af41ad170376672b54172fdaf401f4e9f"
+    },
+    "units/scavengers/boss/scavengerbossv4.lua": {
+      "candidate_pool_md5": "0fe0fa101657fe08ecd65be8a426dddd",
+      "candidate_sha256": "a84ddf1b9707a153bca4c0b79cd90a4c37e716ddc6d49d072353a2baa7ce8269",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/Scavengers/Boss/scavengerbossv4.lua",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/3080"
+      ],
+      "source_pool_md5": "e825ff27f395a4b54f2a8e61b583b525",
+      "source_sha256": "79b08dbe08ec0fc9fa631cbfd86cda8d251acf181363c5412fbcd3b1f764fa93"
+    },
+    "units/scavengers/buildings/utility/armgatet3.lua": {
+      "candidate_pool_md5": "59c315474da4f40b58e11c50bba9fed8",
+      "candidate_sha256": "de9f8bf79367b66f8cbbb8eac891d3a4687c3bbdab19deb829133f6c48aad4f2",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/Scavengers/Buildings/Utility/armgatet3.lua",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/4104",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/6625"
+      ],
+      "source_pool_md5": "e329e8ac3960060496138d11c108e7ad",
+      "source_sha256": "74da24105666e457bae31e9f99dd389f1097ac9e1d2b883ceb374b6b593f2b27"
+    },
+    "units/scavengers/buildings/utility/corgatet3.lua": {
+      "candidate_pool_md5": "85887192c10f6859504d6a56fce83f52",
+      "candidate_sha256": "ac35dc7e14a5626e0da2ada946eadbdf69de7e7b2dbc17e3f7cc3e7476b17a34",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/Scavengers/Buildings/Utility/corgatet3.lua",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/4104",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/6625"
+      ],
+      "source_pool_md5": "847317c8a9905b3a8a30ee1c172e78ae",
+      "source_sha256": "47bd35d36815f96aa11554bde6db3c0e4139f0201e225c008eb2b16b1a071972"
+    },
+    "units/scavengers/other/scavmists.lua": {
+      "candidate_pool_md5": "a746292819fa3bec0b651f6bcb4827d7",
+      "candidate_sha256": "da30f20f80c74b311a4cee84ab20702b337e3ab4e114af990fb0be650cfe3018",
+      "origin": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/a61703336e586233f242376ec3b7855d00855ff5/units/Scavengers/Other/scavmists.lua",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/3332",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/3388"
+      ],
+      "source_pool_md5": "23721f7fcc7a3a477ebe7d929300045c",
+      "source_sha256": "221b7474f621b863e47783e26e15ec8a377630a5f8663743b3ba4d742ea59785"
+    },
+    "units/scavengers/vehicles/legapollyon.lua": {
+      "candidate_pool_md5": "d0a8fe220829b43bb71079590add4530",
+      "candidate_sha256": "a3ec77b118816b3e5c3c32e6a45d1d77226789309837e00882145528156c2a0d",
+      "origin": "Local correction: use existing cor6X6C.s3o heap model, proven on pinned .62 and current official UnitDef with no other property changes",
+      "source_pool_md5": "14024597b58ed87d2e8012c3557c5567",
+      "source_sha256": "fa1e704c493eaf63b51f494d8e6b9067db5f943463cdf2cc4a150143d756f3ee"
+    }
+  },
+  "files": 18612,
+  "game": "Beyond All Reason test-31691-a617033-native220-official-logfix07",
+  "source_game": "Beyond All Reason test-31691-a617033-native220-defaults01",
+  "source_sdp": "ea937c1fffe64761825a9d87af5c91f2",
+  "source_sdp_sha256": "d3b229ba8b86462dcbbcf9d9c9f4b7a328189a7c4994ee661c99a86cb1f13466",
+  "unchanged": 18582,
+  "unique_blobs": 17944
+}

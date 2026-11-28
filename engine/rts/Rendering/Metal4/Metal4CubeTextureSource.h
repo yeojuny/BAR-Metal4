@@ -19,6 +19,9 @@ public:
  SourceDependencyResult160 InspectDependencies160()const;
  // Called only after the actual sky/terrain face encoder has ended.
  void FinishReflection(id<MTL4CommandBuffer>);
+ PreparedCubeTexture* PendingInitialSky();
+ MTL4RenderPassDescriptor* InitialSkyPass(unsigned face,MTLClearColor clear)const;
+ void FinishInitialSky(id<MTL4CommandBuffer>,unsigned faces);
  void DidComplete();
  CUSSourceImage Image()const;
 private:

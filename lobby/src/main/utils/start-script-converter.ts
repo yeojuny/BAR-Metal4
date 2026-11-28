@@ -179,6 +179,11 @@ class StartScriptConverter {
             modoptions[LEGION_FACTION_MODOPTION] = 1;
         }
 
+        const positions = battle.battleOptions.map.startPos;
+        if (modoptions.mapmetadata_startpos === undefined && positions?.team?.length && Object.keys(positions.positions).length) {
+            modoptions.mapmetadata_startpos = await encodeModoptionValue(positions);
+        }
+
         // The engine only knows rects, so polygons go as the game's startbox modoptions; the startrects above stay as the fallback.
         const mapOptions = battle.battleOptions.mapOptions;
         if (mapOptions.startPosType === StartPosType.Boxes) {

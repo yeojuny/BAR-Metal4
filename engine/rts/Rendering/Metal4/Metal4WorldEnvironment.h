@@ -29,6 +29,7 @@ public:
 private:
 	struct Impl;std::unique_ptr<Impl> impl;
 	explicit PreparedWorldEnvironment(std::unique_ptr<Impl> value);
+	void EncodeSkyWithUniform(id<MTL4RenderCommandEncoder>,bool reflection,bool skyOnly,uint32_t face,id<MTLBuffer>);
 	friend class WorldEnvironmentGPU;
 };
 class WorldEnvironmentGPU {

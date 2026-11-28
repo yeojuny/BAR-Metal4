@@ -1,4 +1,5 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+#include "NativeSepiaPilot.h"
 #include "NativePostprocessRecorder.h"
 #include "NativeWorldDrawSequence.h"
 #include "NativeCUSUniformData.h"
@@ -22,6 +23,7 @@ void NativePostprocessRecorder::Rollback() noexcept
 }
 void NativePostprocessRecorder::BeginFrame(std::uint32_t width, std::uint32_t height, std::uint64_t sourceDrawFrame)
 {
+	Check(!admissionFailed,"Postprocess admission is quarantined after Begin failure");
 	Check(!active && width && height && nextSerial != std::numeric_limits<std::uint64_t>::max(), "Invalid/nested postprocess frame");
 	Check(std::none_of(changes.begin(),changes.end(),[](const auto& change){return change.actualSubmission!=0;}),
 		"Postprocess submitted publications require actual retirement or failed-context teardown");
@@ -45,14 +47,39 @@ std::shared_ptr<const NativePostprocessFrame> NativePostprocessRecorder::Snapsho
 	return prefix;
 }
 void NativePostprocessRecorder::AbortFrame() noexcept { Rollback(); recording.reset(); pending.reset(); active = false; }
+bool NativePostprocessRecorder::HasSubmittedCapacity(std::uint64_t identity) const noexcept {return submittedFrames.CanHold(identity);}
+void NativePostprocessRecorder::ValidateSubmittedCapacity(std::uint64_t serial) const
+{
+ Check(!admissionFailed && !active && pending && pending->serial==serial && submittedFrames.CanHold(serial),"Postprocess submitted frame ownership differs");
+}
+void NativePostprocessRecorder::ValidateHeldFrame(std::uint64_t identity) const
+{
+ Check(submittedFrames.Contains(identity),"Postprocess submitted frame ownership differs");
+}
+void NativePostprocessRecorder::TransferPreparedFrame(std::uint64_t serial) noexcept
+{
+ if(admissionFailed || active || !pending || pending->serial!=serial || !submittedFrames.TryHold(serial,std::move(pending),std::move(changes)))std::terminate();changes.clear();
+}
 void NativePostprocessRecorder::HoldSubmittedFrame(std::uint64_t serial)
 {
- Check(!active && pending && pending->serial==serial && !submittedFrame,"Postprocess submitted frame ownership differs");
- submittedFrame.emplace(SubmittedFrame{std::move(pending),std::move(changes)});changes.clear();
+ ValidateSubmittedCapacity(serial);TransferPreparedFrame(serial);
+}
+void NativePostprocessRecorder::ValidateRestoreHeldFrame(std::uint64_t serial) const
+{
+ Check(!admissionFailed && !active && !recording && !pending && changes.empty() && submittedFrames.Contains(serial),"Postprocess held restore differs from empty pending owner");
+}
+void NativePostprocessRecorder::RestoreHeldFrame(std::uint64_t serial) noexcept
+{
+ if(admissionFailed || active || recording || pending || !changes.empty())std::terminate();
+ auto held=submittedFrames.Take(serial);if(!held)std::terminate();pending=std::move(held->frame);changes=std::move(held->changes);
+}
+void NativePostprocessRecorder::QuarantineHeldFrame(std::uint64_t serial) noexcept
+{
+ if(!submittedFrames.Contains(serial))std::terminate();admissionFailed=true;
 }
 void NativePostprocessRecorder::RetireCompletedFrame(std::uint64_t serial)
 {
- if(submittedFrame && submittedFrame->frame->serial==serial){submittedFrame.reset();return;}
+ if(submittedFrames.Retire(serial))return;
 
 	Check(!active && pending && pending->serial == serial, "Postprocess completion does not match pending actual frame");
 	changes.clear(); pending.reset();
@@ -83,8 +110,10 @@ void NativePostprocessRecorder::Reset() noexcept { AbortFrame(); }
 bool NativePostprocessRecorder::OwnsPendingVersion(const std::shared_ptr<const NativePostprocessVersion>& version) const noexcept
 {
  for(const auto& change:changes)if(change.published==version)return true;
- if(submittedFrame)for(const auto& change:submittedFrame->changes)if(change.published==version)return true;
- return false;
+ return submittedFrames.AnyOf([&](const auto& frame) noexcept {
+  for(const auto& change:frame.changes)if(change.published==version)return true;
+  return false;
+ });
 }
 void NativePostprocessRecorder::Commit(NativePostprocessOperation operation, std::span<const std::shared_ptr<NativePostprocessBinding>> outputs,
 	std::function<void(std::shared_ptr<const NativePostprocessVersion>)> commitScreen)
@@ -167,7 +196,9 @@ void NativePostprocessRecorder::DrawSepia(std::shared_ptr<const NativePostproces
 	Check(recording&&uniforms.engine&&uniforms.engine->matrices&&uniforms.engine->params&&
 		uniforms.engine->matrices->sourceDrawFrame<=recording->sourceDrawFrame&&uniforms.engine->params->sourceDrawFrame<=recording->sourceDrawFrame,
 		"Sepia engine publication does not belong to the current frame");
-	NativePostprocessOperation op;op.kind=NativePostprocessOperationKind::Sepia;op.screenOutput=true;op.screenCommandOffset=offset;
+	Check(!uniforms.sharedPath || bool(uniforms.material),"Shared Sepia immutable material missing");
+ if(uniforms.material){Check(uniforms.material->bindings.size()==1 && uniforms.material->bindings[0].versionOwner==input,"Sepia immutable material/input snapshot mismatched");sepiaPilot::ValidateMaterial(*uniforms.material);}
+ NativePostprocessOperation op;op.kind=NativePostprocessOperationKind::Sepia;op.screenOutput=true;op.screenCommandOffset=offset;
 	op.inputs[0]=std::move(input);op.inputEnabled[0]=true;op.sepia=std::move(uniforms);op.viewport=viewport;Commit(std::move(op),{});
 }
 void NativePostprocessRecorder::DrawCAS(std::shared_ptr<const NativePostprocessVersion> input,NativeCASUniforms uniforms,

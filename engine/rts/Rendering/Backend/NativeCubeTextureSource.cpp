@@ -27,6 +27,21 @@ std::shared_ptr<NativeCubeTextureBacking> NativeCubeTextureSource::Next(uint32_t
 	image->resource=services.allocate(image->kind,image->size,image->levels);Check(bool(image->resource),"Original cube update has no actual native allocation");
 	image->storageGeneration=object->identity;image->contentVersion=object->version+1;image->sourceDrawFrame=services.sourceDrawFrame();image->content=content;if(image->kind!=NativeCubeTextureKind::Specular)image->prior=old;return image;
 }
+std::shared_ptr<const NativeCubeTextureBacking> NativeCubeTextureSource::ScheduleInitialSky(uint32_t name)
+{
+ if(!name)return {};
+ const auto previous=Image(name);
+ Check(previous->kind==NativeCubeTextureKind::SkyReflection&&previous->levels==1,"Initial sky requires its named single-level reflection cube");
+ if(previous->content!=NativeTextureContent::AllocationOnly)
+  return previous->IsInitialSky()&&!previous->completed.load(std::memory_order_acquire)?previous:nullptr;
+ // Schedule only at the actual IBL source stage. Readers retain this pending
+ // version; its GPU owner must render every slice before satisfying a read.
+ auto next=Next(name,NativeTextureContent::ProducerVersion);
+ next->requiresFaceDraw=true;
+ next->sourceFace=NativeCubeTextureBacking::AllSkyFaces;
+ registry->PublishContent(name,{},next);
+ return next;
+}
 void NativeCubeTextureSource::GenerateInitialMipmaps(uint32_t name){auto image=Next(name,NativeTextureContent::ProducerVersion);image->initialMipmaps=true;registry->PublishContent(name,{},image);}
 void NativeCubeTextureSource::SpecularWrite(uint32_t name,unsigned face,unsigned y,unsigned rows,std::span<const uint8_t> bytes) {
 	const auto old=Image(name);Check(old->kind==NativeCubeTextureKind::Specular&&face<6&&rows&&y<old->size&&rows<=old->size-y&&bytes.size()==size_t(rows)*old->size*4,"Original CPU specular write extent differs");
@@ -51,5 +66,21 @@ NativeCubeReflectionUpdate NativeCubeTextureSource::AdvanceReflection(uint32_t r
 	}
 	update=std::move(next);return update;
 }
-void NativeCubeTextureSource::CancelReflection()noexcept{if(registry){if(update.mipCurrent)registry->CancelContentPublication(update.mipCurrent,update.mipPrevious);if(update.current)registry->CancelContentPublication(update.current,update.previous);}update={};}
+void NativeCubeTextureSource::CancelUnsubmittedReflection(const NativeCubeReflectionUpdate& expected)noexcept {
+ const auto unsubmitted=[](const auto& backing){return !backing ||
+  (!backing->completed.load()&&!backing->encodedSubmission.load()&&!backing->dependenciesSubmission.load());};
+ if(expected.backing && unsubmitted(expected.backing) && unsubmitted(expected.mipBacking))CancelReflection(expected);
+}
+void NativeCubeTextureSource::CancelReflection()noexcept{CancelReflection(update);}
+void NativeCubeTextureSource::CancelReflection(const NativeCubeReflectionUpdate& expected)noexcept {
+	// Copy first: the compatibility overload aliases our current update.
+	const auto retained=expected;
+	if(registry){
+		if(retained.mipCurrent)registry->CancelContentPublication(retained.mipCurrent,retained.mipPrevious);
+		if(retained.current)registry->CancelContentPublication(retained.current,retained.previous);
+	}
+	if(update.current==retained.current && update.previous==retained.previous && update.backing==retained.backing &&
+	   update.mipCurrent==retained.mipCurrent && update.mipPrevious==retained.mipPrevious && update.mipBacking==retained.mipBacking &&
+	   update.face==retained.face && update.skyOnly==retained.skyOnly) update={};
+}
 } // namespace rendering

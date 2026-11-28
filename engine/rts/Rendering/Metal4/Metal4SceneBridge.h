@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstdint>
+#include "Rendering/Backend/NativeSourceFrameCredits.h"
+#include <stdexcept>
 #include "System/float3.h"
 #include <memory>
 #include <functional>
@@ -61,7 +63,17 @@ void HandleEvent(const SDL_Event& event);
 // Hidden/zero-size windows retain their last observed logical extent for RTTs.
 ui::NativeUIFrameRasterMapping GetUIFrameRasterMapping(const ScreenViewport& defaultViewport);
 // Complete a queued presentation before recorder reuse or scene teardown.
+// Join immutable CPU preparation before source aborts; does not submit or drain GPU work.
+void FinishCPUReadPreparation();
+// Conditional full retirement before source rollback on a failed capture.
+void FinishCaptureBeforeRollback();
+// Successful source transaction; does not retire a GPU receipt or credit.
+void DismissCaptureRollbackFence();
 void FinishPendingFrame();
+// Source-thread external GPU control boundary: settle CPU/Begin, then retire GPU
+// and apply exact scene receipts before taking a new Runtime lease/source mutation.
+void FinishRuntimeControl();
+NativeSourceFrameCredits::Lease AcquireWorldFrameCredit(std::uint64_t draw);
 
 struct DrawResult {
 	bool presented = false;
@@ -69,6 +81,16 @@ struct DrawResult {
 	bool sourceFrameCompleted = false;
 	std::uint64_t completedPostprocessSerial = 0;
 	std::uint64_t sourceDrawFrame = 0;
+ // Accepted CPU render work, not a claim that Metal presented or retired it.
+ // Appended to preserve existing synchronous aggregate initializers.
+ bool queued = false;
+ std::uint64_t queuedPostprocessSerial = 0;
+ void Validate() const {
+  if(queued&&(presented||screenTargetsCompleted||sourceFrameCompleted||completedPostprocessSerial||!queuedPostprocessSerial))
+   throw std::logic_error("Queued native draw cannot claim GPU completion/presentation or lack its source serial");
+  if(!queued&&queuedPostprocessSerial)throw std::logic_error("Nonqueued native draw has a queued source serial");
+ }
+ bool AdvanceCPUFrame() const {Validate();return presented||queued;}
 };
 // Original LuaIntro uses a real screen frame before map/camera initialization.
 DrawResult DrawLoadingScreen(const ScreenFrameView& screenUI);
@@ -176,7 +198,8 @@ DrawResult DrawWorld(const ScreenFrameView* screenUI = nullptr, bool presentWorl
 	std::shared_ptr<const NativeDeferredLightFrame> luaDeferredLightFrame = {},
 	std::shared_ptr<const NativeUnitStencilFrame> luaUnitStencilFrame = {},
 	std::shared_ptr<const NativeOutlineFrame> luaOutlineFrame = {},
-	std::shared_ptr<const NativeSnowFrame> luaSnowFrame = {});
+	std::shared_ptr<const NativeSnowFrame> luaSnowFrame = {},
+ NativeSourceFrameCredits::Lease sourceCredit = {});
 void ResetWorld();
 // After original Lua Shutdown, before LuaOpenGL and source owners are freed.
 void DetachOriginalModelSourcesAfterLua();

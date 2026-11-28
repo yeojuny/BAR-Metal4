@@ -19,12 +19,12 @@ struct DisplayGeometry {
 // Zero means absent, malformed or no longer matched; retain the original fallback.
 SDL_DisplayID RequestedLaunchDisplay();
 
-// Coordinates are SDL logical points. Cocoa backing scale is never a render
-// multiplier. A null window first uses a matched launcher hint, then the mouse.
+// Display and input coordinates are SDL logical points. A null window first uses a matched launcher hint, then the mouse.
 DisplayGeometry QueryDisplayGeometry(SDL_Window* window, SDL_DisplayID display = 0);
 SDL_Rect ScaledSafeBounds(const DisplayGeometry& display, int width, int height);
 SDL_DisplayMode SelectFullscreenMode(const DisplayGeometry& display, int width, int height);
 SDL_Rect WindowSafeViewport(SDL_Window* window);
+std::array<int, 2> WindowBackingSize(SDL_Window* window);
 std::array<int, 4> WindowBorders(SDL_Window* window); // top, left, bottom, right
 void ApplyWindowGeometry(SDL_Window* window, bool fullscreen, bool borderless,
 	int x, int y, int width, int height, int minimumWidth, int minimumHeight);

@@ -23,7 +23,7 @@ inline constexpr Entry entries[] = {
     {"luaui/widgets/gfx_guishader.lua", "LuaUI/NativeWidgets/gfx_guishader.lua", "9243d80f279a8b81c73ab2e69e315f555b39bcfc6a83e1387d42d176517928bc800c3ce2c0490eefb3bd564a45a83b29cd2a8cbd0c12044d43c451abab6af34b"},
     {"luaui/widgets/gui_pausescreen.lua", "LuaUI/NativeWidgets/gui_pausescreen.lua", "68f3565c57897e71f61b68439f41d1fd71b594eaf01cbf016fa6695a8c7ce044f26c5b79251cc9dbd6c46c25ef9147b6faff29a5d2900e1329a5f5809d5f3ab1"},
     {"luaui/widgets/gfx_deferred_rendering_gl4.lua", "LuaUI/NativeWidgets/gfx_deferred_rendering_gl4.lua", "95eb5c87efbecb39f2192330715bb6f0f664efc18c61adae4b57644903746c7ad43ccf8fb603167ea10b5f6e859d359897f2ccffc36f5e1b9af0e2affbe156dd"},
-    {"luaui/widgets/gui_options.lua", "LuaUI/NativeWidgets/gui_options.lua", "72e14440878e4d8782dc69d4a3c5ad12ee264f9beb5da6949d99a0987ae5773b95d4caa609f3f0946164f9248fe9643a02a307222cbc20335d139d2b705ddbf7"},
+    {"luaui/widgets/gui_options.lua", "LuaUI/NativeWidgets/gui_options.lua", "c89f7cb37dc95c39254e8800369180ced6e5627b94908f4f0763033d8ab17edd9af33eeb30a002b514e553e4e680d03cf5559b700f519c65b90e185711e9c625"},
     {"luaui/widgets/gui_gridmenu.lua", "LuaUI/NativeWidgets/gui_gridmenu.lua", "2adfb52eea62907ac08d12aa3931b3c1137cd0a3a4a64e977f61574c0a1e6a9428ae34e7e0fa4a69c05b28bf6f7ebee1ac88315e72bbfbd911faa6014a0264c4"},
     {"luaui/widgets/gui_info.lua", "LuaUI/NativeWidgets/gui_info.lua", "4feecff3684531f7111f4a4af5e42ba8828b037b99242a22807e0f385de33c4a4e47bf9f21c04f1ea7377667cdb8b62186e1fb4c9d46323a59af4daec348396f"},
     {"luaui/widgets/map_startbox.lua", "LuaUI/NativeWidgets/map_startbox.lua", "1e67d792b9a9d8cd4acfe1282d03603b54336535bdd4330be5e0097b5764225c99167280241087c50c1838dfb448b73a97c42e38486a5fb438ab40012ab116d4"},
@@ -88,6 +88,6 @@ inline constexpr Entry entries[] = {
     {"luaui/widgets/gui_cursor.lua", "LuaUI/NativeWidgets/gui_cursor.lua", "e01571707526e9cbd98d73b90f2b91cb10ba98935e5259443b3cbfad0d014e99e65fcd4068a1b7e77d33bd1ef6241cfa5598adf9a98462fe3c81d9a39d1d7b5e"},
     {"luaui/widgets/gui_flowui.lua", "LuaUI/NativeWidgets/gui_flowui.lua", "1b78f71397824883b1e74691e9f64d8bac56b921adee21f60b46d6605a71a17f4f612da87e5b86ce4f79b37745e461a37f5f46d14af3e375d813a2128373d659"},
     {"luaui/widgets/gui_enemy_spotter.lua", "LuaUI/NativeWidgets/gui_enemy_spotter.lua", "f2abf161a29d26aca31212ace4d9de3b5be4746bf6aae53294ccb4c288e9c227f8dfda74e3c2a0d671ae883c1baba5f09daf9f2707a9ae67c3c123bb9a17f3de"},
-    {"luaui/widgets/gfx_sepia_tone.lua", "LuaUI/NativeWidgets/gfx_sepia_tone.lua", "85b2a744a1265b43b2773b735fddee2a10ee2ad3779341dc3ebfd520b72b70951ff99cc97d3d6b1f1bc563b4903bc5a612879a6f8d1828df84a395a60e6311ee"},
+    {"luaui/widgets/gfx_sepia_tone.lua", "LuaUI/NativeWidgets/gfx_sepia_tone.lua", "2a2746ca8b7e213e1651c324db58ea466f5640c9110055a49f0025c43f840193088b580bec9e4524395904a62555e5bfc745bba828f66ecd7222ee0031c486fd"},
 };
 }

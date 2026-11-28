@@ -3,6 +3,7 @@
 #include "NativeCUSTextureHistory.h"
 #include "NativeTextureRegistry.h"
 #include <array>
+#include <stdexcept>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -47,17 +48,64 @@ public:
 	virtual uint64_t LibraryGeneration() const noexcept=0;
 	virtual bool Matches(const NativeTerrainProgramIdentity&) const noexcept=0;
 	virtual bool Supports(const NativeTerrainProgramIdentity&) const noexcept=0;
+ // Opt-in only for owners whose Matches/Supports cannot change within a sealed
+ // library generation. Generic/imported owners retain full live validation.
+ virtual bool HasImmutableDefinition() const noexcept {return false;}
 };
 void ValidateNativeTerrainProgram(const NativeTerrainProgramIdentity&,
 	const std::shared_ptr<const NativeTerrainProgramConsumer>&,uint64_t expectedContext);
 
+// Shared immutable definition. Only the validating factory can issue a link
+// certificate. Public construction remains unvalidated for unsupported states.
+struct NativeTerrainProgramDefinition {
+ const NativeTerrainProgramIdentity identity;
+ const std::shared_ptr<const NativeTerrainProgramConsumer> consumer;
+ NativeTerrainProgramDefinition(NativeTerrainProgramIdentity id,
+  std::shared_ptr<const NativeTerrainProgramConsumer> owner):identity(std::move(id)),consumer(std::move(owner)){}
+private:
+ const uint64_t validatedLibraryGeneration=0;
+ NativeTerrainProgramDefinition(NativeTerrainProgramIdentity id,
+  std::shared_ptr<const NativeTerrainProgramConsumer> owner,uint64_t library):
+  identity(std::move(id)),consumer(std::move(owner)),validatedLibraryGeneration(library){}
+ friend std::shared_ptr<const NativeTerrainProgramDefinition> BuildValidatedNativeTerrainDefinition(
+  NativeTerrainProgramIdentity,std::shared_ptr<const NativeTerrainProgramConsumer>);
+ friend void ValidateNativeTerrainDefinition(const NativeTerrainProgramDefinition&,uint64_t);
+};
+inline std::shared_ptr<const NativeTerrainProgramDefinition> BuildValidatedNativeTerrainDefinition(
+ NativeTerrainProgramIdentity identity,std::shared_ptr<const NativeTerrainProgramConsumer> consumer)
+{
+ ValidateNativeTerrainProgram(identity,consumer,identity.contextGeneration);
+ const auto library=consumer->HasImmutableDefinition()?consumer->LibraryGeneration():0;
+ return std::shared_ptr<const NativeTerrainProgramDefinition>(
+  new NativeTerrainProgramDefinition(std::move(identity),std::move(consumer),library));
+}
+inline void ValidateNativeTerrainDefinition(const NativeTerrainProgramDefinition& definition,uint64_t context)
+{
+ if(!definition.validatedLibraryGeneration){
+  ValidateNativeTerrainProgram(definition.identity,definition.consumer,context);return;
+ }
+ // The consumer contract pins immutable identity/support to one library
+ // generation. Target formats/MSAA/PSO specialization still validate in Prepare.
+ if(!context||definition.identity.contextGeneration!=context||!definition.consumer||
+  definition.consumer->ContextGeneration()!=context||
+  definition.consumer->LibraryGeneration()!=definition.validatedLibraryGeneration)
+  throw std::runtime_error("Original terrain certified definition crossed context/library lifetime");
+}
+
 // Full source state: terrain uses units0..19, including Cube on9. Do not use
 // the smaller model/CUS submission sampler array to represent this history.
 struct NativeTerrainImageSnapshot {
-	uint64_t contextGeneration=0, sourceDrawFrame=0, eventSequence=0;
-	std::optional<unsigned> activeUnit;
-	std::array<std::array<NativeCUSTextureBinding,std::size_t(NativeCUSTextureTarget::Count)>,
-		NativeCUSTextureHistory::Units> units;
+ uint64_t contextGeneration=0, sourceDrawFrame=0, eventSequence=0;
+ std::optional<unsigned> activeUnit;
+ using Table=NativeCUSTextureHistory::ResolvedTable;
+ // Only Capture can seal a table after validating every resolved binding.
+ // Public metadata remains checked against this immutable proof on every use.
+ const Table& Units()const {if(!units)throw std::runtime_error("Terrain image table is not captured");return *units;}
+private:
+ std::shared_ptr<const Table> units;
+ uint64_t validatedContext=0;
+ friend NativeTerrainImageSnapshot CaptureNativeTerrainImages(const NativeTextureRegistry&,const NativeCUSTextureHistory&,uint64_t);
+ friend void ValidateNativeTerrainImages(const NativeTerrainImageSnapshot&,uint64_t,uint64_t);
 };
 NativeTerrainImageSnapshot CaptureNativeTerrainImages(const NativeTextureRegistry&,
 	const NativeCUSTextureHistory&,uint64_t sourceDrawFrame);

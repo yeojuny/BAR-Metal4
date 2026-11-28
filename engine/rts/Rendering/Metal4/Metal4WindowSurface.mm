@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4WindowSurfaceNative.h"
+#include "Metal4CaptureSurfaceBoundary.h"
+#include "Metal4SurfaceEventPolicy.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
@@ -17,6 +19,8 @@
 
 namespace rendering {
 namespace {
+
+thread_local const Metal4SurfaceWorkerSnapshot* workerSurface=nullptr;
 
 constexpr const char* SURFACE_OWNER_KEY = "recoil.direct-metal4.surface-owner";
 
@@ -122,15 +126,12 @@ struct Metal4WindowSurface::Impl {
 #endif
 	}
 
-	bool Refresh()
+	Metal4SurfaceObservation Observe() const
 	{
 		RequireLive();
-		ApplyDisplaySync();
 		int logicalWidth = 0, logicalHeight = 0;
 		Require(SDL_GetWindowSize(window, &logicalWidth, &logicalHeight), "Cannot query engine SDL3 logical window size: " + std::string(SDL_GetError()));
 		Require(logicalWidth >= 0 && logicalHeight >= 0, "SDL logical window dimensions are invalid");
-		// Native view bounds/backing conversion remains independent of the exact
-		// layer.drawableSize we own. Do not report render pixels as backing size.
 		NSView* nativeView = (__bridge NSView*)view;
 		const NSRect backing = [nativeView convertRectToBacking:nativeView.bounds];
 		const auto flags = SDL_GetWindowFlags(window);
@@ -141,7 +142,24 @@ struct Metal4WindowSurface::Impl {
 		observation.presentationBackingHeight = NativeExtent(backing.size.height);
 		observation.visible = (flags & SDL_WINDOW_HIDDEN) == 0;
 		observation.minimized = (flags & SDL_WINDOW_MINIMIZED) != 0;
-		const bool changed = state.Observe(observation);
+		return observation;
+	}
+	bool CaptureRefreshUnchanged() const
+	{
+		const auto observed=Observe();
+		bool syncUnchanged=false; // No configuration proof: retain old drained path.
+#ifdef RECOIL_METAL4_LIVE_SCENE
+		if(configHandler){const int requested=configHandler->GetInt("VSync");
+			syncUnchanged=requested==displaySyncRequest&&bool(layer.displaySyncEnabled)==(requested!=0);}
+#endif
+		const auto drawable=layer.drawableSize;
+		return NativeCaptureSurfaceUnchanged(state.Snapshot(),observed,drawable.width,drawable.height,syncUnchanged);
+	}
+	bool Refresh()
+	{
+		RequireLive();
+		ApplyDisplaySync();
+		const bool changed=state.Observe(Observe());
 		ApplyRenderSize();
 		return changed;
 	}
@@ -177,43 +195,28 @@ Metal4WindowSurface& Metal4WindowSurface::operator=(Metal4WindowSurface&&) noexc
 Metal4SurfaceEventResult Metal4WindowSurface::HandleEvent(const SDL_Event& event)
 {
 	MainThread();
-	if (!impl || event.type < SDL_EVENT_WINDOW_FIRST || event.type > SDL_EVENT_WINDOW_LAST ||
-		event.window.windowID != impl->state.Snapshot().windowID) return {};
-	Metal4SurfaceEventResult result;
-	switch (event.type) {
-		case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-			result.relevant = true;
-			result.stateChanged = RequestClose();
-			break;
-		case SDL_EVENT_WINDOW_RESIZED:
-		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-		case SDL_EVENT_WINDOW_METAL_VIEW_RESIZED:
-		case SDL_EVENT_WINDOW_MOVED:
-		case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
-		case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
-		case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
-		case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
-		case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
-		case SDL_EVENT_WINDOW_MINIMIZED:
-		case SDL_EVENT_WINDOW_MAXIMIZED:
-		case SDL_EVENT_WINDOW_RESTORED:
-		case SDL_EVENT_WINDOW_SHOWN:
-		case SDL_EVENT_WINDOW_HIDDEN:
-			result.relevant = true;
-			result.stateChanged = Refresh();
-			break;
-		default:
-			return {};
-	}
+ if(!impl)return {};
+ const auto action=ClassifyMetal4SurfaceEvent(event,impl->state.Snapshot().windowID);
+ if(action==Metal4SurfaceEventAction::Ignore)return {};
+ Metal4SurfaceEventResult result;result.relevant=true;
+ result.stateChanged=action==Metal4SurfaceEventAction::Close?RequestClose():Refresh();
 	result.closeRequested = impl->state.Snapshot().closeRequested;
 	return result;
 }
 
 bool Metal4WindowSurface::Refresh()
 {
+ if(workerSurface&&workerSurface->surface==this)return false;
 	MainThread();
 	Require(impl != nullptr, "Metal window surface is detached or moved from");
 	return impl->Refresh();
+}
+
+bool Metal4WindowSurface::CaptureRefreshUnchanged() const
+{
+ MainThread();
+ Require(impl!=nullptr,"Metal window surface is detached or moved from");
+ return impl->CaptureRefreshUnchanged();
 }
 
 bool Metal4WindowSurface::SetRenderSize(uint32_t widthPixels, uint32_t heightPixels)
@@ -236,6 +239,7 @@ bool Metal4WindowSurface::RequestClose()
 
 Metal4SurfaceSnapshot Metal4WindowSurface::Snapshot() const
 {
+ if(workerSurface&&workerSurface->surface==this)return workerSurface->state;
 	MainThread();
 	if (impl) return impl->state.Snapshot();
 	Metal4SurfaceSnapshot snapshot;
@@ -260,6 +264,7 @@ Metal4WindowSurface Metal4WindowSurfaceNativeAccess::AttachWithDevice(SDL_Window
 
 id<MTLDevice> Metal4WindowSurfaceNativeAccess::Device(const Metal4WindowSurface& surface)
 {
+ if(workerSurface&&workerSurface->surface==&surface)return workerSurface->layer.device;
 	MainThread();
 	if (!surface.impl) return nil;
 	surface.impl->RequireLive();
@@ -268,10 +273,23 @@ id<MTLDevice> Metal4WindowSurfaceNativeAccess::Device(const Metal4WindowSurface&
 
 CAMetalLayer* Metal4WindowSurfaceNativeAccess::Layer(Metal4WindowSurface& surface)
 {
+ if(workerSurface&&workerSurface->surface==&surface)return workerSurface->layer;
 	MainThread();
 	if (!surface.impl) return nil;
 	surface.impl->Refresh();
 	return surface.impl->layer;
 }
 
+Metal4SurfaceWorkerSnapshot Metal4WindowSurfaceNativeAccess::PublishWorkerSnapshot(Metal4WindowSurface& surface)
+{
+ MainThread();surface.Refresh();
+ return {&surface,surface.Snapshot(),Layer(surface)};
+}
+bool Metal4WindowSurfaceNativeAccess::WorkerAccessActive(){return workerSurface!=nullptr;}
+Metal4SurfaceWorkerScope::Metal4SurfaceWorkerScope(const Metal4SurfaceWorkerSnapshot& snapshot)
+{
+ Require(![NSThread isMainThread]&&!workerSurface&&snapshot.surface,"Invalid native worker surface scope");
+ workerSurface=&snapshot;
+}
+Metal4SurfaceWorkerScope::~Metal4SurfaceWorkerScope(){workerSurface=nullptr;}
 } // namespace rendering

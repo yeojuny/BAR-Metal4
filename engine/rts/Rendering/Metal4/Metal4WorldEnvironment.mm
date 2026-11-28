@@ -107,6 +107,9 @@ struct PreparedWorldEnvironment::Impl {
 	__strong id<MTLDepthStencilState> debugDepth=nil;
 	uint32_t face=0;bool skyOnly=false,wrap=false,willBeReady=false,dependenciesEncoded=false,reflectionFinished=false;
 	std::shared_ptr<PreparedCubeTexture> sourceReflection, sourceSky, sourceSpecular, sourceFace, sourceMips;
+ PreparedCubeTexture* initialSky=nullptr; // Owned by sourceSky's prepared dependency chain.
+ std::array<id<MTLBuffer>,6> initialSkyUniforms{};
+
 };
 WorldEnvironmentGPU::WorldEnvironmentGPU():impl(std::make_unique<Impl>()){}
 WorldEnvironmentGPU::~WorldEnvironmentGPU()=default;
@@ -201,7 +204,16 @@ std::unique_ptr<PreparedWorldEnvironment> WorldEnvironmentGPU::Prepare(RuntimeLe
 			return PrepareNativeCubeTexture(lease,backing,object->sampling,sourceSubmission);
 		};
 		value->sourceReflection=prepare(input.sourceReflection);value->sourceSpecular=prepare(input.sourceSpecular);
-		if(input.sourceSkyReflection)value->sourceSky=prepare(input.sourceSkyReflection);
+		if(input.sourceSkyReflection){
+   value->sourceSky=prepare(input.sourceSkyReflection);
+   value->initialSky=value->sourceSky->PendingInitialSky();
+   if(value->initialSky)for(size_t face=0;face<value->initialSkyUniforms.size();++face){
+    const auto& camera=input.reflectionCameras[face];
+    Require(camera.viewport[2]==int(input.reflectionSize)&&camera.viewport[3]==int(input.reflectionSize),
+     "Initial sky reflection lost an original cube camera");
+    value->initialSkyUniforms[face]=Uniform(lease,SkyState(input,camera,true));
+   }
+  }
 		value->sourceFace=prepare(input.sourceCubeUpdate->current);
 		if(input.sourceCubeUpdate->mipCurrent)value->sourceMips=prepare(input.sourceCubeUpdate->mipCurrent);
 		impl->reflection=value->sourceReflection->Image().texture;impl->specular=value->sourceSpecular->Image().texture;
@@ -241,13 +253,32 @@ std::unique_ptr<PreparedWorldEnvironment> WorldEnvironmentGPU::Prepare(RuntimeLe
 void PreparedWorldEnvironment::EncodeDependencies(id<MTL4CommandBuffer> command)
 {
 	Require(!impl->dependenciesEncoded,"Original environment dependency pass encoded twice");impl->dependenciesEncoded=true;
-	if(impl->sourceFace)impl->sourceFace->EncodeDependencies(command);
+	if(impl->sourceFace&&!impl->initialSky)impl->sourceFace->EncodeDependencies(command);
 	if(!impl->cache->skyReady&&impl->cache->sky){
 		id<MTL4ComputeCommandEncoder> encoder=[command computeCommandEncoder];Require(encoder!=nil,"Cannot encode original sky conversion/mip producer");
 		if(impl->cache->equirect){[impl->arguments setTexture:impl->cache->equirect.gpuResourceID atIndex:0];[impl->arguments setTexture:impl->cache->skyArray.gpuResourceID atIndex:1];[encoder setComputePipelineState:impl->cache->equirectPipeline];[encoder setArgumentTable:impl->arguments];[encoder dispatchThreads:MTLSizeMake(impl->cache->sky.width,impl->cache->sky.height,6) threadsPerThreadgroup:MTLSizeMake(8,8,1)];[encoder barrierAfterEncoderStages:MTLStageDispatch beforeEncoderStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];}
 		if(impl->frame->sky->generateMipmaps&&impl->cache->sky.mipmapLevelCount>1)[encoder generateMipmapsForTexture:impl->cache->sky];
 		[encoder barrierAfterStages:MTLStageDispatch|MTLStageBlit beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];
 	}
+ if(impl->initialSky){
+  const auto& fog=impl->frame->reflectionLighting.fogColor;
+  const auto clear=MTLClearColorMake(fog[0],fog[1],fog[2],1);
+  unsigned faces=0;
+  for(unsigned face=0;face<impl->initialSkyUniforms.size();++face){
+   auto* pass=impl->initialSky->InitialSkyPass(face,clear);
+   auto encoder=[command renderCommandEncoderWithDescriptor:pass];
+   Require(encoder!=nil,"Cannot open initial sky reflection face");
+   [encoder setViewport:MTLViewport{0,0,double(pass.renderTargetWidth),double(pass.renderTargetHeight),0,1}];
+   [encoder setScissorRect:MTLScissorRect{0,0,pass.renderTargetWidth,pass.renderTargetHeight}];
+   EncodeSkyWithUniform(encoder,true,true,face,impl->initialSkyUniforms[face]);
+   [encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+   [encoder endEncoding];
+   faces|=1u<<face;
+  }
+  impl->initialSky->FinishInitialSky(command,faces);
+  impl->sourceFace->EncodeDependencies(command);
+ }
+
 	if(!impl->cache->brdfReady){id<MTL4ComputeCommandEncoder> encoder=[command computeCommandEncoder];Require(encoder!=nil,"Cannot encode original unit BRDF producer");
 		[impl->arguments setTexture:impl->cache->brdf.gpuResourceID atIndex:0];[encoder setComputePipelineState:impl->cache->brdfPipeline];[encoder setArgumentTable:impl->arguments];
 		[encoder dispatchThreads:MTLSizeMake(512,512,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
@@ -258,10 +289,14 @@ const WorldCamera& PreparedWorldEnvironment::ReflectionCamera() const{return imp
 bool PreparedWorldEnvironment::ReflectionSkyOnly() const{return impl->skyOnly;}
 void PreparedWorldEnvironment::EncodeSky(id<MTL4RenderCommandEncoder> encoder,bool reflection)
 {
+ EncodeSkyWithUniform(encoder,reflection,impl->skyOnly,impl->face,reflection?impl->reflectionUniform:impl->mainUniform);
+}
+void PreparedWorldEnvironment::EncodeSkyWithUniform(id<MTL4RenderCommandEncoder> encoder,bool reflection,bool skyOnly,uint32_t face,id<MTLBuffer> uniform)
+{
 	const bool debugFace=reflection&&impl->frame->reflectionGround&&bool(impl->frame->reflectionGround->debugCubeSky);
 	if((!debugFace&&!impl->frame->drawSky)||impl->frame->sky->kind==NativeSkyKind::OriginalNull)return;
 	auto* cache=impl->cache;[encoder setRenderPipelineState:reflection?cache->reflectionSky:cache->mainSky];
-	[encoder setDepthStencilState:debugFace?impl->debugDepth:((reflection&&impl->skyOnly)?nil:cache->skyDepth)];
+	[encoder setDepthStencilState:debugFace?impl->debugDepth:((reflection&&skyOnly)?nil:cache->skyDepth)];
 	[encoder setDepthClipMode:MTLDepthClipModeClip];[encoder setCullMode:MTLCullModeNone];[encoder setDepthBias:0 slopeScale:0 clamp:0];
 	if(debugFace){
 		const auto& state=impl->frame->reflectionGround->debugCubeState;
@@ -271,10 +306,10 @@ void PreparedWorldEnvironment::EncodeSky(id<MTL4RenderCommandEncoder> encoder,bo
 		[encoder setCullMode:(!state.cullEnabled||state.cull==NativeWorldCull::None)?MTLCullModeNone:(state.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack)];
 		[encoder setDepthBias:state.polygonOffset?state.offsetUnits:0 slopeScale:state.polygonOffset?state.offsetFactor:0 clamp:0];
 	}
-	[impl->arguments setAddress:(reflection?impl->reflectionUniform:impl->mainUniform).gpuAddress atIndex:0];
+	[impl->arguments setAddress:uniform.gpuAddress atIndex:0];
 	[impl->arguments setTexture:cache->sky?cache->sky.gpuResourceID:MTLResourceID{0} atIndex:0];
 	[encoder setArgumentTable:impl->arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
-	[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:debugFace?impl->face*6:0 vertexCount:debugFace?6:36];
+	[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:debugFace?face*6:0 vertexCount:debugFace?6:36];
 }
 uint32_t PreparedWorldEnvironment::PrepareWaterSky(RuntimeLease& lease,const WorldCamera& camera)
 {

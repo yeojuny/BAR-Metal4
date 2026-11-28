@@ -422,6 +422,7 @@ void VerifyOriginalBRDFProducer()
 } // namespace
 
 struct WorldFrameCapture::State {
+ std::weak_ptr<const NativeCubeTextureBacking> initialSky;
 	const CReadMap* map = nullptr;
 	std::string mapPath;
 	uint64_t lastFrame = 0;
@@ -807,7 +808,13 @@ std::shared_ptr<const NativeWorldEnvironmentFrame> WorldFrameCapture::PrepareEnv
 	const auto reflectionLighting = CaptureLighting();
 	// Original IBL order: reflection face first, then sun delivery and the
 	// CPU specular rows. CubeMapHandler owns the cursor and the actual bytes.
-	if (sourceCubes) cubeMapHandler.UpdateReflectionTexture();
+	NativeCubeReflectionCaptureRollback cubeRollback(OriginalNativeCubeTextures());
+ if (sourceCubes) {
+  if(auto planned=OriginalNativeCubeTextures().ScheduleInitialSky(cubeMapHandler.GetSkyReflectionTextureID()))
+   state->initialSky=planned;
+  cubeMapHandler.UpdateReflectionTexture();
+  cubeRollback.Capture(OriginalNativeCubeTextures().CurrentReflectionUpdate());
+ }
 	// Exactly the original GenerateIBLTextures change delivery, consumed once.
 	const bool directionChanged=sky->GetLight()->Update();
 	if(directionChanged)bump(state->sunDirectionRevision);
@@ -848,26 +855,33 @@ std::shared_ptr<const NativeWorldEnvironmentFrame> WorldFrameCapture::PrepareEnv
 	if(sourceCubes) {
   if(!out->reflectionGround||out->reflectionGround->reflectionFace!=out->sourceCubeUpdate->face||out->reflectionGround->skyOnly!=out->sourceCubeUpdate->skyOnly)
    throw content_error("Original reflection source lost its actual selected face/camera");
-  out->reflectionCameras[out->sourceCubeUpdate->face]=out->reflectionGround->viewCamera;
- } else {
+ }
+ const auto initialSky=state->initialSky.lock();
+ if(!sourceCubes || (initialSky&&!initialSky->completed.load(std::memory_order_acquire))) {
  const CCamera* active=CCameraHandler::GetActiveCamera();if(!active)throw content_error("Original reflection requires actual active camera");
 	const float3 dirs[6][3]={{RgtVector,FwdVector,UpVector},{-RgtVector,-FwdVector,UpVector},{UpVector,-RgtVector,-FwdVector},{-UpVector,-RgtVector,FwdVector},{FwdVector,-RgtVector,UpVector},{-FwdVector,RgtVector,UpVector}};
 	for(size_t i=0;i<6;++i) {
 		CCamera env=*CCameraHandler::GetCamera(CCamera::CAMTYPE_ENVMAP);env.forward=dirs[i][0];env.right=-dirs[i][1];env.up=-dirs[i][2];
 		env.SetVFOV(90);env.SetAspectRatio(1);env.SetPos(active->GetPos());env.UpdateViewPort(0,0,out->reflectionSize,out->reflectionSize);env.UpdateViewRange();
-		env.UpdateMatrices(globalRendering->viewSizeX,globalRendering->viewSizeY,env.GetAspectRatio());env.UpdateFrustum();
+		env.UpdateMatrices(globalRendering->viewSizeX,globalRendering->viewSizeY,env.GetAspectRatio());
+		if(!sourceCubes)env.UpdateFrustum();
 		auto& target=out->reflectionCameras[i];target.view=CopyMatrix(env.GetViewMatrix());target.projection=CopyMatrix(env.GetProjectionMatrix());target.position=CopyVector(env.GetPos());
 		std::copy_n(env.viewport,4,target.viewport.begin());target.clipDepth=GetClipDepth(env);
 	}
  }
+ // Preserve the actual selected caller camera even on the initialization frame.
+ if(sourceCubes)out->reflectionCameras[out->sourceCubeUpdate->face]=out->reflectionGround->viewCamera;
+
 	state->environmentFrame=std::move(out);
+ cubeRollback.Release();
 	return state->environmentFrame;
 }
 
 WorldFrame WorldFrameCapture::Capture(NativeWaterScenePass pass,
 	std::shared_ptr<const NativeOriginalShadowFrame> originalShadow,
-	std::shared_ptr<const NativeOpaqueModelFrame> originalModels)
+	std::shared_ptr<const NativeOpaqueModelFrame> originalModels, bool deferMainParticles)
 {
+ if(deferMainParticles&&pass!=NativeWaterScenePass::Main)throw std::logic_error("Only main particle capture can defer");
 	if (readMap == nullptr || gameSetup == nullptr || mapInfo == nullptr || gs == nullptr || gu == nullptr ||
 		globalRendering == nullptr || mapDims.mapx <= 0 || mapDims.mapy <= 0)
 		throw content_error("World capture requires a fully loaded engine simulation");
@@ -1008,8 +1022,25 @@ WorldFrame WorldFrameCapture::Capture(NativeWaterScenePass pass,
 			if (instance.opaque || instance.fading || instance.castsShadow) result.features.push_back(std::move(instance));
 		}
 	}
-	result.particleFrame = state->particleCapture.Capture(*activeCamera, [this](const S3DModel* model) { return CaptureModel(model); }, pass);
+	if(deferMainParticles)result.deferredMainParticles.Defer();
+ else result.particleFrame = state->particleCapture.Capture(*activeCamera, [this](const S3DModel* model) { return CaptureModel(model); }, pass);
 	return result;
+}
+
+void WorldFrameCapture::CompleteDeferredMainParticles(WorldFrame& frame)
+{
+ frame.deferredMainParticles.Complete([&]{
+  const auto* active=CCameraHandler::GetActiveCamera();
+  if(!globalRendering||!gs||!active||frame.sourceDrawFrame!=uint64_t(globalRendering->drawFrame)||
+   frame.simulationFrame!=uint64_t(std::max(gs->frameNum,0))||frame.interpolationOffset!=globalRendering->timeOffset||
+   frame.viewCamera.view!=CopyMatrix(active->GetViewMatrix())||
+   frame.viewCamera.projection!=CopyMatrix(active->GetProjectionMatrix())||
+   frame.viewCamera.position!=CopyVector(active->GetPos())||frame.viewCamera.clipDepth!=GetClipDepth(*active)||
+   !std::equal(frame.viewCamera.viewport.begin(),frame.viewCamera.viewport.end(),active->viewport))
+   throw std::logic_error("Deferred particle capture lost its original draw/camera");
+  if(frame.particleFrame)throw std::logic_error("Deferred particle frame already populated");
+  frame.particleFrame=state->particleCapture.Capture(*active,[this](const S3DModel* model){return CaptureModel(model);},NativeWaterScenePass::Main);
+ });
 }
 
 std::shared_ptr<const WorldModel> WorldFrameCapture::CaptureModel(const S3DModel* model)

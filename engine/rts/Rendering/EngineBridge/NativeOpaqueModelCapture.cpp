@@ -24,9 +24,6 @@ bool NativeOpaqueModelFrame::HasWriters()const noexcept{
 	for(const auto& pass:passes)if(pass.mrt)return true;
 	return false;
 }
-void CancelNativeOpaqueModels(NativeTextureRegistry& registry,const NativeOpaqueModelFrame& frame)noexcept{
-	for(auto i=frame.passes.rbegin();i!=frame.passes.rend();++i)if(i->mrt)CancelNativeCUSDeferredPhase(registry,*i->mrt);
-}
 NativeOpaqueModelCapture::NativeOpaqueModelCapture(WorldFrameCapture& world,NativeCUSSourceCapture& source,
 	NativeTextureContext& context,ui::NativeUIRecorder& ui):models(world),cus(source),textures(context),recorder(ui){}
 std::shared_ptr<const NativeOpaqueModelFrame> NativeOpaqueModelCapture::Capture(uint64_t frame,
@@ -82,7 +79,7 @@ std::shared_ptr<const NativeOpaqueModelFrame> NativeOpaqueModelCapture::Capture(
      }
      // Only the exact unmasked whole-target source clear can use loadAction.
      // A partial clear must load/COW the actual preceding six image versions.
-     unpublishedPhase=std::make_shared<NativeCUSDeferredPhase>(BeginNativeCUSDeferredPhase(textures.Registry(),textures.Geometry(NativeGeometryTextureRole::Models),frame,passView,feature,pass.FullInitialClear()));
+     unpublishedPhase=OwnNativeCUSDeferredPhase([&]{return BeginNativeCUSDeferredPhase(textures.Registry(),textures.Geometry(NativeGeometryTextureRole::Models),frame,passView,feature,pass.FullInitialClear());});
 				}
 				std::shared_ptr<NativeEngineModelPhase> engine;
 				// Per-object Lua callbacks can submit genuine CUS draws before a

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <array>
 #include "GlobalRenderingInfo.h"
+#include "Rendering/Backend/VideoMemoryReporting.h"
 #include "Rendering/VerticalSync.h"
 #include "Rendering/GL/StreamBuffer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -123,9 +124,25 @@ CONFIG(int, YResolution).defaultValue(0).headlessValue(headlessResolutionY).mini
 CONFIG(int, XResolutionWindowed).defaultValue(0).headlessValue(headlessResolutionX).minimumValue(0).description("See XResolution, just for windowed.");
 CONFIG(int, YResolutionWindowed).defaultValue(0).headlessValue(headlessResolutionY).minimumValue(0).description("See YResolution, just for windowed.");
 #ifdef RECOIL_METAL4_LIVE_SCENE
-namespace { std::atomic_bool nativeRenderExtentPending{false}; }
-CONFIG(int, NativeFullscreenRenderWidth).defaultValue(0).minimumValue(0).maximumValue(4096).description("Fullscreen render pixels; zero follows the logical window. Does not alter display, camera or mouse geometry.");
-CONFIG(int, NativeFullscreenRenderHeight).defaultValue(0).minimumValue(0).maximumValue(4096).description("Fullscreen render pixels; zero follows the logical window.");
+namespace {
+std::atomic_bool nativeRenderExtentPending{false}, nativeDualScreenPending{false};
+
+rendering::scene::NativeRenderExtent WindowRenderExtent(const CGlobalRendering& window)
+{
+	const int width = configHandler->GetInt("NativeFullscreenRenderWidth");
+	const int height = configHandler->GetInt("NativeFullscreenRenderHeight");
+	rendering::scene::NativeRenderExtent backing{};
+	if (configHandler->GetBool("NativeAutomaticRetina") && (window.borderless || (window.fullScreen && width == 0 && height == 0))) {
+		const auto size = recoil::mac::WindowBackingSize(window.sdlWindow);
+		backing = {uint32_t(size[0]), uint32_t(size[1])};
+	}
+	return rendering::scene::SelectNativeRenderExtent(uint32_t(window.winSizeX), uint32_t(window.winSizeY),
+		window.fullScreen, window.borderless, width, height, backing);
+}
+}
+CONFIG(bool, NativeAutomaticRetina).defaultValue(false).description("Use the current macOS window backing pixels at automatic fullscreen or borderless resolution.");
+CONFIG(int, NativeFullscreenRenderWidth).defaultValue(0).minimumValue(0).maximumValue(4096).description("Fullscreen render pixels; zero follows the automatic resolution policy. Does not alter display, camera or mouse geometry.");
+CONFIG(int, NativeFullscreenRenderHeight).defaultValue(0).minimumValue(0).maximumValue(4096).description("Fullscreen render pixels; zero follows the automatic resolution policy.");
 CONFIG(bool, NativeResolutionOverlay).defaultValue(false).description("Show actual render pixels, logical window and safe viewport for display testing.");
 #endif
 CONFIG(int, WindowPosX).defaultValue(0 ).description("Sets the horizontal position of the game window, if Fullscreen is 0. When WindowBorderless is set, this should usually be 0.");
@@ -416,6 +433,7 @@ CGlobalRendering::CGlobalRendering()
 #ifdef RECOIL_METAL4_LIVE_SCENE
 		"NativeFullscreenRenderWidth",
 		"NativeFullscreenRenderHeight",
+		"NativeAutomaticRetina",
 #endif
 		"WindowPosX",
 		"WindowPosY",
@@ -632,9 +650,8 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 	try {
 		SetWindowAttributes(sdlWindow);
 		UpdateNativeWindowGeometry();
-		// The full logical container includes the safe viewport and any black
-		// notch strip. Neither initial nor later extents use Retina backing pixels.
-		rendering::scene::Initialize(sdlWindow, uint32_t(winSizeX), uint32_t(winSizeY));
+		const auto render = WindowRenderExtent(*this);
+		rendering::scene::Initialize(sdlWindow, render.width, render.height);
 	} catch (...) {
 		rendering::scene::Shutdown();
 		SDL_DestroyWindow(sdlWindow);
@@ -783,6 +800,22 @@ void CGlobalRendering::KillSDL() const {
 	SDL_Quit();
 }
 
+rendering::video_memory::UsageMiB rendering::video_memory::QueryUsageMiB()
+{
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	if (Metal4MemoryReportingEnabled()) {
+		const auto& caps = globalRenderingInfo.nativeDevice;
+		if (!caps.directMetal4 || !caps.appleGPU || !caps.unifiedMemory)
+			return FromMetal({});
+		return FromMetal(QueryMetal4MemorySample());
+	}
+#endif
+	int videoKiB[2] = {};
+	if (globalRenderingInfo.glVendor != nullptr)
+		GetAvailableVideoRAM(videoKiB, globalRenderingInfo.glVendor);
+	return FromLegacyGL(videoKiB[0], videoKiB[1]);
+}
+
 void CGlobalRendering::PostInit() {
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #ifdef RECOIL_USE_SDL3
@@ -794,6 +827,15 @@ void CGlobalRendering::PostInit() {
 #endif
 	globalRenderingInfo.sdlDriverName = SDL_GetCurrentVideoDriver();
 	globalRenderingInfo.nativeDevice = rendering::QueryMetal4Capabilities();
+	if (rendering::Metal4MemoryReportingEnabled()) {
+		const auto& caps = globalRenderingInfo.nativeDevice;
+		const auto sample = (caps.directMetal4 && caps.appleGPU && caps.unifiedMemory)
+			? rendering::QueryMetal4MemorySample() : rendering::video_memory::MetalSample{};
+		globalRenderingInfo.gpuMemorySize.x = rendering::video_memory::LegacyBudgetKiB(sample.recommendedWorkingSetBytes);
+		// gpuMemorySize.y was GL free KiB. Metal exposes no such quantity here.
+		LOG("[NativeGraphics] recommendedWorkingSetBytes=%llu legacyBudgetKiB=%d scope=working-set-not-dedicated-vram",
+		    static_cast<unsigned long long>(sample.recommendedWorkingSetBytes), globalRenderingInfo.gpuMemorySize.x);
+	}
 	const auto nativeTextureLimit = globalRenderingInfo.nativeDevice.maxTextureDimension2D;
 	if (nativeTextureLimit == 0 || nativeTextureLimit > static_cast<std::uint32_t>(std::numeric_limits<int>::max()))
 		throw unsupported_error("Native Metal device did not establish a usable 2D texture limit");
@@ -856,6 +898,8 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 	// Native capture owns copies of the submitted geometry. Retire the original
 	// per-frame CPU buffers at the same boundary as the GL path; otherwise the
 	// shadow-particle capture copies all earlier frames along with this one.
+	// Native allowSwapBuffers means an accepted CPU frame (queued or presented);
+	// it is not evidence of GPU completion or displayed-frame throughput.
 	// Keep the original read-only-buffer and allow/force-swap behavior.
 	if (allowSwapBuffers || forceSwapBuffers)
 		RenderBuffer::SwapRenderBuffers();
@@ -1464,7 +1508,7 @@ void CGlobalRendering::SetWindowAttributes(SDL_Window* window)
 	if (newRes == maxRes && !fullScreen && !borderless &&
 		(!SDL_MaximizeWindow(window) || !SDL_SyncWindow(window)))
 		throw unsupported_error(std::string("Cannot maximize native SDL3 window: ") + SDL_GetError());
-	LOG("[GR::%s] native logical display=%dx%d safe=%dx%d requested=%dx%d fullscreen=%d borderless=%d; Retina multiplier=1",
+	LOG("[GR::%s] native logical display=%dx%d safe=%dx%d requested=%dx%d fullscreen=%d borderless=%d (logical points)",
 		__func__, geometry.bounds.w, geometry.bounds.h, geometry.safe.w, geometry.safe.h,
 		newRes.x, newRes.y, fullScreen, borderless);
 	return;
@@ -1517,7 +1561,7 @@ void CGlobalRendering::ConfigNotify(const std::string& key, const std::string& v
 {
 	LOG("[GR::%s][1] key=%s val=%s", __func__, key.c_str(), value.c_str());
 #ifdef RECOIL_METAL4_LIVE_SCENE
-	if (key == "NativeFullscreenRenderWidth" || key == "NativeFullscreenRenderHeight") {
+	if (key == "NativeAutomaticRetina" || key == "NativeFullscreenRenderWidth" || key == "NativeFullscreenRenderHeight") {
 		// Pixel extent changes must not reapply Cocoa window geometry or send a
 		// logical ViewResize to the original camera, minimap and effect widgets.
 		nativeRenderExtentPending.store(true, std::memory_order_relaxed);
@@ -1535,6 +1579,12 @@ void CGlobalRendering::ConfigNotify(const std::string& key, const std::string& v
 	}
 
 	if (key == "DualScreenMode" || key == "DualScreenMiniMapOnLeft") {
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  // ConfigNotify holds the configuration mutex. Completion callbacks may read
+  // config, so neither GPU/CPU drain nor native geometry belongs in this scope.
+  nativeDualScreenPending.store(true,std::memory_order_release);
+  return;
+#endif
 		SetDualScreenParams();
 		UpdateGLGeometry();
 
@@ -1557,6 +1607,15 @@ void CGlobalRendering::UpdateWindow()
 		spring::QueuedFunction::Clear();
 	}
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+ if(sdlWindow && nativeDualScreenPending.load(std::memory_order_acquire)) {
+  rendering::scene::FinishPendingFrame();
+  nativeDualScreenPending.exchange(false,std::memory_order_acq_rel);
+  SetDualScreenParams();
+  UpdateGLGeometry();
+  if(game!=nullptr)gmeChgFrame=drawFrame;
+ }
+#endif
 	if (gmeChgFrame == drawFrame)
 		game->ResizeEvent();
 
@@ -1564,9 +1623,7 @@ void CGlobalRendering::UpdateWindow()
 #ifdef RECOIL_METAL4_LIVE_SCENE
 		if (nativeRenderExtentPending.exchange(false, std::memory_order_relaxed) && sdlWindow &&
 			(SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MINIMIZED) == 0) {
-			const auto render = rendering::scene::SelectNativeRenderExtent(uint32_t(winSizeX), uint32_t(winSizeY),
-				fullScreen, borderless, configHandler->GetInt("NativeFullscreenRenderWidth"),
-				configHandler->GetInt("NativeFullscreenRenderHeight"));
+			const auto render = WindowRenderExtent(*this);
 			rendering::scene::SetRenderSize(render.width, render.height);
 		}
 #endif
@@ -1577,6 +1634,8 @@ void CGlobalRendering::UpdateWindow()
 		return;
 
 #ifdef RECOIL_METAL4_LIVE_SCENE
+ // SDL attributes may change the native layer before any resize event arrives.
+ rendering::scene::FinishPendingFrame();
 	const std::array<int, 7> oldGeometry{winSizeX, winSizeY, viewSizeX, viewSizeY, viewPosX, viewPosY, viewWindowOffsetY};
 #endif
 	SetWindowAttributes(sdlWindow);
@@ -2092,9 +2151,7 @@ void CGlobalRendering::UpdateNativeWindowGeometry()
 	UpdateViewPortGeometry();
 	UpdatePixelGeometry();
 	UpdateScreenMatrices();
-	const auto render = rendering::scene::SelectNativeRenderExtent(uint32_t(winSizeX), uint32_t(winSizeY),
-		fullScreen, borderless, configHandler->GetInt("NativeFullscreenRenderWidth"),
-		configHandler->GetInt("NativeFullscreenRenderHeight"));
+	const auto render = WindowRenderExtent(*this);
 	if ((SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MINIMIZED) == 0)
 		rendering::scene::SetRenderSize(render.width, render.height);
 	LOG("[GR::%s] SDL logical window %dx%d, safe view %dx%d at %d,%d, mouseTopOffset=%d; native render %ux%u",

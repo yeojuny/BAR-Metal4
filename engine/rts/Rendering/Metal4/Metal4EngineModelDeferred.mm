@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4EngineModelDeferred.h"
+#include "Metal4GroupedOwnerRoster.h"
+#include "Metal4InterventionMath.h"
 #include "Metal4ModelUpload146.h"
 #include "Metal4RetiredArguments.h"
 #include "Rendering/Backend/NativeUITextureHistory.h"
@@ -12,6 +14,7 @@
 #include "Metal4EngineModelState.h"
 #import <simd/simd.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
 #include <map>
@@ -32,7 +35,7 @@ struct PreparedEngineModelDeferred::Impl {
  struct Piece {EngineDeferredPieceBuffers geometry;__strong id<MTL4ArgumentTable> table=nil;};
  struct Draw {NativeWorldDrawState state;__strong id<MTLDepthStencilState> sourceDepth=nil;uint64_t sequence=0;std::optional<effectstate::Raster> raster;std::vector<Piece> pieces;std::array<CUSSourceImage,2> images;__strong id<MTLRenderPipelineState> pipeline=nil;bool wire=false,cull=true;float bias=0,slope=0;};
  std::shared_ptr<const NativeEngineModelPhase> source;
- std::vector<Draw> before,after;
+ std::vector<Draw> before,after;TerrainOwnerRoster firstOwners;
  __strong id<MTLDepthStencilState> depth=nil;
  bool dependencies=false,beforeEncoded=false,afterEncoded=false,completed=false;
  bool ordered=false;size_t orderedEncoded=0;
@@ -54,14 +57,14 @@ struct PreparedEngineModelDeferred::Impl {
 };
 PreparedEngineModelDeferred::PreparedEngineModelDeferred():impl(std::make_unique<Impl>()){}
 PreparedEngineModelDeferred::~PreparedEngineModelDeferred()=default;
-void PreparedEngineModelDeferred::EncodeDependencies(id<MTL4CommandBuffer> command){Require(command&&!impl->dependencies,"Engine MRT dependencies missing or repeated");std::set<const void*> seen;for(const auto* list:{&impl->before,&impl->after})for(const auto& draw:*list)for(const auto& image:draw.images)if(image.owner&&seen.insert(image.owner.get()).second&&image.encodeDependencies)image.encodeDependencies(command);impl->dependencies=true;}
+void PreparedEngineModelDeferred::EncodeDependencies(id<MTL4CommandBuffer> command){Require(command&&!impl->dependencies,"Engine MRT dependencies missing or repeated");for(const auto& [draw,imageIndex]:impl->firstOwners){const auto& image=impl->At(draw).images[imageIndex];if(image.encodeDependencies)image.encodeDependencies(command);}impl->dependencies=true;}
 void PreparedEngineModelDeferred::EncodeBeforeLua(id<MTL4RenderCommandEncoder> e){Require(!impl->ordered&&!impl->beforeEncoded,"Engine MRT before-Lua list repeated or mixed with ordered draws");impl->Encode(e,impl->before);impl->beforeEncoded=true;}
 void PreparedEngineModelDeferred::EncodeAfterLua(id<MTL4RenderCommandEncoder> e){Require(!impl->ordered&&impl->beforeEncoded&&!impl->afterEncoded,"Engine MRT after-Lua order differs");impl->Encode(e,impl->after);impl->afterEncoded=true;}
 size_t PreparedEngineModelDeferred::DrawCount()const{return impl->before.size()+impl->after.size();}
 uint64_t PreparedEngineModelDeferred::SequenceAt(size_t index)const{return impl->At(index).sequence;}
 void PreparedEngineModelDeferred::EncodeOrderedDraw(size_t index,id<MTL4RenderCommandEncoder> e){Require(!impl->beforeEncoded&&!impl->afterEncoded&&index==impl->orderedEncoded,"Engine MRT ordered draw is repeated, skipped or mixed with grouped lists");const auto& draw=impl->At(index);Require(draw.sequence,"Engine MRT ordered draw lacks its real source sequence");impl->ordered=true;impl->EncodeDraw(e,draw);++impl->orderedEncoded;}
 void PreparedEngineModelDeferred::FinishOrderedDraws(){Require(impl->dependencies&&!impl->beforeEncoded&&!impl->afterEncoded&&!impl->completed&&impl->orderedEncoded==DrawCount(),"Engine MRT ordered source list did not finish exactly once");impl->ordered=true;impl->beforeEncoded=impl->afterEncoded=true;}
-void PreparedEngineModelDeferred::DidComplete(){Require(impl->beforeEncoded&&impl->afterEncoded&&!impl->completed,"Engine MRT retirement occurred before actual source pass");std::set<const void*> seen;for(const auto* list:{&impl->before,&impl->after})for(const auto& draw:*list)for(const auto& image:draw.images)if(image.owner&&seen.insert(image.owner.get()).second&&image.didComplete)image.didComplete();impl->completed=true;if(impl->setterProbe176)impl->setterProbe176->Report();}
+void PreparedEngineModelDeferred::DidComplete(){Require(impl->beforeEncoded&&impl->afterEncoded&&!impl->completed,"Engine MRT retirement occurred before actual source pass");for(const auto& [draw,imageIndex]:impl->firstOwners){const auto& image=impl->At(draw).images[imageIndex];if(image.didComplete)image.didComplete();}impl->completed=true;if(impl->setterProbe176)impl->setterProbe176->Report();}
 struct EngineModelDeferredGPU::Impl {
  ModelUploadPool146 uniformPool;RetiredArguments argumentPool;bool reported146=false;
  struct Original {bool modern=false,shadows=false;CUSSourceTarget target;__strong id<MTLRenderPipelineState> pipeline=nil;};
@@ -72,14 +75,20 @@ struct EngineModelDeferredGPU::Impl {
   Require(original.modern==(draw.shader==NativeEngineModelShader::GL4)&&original.shadows==draw.program.shadows&&original.target.colors==target.colors&&original.target.depth==target.depth&&original.target.stencil==target.stencil&&original.target.samples==target.samples,"Engine MRT actual program/target profile differs from source");
  }
 
- std::map<std::string,id<MTLRenderPipelineState>> pipelines;
+ using PipelineKey=std::array<uint64_t,14>;
+ std::map<PipelineKey,id<MTLRenderPipelineState>> pipelines;
  std::map<uint32_t,id<MTLLibrary>> libraries;__strong id<MTLDepthStencilState> depth=nil;
  id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,bool modern,bool validation,double& ms,const NativeEngineModelDraw* source=nullptr,uint32_t imageKey=0){
   ScreenDrawState initial;initial.blend.enabled=false;const auto& surface=source?source->sourceSurface:initial;const auto& blend=surface.blend;
-  std::ostringstream keyStream;keyStream<<modern<<':'<<validation<<':'<<imageKey<<':'<<blend.enabled<<':'<<unsigned(blend.sourceColor)<<':'<<unsigned(blend.destinationColor)<<':'<<unsigned(blend.sourceAlpha)<<':'<<unsigned(blend.destinationAlpha)<<':'<<unsigned(blend.colorEquation)<<':'<<unsigned(blend.alphaEquation);for(bool write:surface.colorWrite)keyStream<<':'<<write;const auto key=keyStream.str();auto it=pipelines.find(key);if(it!=pipelines.end()){lease.Retain(it->second);lease.Retain(libraries.at(imageKey));return it->second;}
+  // Same 14 independent fields as the former delimited string, without
+  // per-draw formatting or heap allocation. Ordering is not externally used.
+  const PipelineKey key{uint64_t(modern),uint64_t(validation),uint64_t(imageKey),uint64_t(blend.enabled),
+   uint64_t(blend.sourceColor),uint64_t(blend.destinationColor),uint64_t(blend.sourceAlpha),uint64_t(blend.destinationAlpha),
+   uint64_t(blend.colorEquation),uint64_t(blend.alphaEquation),uint64_t(surface.colorWrite[0]),uint64_t(surface.colorWrite[1]),uint64_t(surface.colorWrite[2]),uint64_t(surface.colorWrite[3])};
+  auto it=pipelines.find(key);if(it!=pipelines.end()){lease.Retain(it->second);lease.Retain(libraries.at(imageKey));return it->second;}
   const auto start=Clock::now();NSError* error=nil;
   auto& library=libraries[imageKey];
-  if(!library){auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;library=lease.NewLibraryWithSource(String(NativeEngineTextureShaderDefines(imageKey)+NativeEngineDeferredShaders),options,&error);Require(library,"Cannot compile actual engine five-output shader: "+Error(error));}
+  if(!library){auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);library=lease.NewLibraryWithSource(String(NativeEngineTextureShaderDefines(imageKey)+NativeEngineDeferredShaders),options,&error);Require(library,"Cannot compile actual engine five-output shader: "+Error(error));}
   auto d=[MTL4RenderPipelineDescriptor new];auto v=[MTL4LibraryFunctionDescriptor new],f=[MTL4LibraryFunctionDescriptor new];v.library=f.library=library;v.name=@"NativeEngineDeferredVertex";f.name=modern?@"NativeEngineDeferredGL4":@"NativeEngineDeferredLegacy";d.vertexFunctionDescriptor=v;d.fragmentFunctionDescriptor=f;d.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;
   for(unsigned i=0;i<5;++i){auto a=d.colorAttachments[i];a.pixelFormat=MTLPixelFormatRGBA8Unorm;a.blendingState=blend.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
    a.sourceRGBBlendFactor=effectstate::Factor(blend.sourceColor);a.destinationRGBBlendFactor=effectstate::Factor(blend.destinationColor);a.sourceAlphaBlendFactor=effectstate::Factor(blend.sourceAlpha);a.destinationAlphaBlendFactor=effectstate::Factor(blend.destinationAlpha);a.rgbBlendOperation=Equation(blend.colorEquation);a.alphaBlendOperation=Equation(blend.alphaEquation);
@@ -136,6 +145,6 @@ std::shared_ptr<PreparedEngineModelDeferred> EngineModelDeferredGPU::Prepare(Run
   }
   target.push_back(std::move(draw));
  }};
- prepareList(p.source->beforeLua,p.before);prepareList(p.source->afterLua,p.after);uniformArena.Report("EngineDeferred",p.source->sourceDrawFrame,impl->reported146);return out;
+ prepareList(p.source->beforeLua,p.before);prepareList(p.source->afterLua,p.after);uniformArena.Report("EngineDeferred",p.source->sourceDrawFrame,impl->reported146);p.firstOwners=BuildGroupedOwnerRoster(p.before,p.after);return out;
 }
 } // namespace rendering::metal4

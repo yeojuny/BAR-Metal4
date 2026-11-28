@@ -52,6 +52,11 @@ alignas(NullAudioChannel) static std::byte audioChannelMem[5][sizeof(NullAudioCh
 
 ISound* ISound::singleton = nullptr;
 
+bool ISound::IsNullOutput() const
+{
+	return dynamic_cast<const NullSound*>(this) != nullptr;
+}
+
 void ISound::Initialize(bool reload, bool forceNullSound)
 {
 #ifndef NO_SOUND

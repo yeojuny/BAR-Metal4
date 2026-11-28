@@ -330,6 +330,20 @@ void CSMFReadMap::CreateSpecularTex()
 	}
 }
 
+static std::string GetSplatDetailImagePath(const CMapInfo& info)
+{
+	const auto& path = info.smf.splatDetailTexName;
+	// Older maps used this absent file to enable DNTS. Recoil #3086
+	// accepts the actual normal textures without a classic detail image.
+	if (path == "maps/iwantDNTS.tga" && !CFileHandler::FileExists(path, SPRING_VFS_RAW_FIRST)) {
+		for (const auto& normal: info.smf.splatDetailNormalTexNames) {
+			if (!normal.empty() && CFileHandler::FileExists(normal, SPRING_VFS_RAW_FIRST))
+				return {};
+		}
+	}
+	return path;
+}
+
 void CSMFReadMap::CreateSplatDetailTextures()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -342,15 +356,16 @@ void CSMFReadMap::CreateSplatDetailTextures()
 
 	{
 		CBitmap splatDetailTexBM;
-		const bool haveSplatDetailTexName = !mapInfo->smf.splatDetailTexName.empty();
+		const std::string detailPath = GetSplatDetailImagePath(*mapInfo);
+		const bool haveSplatDetailTexName = !detailPath.empty();
 
 		// if a map supplies an intensity- AND a distribution-texture for
 		// detail-splat blending, the regular detail-texture is not used
 		// default detail-texture should be all-grey
-		const bool actualImageLoaded = haveSplatDetailTexName && splatDetailTexBM.Load(mapInfo->smf.splatDetailTexName);
+		const bool actualImageLoaded = haveSplatDetailTexName && splatDetailTexBM.Load(detailPath);
 		if (!actualImageLoaded) {
 			if (haveSplatDetailTexName) {
-				LOG_L(L_WARNING, "[CSMFReadMap::%s] Invalid SMF splatDetailTex %s. Creating fallback texture", __func__, mapInfo->smf.splatDetailTexName.c_str());
+				LOG_L(L_WARNING, "[CSMFReadMap::%s] Invalid SMF splatDetailTex %s. Creating fallback texture", __func__, detailPath.c_str());
 			} else {
 				LOG_L(L_DEBUG, "[CSMFReadMap::%s] Missing SMF splatDetailTex. Creating fallback texture", __func__);
 			}
@@ -362,7 +377,7 @@ void CSMFReadMap::CreateSplatDetailTextures()
 		splatDetailTex.SetRawSize(int2(splatDetailTexBM.xsize, splatDetailTexBM.ysize));
 #ifdef RECOIL_METAL4_LIVE_SCENE
 		GL::TextureCreationParams nativeParams; nativeParams.aniso = texAnisotropyLevels[true];
-		const auto nativeImage = rendering::OriginalNativeTerrainImagePublication().BitmapUploaded(this, &splatDetailTex, rendering::NativeTerrainImageRole::SplatDetail, mapInfo->smf.splatDetailTexName, actualImageLoaded, splatDetailTexBM, nativeParams);
+		const auto nativeImage = rendering::OriginalNativeTerrainImagePublication().BitmapUploaded(this, &splatDetailTex, rendering::NativeTerrainImageRole::SplatDetail, detailPath, actualImageLoaded, splatDetailTexBM, nativeParams);
 		splatDetailTex.SetRawSize(int2(nativeImage->mips.front().width, nativeImage->mips.front().height));
 #endif
 	}
@@ -948,7 +963,8 @@ void CSMFReadMap::ReloadTextures()
 	ReloadTextureFunc(mapInfo->smf.specularTexName      , specularTex                                            );
 	ReloadTextureFunc(mapInfo->smf.blendNormalsTexName  , blendNormalsTex                                        );
 	ReloadTextureFunc(mapInfo->smf.splatDistrTexName    , splatDistrTex  , texAnisotropyLevels[true] , 0.0f, true);
-	ReloadTextureFunc(mapInfo->smf.splatDetailTexName   , splatDetailTex , texAnisotropyLevels[true] , 0.0f, true);
+	if (const auto detailPath = GetSplatDetailImagePath(*mapInfo); !detailPath.empty())
+		ReloadTextureFunc(detailPath, splatDetailTex, texAnisotropyLevels[true], 0.0f, true);
 	ReloadTextureFunc(mapInfo->smf.skyReflectModTexName , skyReflectModTex                                       );
 	ReloadTextureFunc(mapInfo->smf.lightEmissionTexName , lightEmissionTex                                       );
 	ReloadTextureFunc(mapInfo->smf.parallaxHeightTexName, parallaxHeightTex                                      );

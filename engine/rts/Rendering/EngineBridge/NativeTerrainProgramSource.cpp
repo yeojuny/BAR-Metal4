@@ -6,6 +6,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +15,12 @@
 namespace rendering {
 namespace {
 NativeTerrainProgramServices services;
+#ifdef BAR_NATIVE_TERRAIN_WRITE_STATS
+NativeTerrainUniformWriteStats writeStats;
+#define TERRAIN_WRITE_STAT(field) (++writeStats.field)
+#else
+#define TERRAIN_WRITE_STAT(field) ((void)0)
+#endif
 uint64_t nextGeneration=0;
 class SourceProgram;
 std::vector<SourceProgram*> livePrograms; // Actual creation/deletion events; no program cache.
@@ -47,13 +54,13 @@ public:
   Shader::IProgramObject(originalName),selection(choice),rawDefinitions(std::move(definitions)){
   identity.contextGeneration=Context();identity.originalProgram=this;identity.originalName=std::move(originalName);
   identity.originalProgramGeneration=Generation();identity.selection=choice;
-  uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
+  dirtyUniforms=false;uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
   uniforms->originalProgramGeneration=identity.originalProgramGeneration;
   livePrograms.push_back(this);
  }
  ~SourceProgram()override{
-  const auto current=OriginalNativeSourceProgramBinding().Current();
-  if(current.terrainSource&&current.terrainSource->program.identity.originalProgram==this)OriginalNativeSourceProgramBinding().Unbind();
+  const auto& current=OriginalNativeSourceProgramBinding().InspectCurrent();
+  if(current.terrainSource&&current.terrainSource->definition&&current.terrainSource->definition->identity.originalProgram==this)OriginalNativeSourceProgramBinding().Unbind();
   if(shaderHandler->GetCurrentlyBoundProgram()==this)shaderHandler->SetCurrentlyBoundProgram(nullptr);
   livePrograms.erase(std::find(livePrograms.begin(),livePrograms.end(),this));
  }
@@ -64,11 +71,11 @@ public:
   ValidateNativeTerrainProgram(identity,consumer,identity.contextGeneration);return true;
  }
  void LoadLua(uint32_t handle){
-  CheckContext();Require(IsLua(),"Original Lua map shader was assigned to a built-in terrain owner");
-  consumer.reset();unsupportedReason.clear();valid=false;objID=handle;
+  CheckContext();Require(IsLua(),"Original Lua map shader was assigned to a built-in terrain owner");SealBeforeMutation();
+  definition.reset();consumer.reset();unsupportedReason.clear();valid=false;objID=handle;
   identity.originalGLName=handle;identity.originalProgramGeneration=Generation();identity.sourceRevision=0;
   identity.vertexSourceHash=identity.fragmentSourceHash=0;identity.defines.clear();
-  uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
+  dirtyUniforms=false;uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
   uniforms->originalProgramGeneration=identity.originalProgramGeneration;uniformStates.clear();locations.clear();
   if(!handle){state=NativeTerrainProgramPublication::State::Invalid;return;}
   if(!services.resolveLua){Unsupported("Actual nonzero Lua terrain shader has no observed native source/lifetime owner");return;}
@@ -105,7 +112,8 @@ public:
    request.vertexSource=Stage(composite?"shaders/GLSL/SMFCompositeVertProg.glsl":border?"shaders/GLSL/SMFBorderVertProg.glsl":"shaders/GLSL/SMFVertProg.glsl");
    request.fragmentSource=Stage(composite?"shaders/GLSL/SMFCompositeFragProg.glsl":border?"shaders/GLSL/SMFBorderFragProg.glsl":"shaders/GLSL/SMFFragProg.glsl");
   }
-  Require(identity.sourceRevision!=std::numeric_limits<uint64_t>::max(),"Original terrain source revision overflow");++identity.sourceRevision;
+  Require(identity.sourceRevision!=std::numeric_limits<uint64_t>::max(),"Original terrain source revision overflow");SealBeforeMutation();++identity.sourceRevision;
+  definition.reset();
   identity.vertexSourceHash=Hash(request.vertexSource);identity.fragmentSourceHash=Hash(request.fragmentSource);
   request.rawDefinitions=rawDefinitions;request.flagDefinitions=shaderFlags.GetString();
   identity.defines=Defines(rawDefinitions+"\n"+request.flagDefinitions);request.identity=identity;
@@ -120,8 +128,8 @@ public:
  }
  void ReloadOriginalOwner(){if(IsLua())LoadLua(objID);else Reload(true,true);}
  bool MatchesCurrentPublication(const NativeTerrainProgramPublication& source)const{
-  CheckContext();return source.state==state&&source.program.identity==identity&&
-   source.program.consumer==consumer&&source.program.uniforms==uniforms;
+  CheckContext();return source.state==state&&source.definition&&source.definition==definition&&
+   source.definition->identity==identity&&source.definition->consumer==consumer&&source.uniforms==uniforms;
  }
  bool Validate()override{
   CheckContext();if(state!=NativeTerrainProgramPublication::State::Linked)return false;
@@ -141,9 +149,10 @@ public:
   Shader::IProgramObject::Disable();OriginalNativeSourceProgramBinding().Unbind();
  }
  void Release()override{
-  consumer.reset();request={};unsupportedReason.clear();valid=false;objID=0;state=NativeTerrainProgramPublication::State::Unlinked;
+  SealBeforeMutation();
+  definition.reset();consumer.reset();request={};unsupportedReason.clear();valid=false;objID=0;state=NativeTerrainProgramPublication::State::Unlinked;
   uniformStates.clear();locations.clear();
-  uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
+  dirtyUniforms=false;uniforms=std::make_shared<NativeTerrainUniformSnapshot>();uniforms->contextGeneration=identity.contextGeneration;
   uniforms->originalProgramGeneration=identity.originalProgramGeneration;
  }
  void BindAttribLocation(const std::string& attribute,uint32_t index)override{attribLocations[attribute]=int(index);}
@@ -177,7 +186,35 @@ private:
  NativeTerrainProgramRequest request;
  NativeTerrainProgramPublication::State state=NativeTerrainProgramPublication::State::Unlinked;
  std::shared_ptr<const NativeTerrainProgramConsumer> consumer;
+ std::shared_ptr<const NativeTerrainProgramDefinition> definition;
  std::shared_ptr<NativeTerrainUniformSnapshot> uniforms;
+ bool dirtyUniforms=false;
+ const std::shared_ptr<const void> observationLifetime=std::make_shared<const int>(0);
+ static void ObservePending(void* pointer){
+  const auto found=std::find(livePrograms.begin(),livePrograms.end(),pointer);
+  Require(found!=livePrograms.end(),"Pending terrain source owner was deleted");
+  auto& writer=**found;
+  Require(OriginalNativeSourceProgramBinding().HasPendingTerrain(pointer)&&writer.OwnsCurrent()&&
+   OriginalNativeSourceProgramBinding().InspectCurrent().terrainSource->definition==writer.definition,
+   "Pending terrain source no longer matches its original lifetime");
+  writer.SealPending();
+ }
+ bool LazyWrites()const{
+  return state==NativeTerrainProgramPublication::State::Linked&&consumer&&consumer->HasImmutableDefinition();
+ }
+ void SealPending(){
+  // Current/Save observe already accepted state, even after context closure.
+  // Capture separately retains its live context/consumer checks.
+  auto publication=std::make_shared<NativeTerrainProgramPublication>();
+  uniforms->SealSlots();
+  publication->state=state;publication->definition=definition;publication->uniforms=uniforms;
+  publication->unsupportedReason=unsupportedReason;
+  OriginalNativeSourceProgramBinding().SealTerrainSource(this,std::move(publication));
+  dirtyUniforms=false;TERRAIN_WRITE_STAT(publications);
+ }
+ void SealBeforeMutation(){
+  if(OriginalNativeSourceProgramBinding().HasPendingTerrain(this))SealPending();
+ }
  std::vector<std::string> locations; // Source-name lookup slots, NEVER GL uniform locations or program names.
  bool IsLua()const{return selection==NativeTerrainProgramSelection::LuaForward||selection==NativeTerrainProgramSelection::LuaDeferred;}
  void CheckContext()const{Require(identity.contextGeneration==Context(),"Original terrain program crossed actual native context lifetime");}
@@ -190,7 +227,7 @@ private:
  }
  int GetUniformType(int)override{return -1;} // No GL type query is invented; publication retains actual writer shape/type.
  void Unsupported(std::string reason){
-  Require(!reason.empty(),"Original unsupported terrain source has no reason");consumer.reset();unsupportedReason=std::move(reason);
+  Require(!reason.empty(),"Original unsupported terrain source has no reason");definition.reset();consumer.reset();unsupportedReason=std::move(reason);
   state=NativeTerrainProgramPublication::State::Unsupported;valid=false;
  }
  void CompileRequest(){
@@ -205,22 +242,32 @@ private:
   // GLSLCopyState retains the original named writer state, including names
   // previously optimized out. Only genuinely new active names get link zero.
   for(const auto& [name,value]:linked.linkDefaults)next->values.try_emplace(name,value);
-  uniforms=std::move(next);
-  consumer=linked.consumer;unsupportedReason.clear();state=NativeTerrainProgramPublication::State::Linked;valid=true;
+  dirtyUniforms=false;uniforms=std::move(next);
+  definition.reset();consumer=linked.consumer;unsupportedReason.clear();state=NativeTerrainProgramPublication::State::Linked;valid=true;
  }
  bool OwnsCurrent()const{
-  const auto current=OriginalNativeSourceProgramBinding().Current();
-  return current.terrainSource&&current.terrainSource->program.identity.originalProgram==this&&
-   current.terrainSource->program.identity.originalProgramGeneration==identity.originalProgramGeneration&&
-   current.terrainSource->program.identity.sourceRevision==identity.sourceRevision;
+  const auto& current=OriginalNativeSourceProgramBinding().InspectCurrent();
+  return current.terrainSource&&current.terrainSource->definition&&current.terrainSource->definition->identity.originalProgram==this&&
+   current.terrainSource->definition->identity.originalProgramGeneration==identity.originalProgramGeneration&&
+   current.terrainSource->definition->identity.sourceRevision==identity.sourceRevision;
  }
  void Publish(bool originalEnable=false){
   if(!originalEnable)Require(OwnsCurrent(),"Original terrain uniform write targets another actual current program; cross-program source location mapping is unsupported");
   auto publication=std::make_shared<NativeTerrainProgramPublication>();publication->state=state;
-  publication->program={identity,consumer,uniforms};publication->unsupportedReason=unsupportedReason;
+  if(!definition){
+   definition=state==NativeTerrainProgramPublication::State::Linked?
+    BuildValidatedNativeTerrainDefinition(identity,consumer):
+    std::make_shared<const NativeTerrainProgramDefinition>(identity,consumer);
+   TERRAIN_WRITE_STAT(definitionCopies);
+  }
+  uniforms->SealSlots();
+  publication->definition=definition;publication->uniforms=uniforms;publication->unsupportedReason=unsupportedReason;
   OriginalNativeSourceProgramBinding().BindTerrainSource(std::move(publication));
+  dirtyUniforms=false;
+  TERRAIN_WRITE_STAT(publications);
  }
  template<typename T>void Write(int location,uint32_t rows,uint32_t columns,GLsizei count,bool transpose,const T* input){
+  TERRAIN_WRITE_STAT(calls);
   CheckContext();Require(bound,"Original terrain uniform writer has no enabled original program");
   if(location==-1||count==0)return;
   Require(count>0&&location>=0&&size_t(location)<locations.size()&&input,"Original terrain uniform source location/count is invalid");
@@ -228,16 +275,68 @@ private:
   Require(uniforms->revision!=std::numeric_limits<uint64_t>::max(),"Original terrain uniform publication revision overflow");
   Require(size_t(count)<=std::numeric_limits<size_t>::max()/rows/columns,"Original terrain uniform extent overflow");
   const size_t size=size_t(count)*rows*columns;
-  NativeTerrainUniformValue value;value.rows=rows;value.columns=columns;value.count=uint32_t(count);value.transpose=transpose;
+  // Preserve all rejection boundaries before looking for an unchanged value.
   if constexpr(std::is_same_v<T,float>){
    for(size_t i=0;i<size;++i)Require(std::isfinite(input[i]),"Original terrain uniform source is nonfinite");
+  }else{
+   static_assert(std::is_same_v<T,int> && sizeof(int)==sizeof(int32_t));
+  }
+  const auto* existing=uniforms->FindName(locations[size_t(location)]);
+  bool exact=false;
+  if(existing){
+   const auto& old=*existing;
+   using Stored=std::conditional_t<std::is_same_v<T,float>,float,int32_t>;
+   const auto* values=std::get_if<std::vector<Stored>>(&old.values);
+   exact=old.rows==rows&&old.columns==columns&&old.count==uint32_t(count)&&old.transpose==transpose&&
+    values&&values->size()==size;
+   // Element-wise memcmp avoids a byte-count multiplication overflow and keeps
+   // signed zero distinct. No temporary value vector or map is constructed.
+   if(exact)for(size_t i=0;i<size;++i)if(std::memcmp(&(*values)[i],input+i,sizeof(T))!=0){exact=false;break;}
+  }
+  if(exact){
+   const auto& current=OriginalNativeSourceProgramBinding().InspectCurrent();
+   // OwnsCurrent alone is insufficient after Current(A), Write(B), Restore(A).
+   // Also retain unsupported/unlinked publication behavior and binding repair.
+   const bool bindingAligned=state==NativeTerrainProgramPublication::State::Linked?
+    current.kind==NativeSourceProgramBinding::Kind::Terrain&&current.terrain==consumer:
+    state==NativeTerrainProgramPublication::State::Invalid?
+     current.kind==NativeSourceProgramBinding::Kind::Unbound:
+     current.kind==NativeSourceProgramBinding::Kind::UnsupportedTerrain;
+   if(bindingAligned&&current.terrainSource&&(OriginalNativeSourceProgramBinding().HasPendingTerrain(this)||MatchesCurrentPublication(*current.terrainSource))){
+    TERRAIN_WRITE_STAT(alignedNoOps);return;
+   }
+   TERRAIN_WRITE_STAT(stalePublicationFallbacks);
+  }else{TERRAIN_WRITE_STAT(exactChanges);}
+  NativeTerrainUniformValue value;value.rows=rows;value.columns=columns;value.count=uint32_t(count);value.transpose=transpose;
+  if constexpr(std::is_same_v<T,float>){
    value.values=std::vector<float>(input,input+size);
   }else{
    static_assert(std::is_same_v<T,int> && sizeof(int)==sizeof(int32_t));
    value.values=std::vector<int32_t>(input,input+size);
   }
-  auto next=std::make_shared<NativeTerrainUniformSnapshot>(*uniforms);++next->revision;
-  next->values[locations[size_t(location)]]=std::move(value);uniforms=std::move(next);Publish();
+  const bool lazy=LazyWrites();
+  if(lazy)ValidateNativeTerrainDefinition(*definition,Context());
+  if(lazy&&locations[size_t(location)]=="texSquare"){
+   if(dirtyUniforms&&uniforms->HasTexSquareOverride())uniforms->RewriteTexSquare(std::move(value));
+   else uniforms=NativeTerrainUniformSnapshot::WithTexSquare(uniforms,std::move(value));
+   ++uniforms->revision;dirtyUniforms=true;
+  }else if(lazy&&dirtyUniforms){
+   if(uniforms->MaterializeForWrite())TERRAIN_WRITE_STAT(mapCopies);
+   // This map has never escaped to a publication. All potentially allocating
+   // input construction/validation completed before changing its revision.
+   uniforms->InvalidateWrittenSlot(locations[size_t(location)]);
+   uniforms->values.insert_or_assign(locations[size_t(location)],std::move(value));
+   ++uniforms->revision;
+  }else{
+   auto next=std::make_shared<NativeTerrainUniformSnapshot>(*uniforms);
+   next->values.insert_or_assign(locations[size_t(location)],std::move(value));++next->revision;
+   next->ReuseTypedBaseAfterSingleWrite(*uniforms,locations[size_t(location)]);
+   TERRAIN_WRITE_STAT(mapCopies);uniforms=std::move(next);dirtyUniforms=true;
+  }
+  if(lazy){
+   OriginalNativeSourceProgramBinding().MarkTerrainPending(this,observationLifetime,&SourceProgram::ObservePending,consumer);
+  }else Publish();
+  // T3_TEST_OBSERVATION_BOUNDARY: eager reference may seal here in generated tests only.
  }
 };
 SourceProgram& Actual(Shader::IProgramObject* source){
@@ -246,15 +345,21 @@ SourceProgram& Actual(Shader::IProgramObject* source){
 }
 void NativeSourceProgramBinding::BindTerrainSource(std::shared_ptr<const NativeTerrainProgramPublication> source)
 {
- Require(bool(source),"Original terrain source publication is missing");
+ Require(bool(source)&&bool(source->definition),"Original terrain source publication is missing");
  if(source->state==NativeTerrainProgramPublication::State::Linked){
-  ValidateNativeTerrainProgram(source->program.identity,source->program.consumer,Context());
-  BindTerrain(source->program.consumer);current.terrainSource=std::move(source);return;
+  ValidateNativeTerrainDefinition(*source->definition,Context());
+  BindTerrain(source->definition->consumer);current.terrainSource=std::move(source);return;
  }
- current={};current.terrainSource=std::move(source);
+ Unbind();current.terrainSource=std::move(source);
  if(current.terrainSource->state==NativeTerrainProgramPublication::State::Invalid){current.kind=Kind::Unbound;return;}
  current.kind=Kind::UnsupportedTerrain; // Preserve real unlinked/unsupported source, never a fabricated GL name.
 }
+#ifdef BAR_NATIVE_TERRAIN_WRITE_STATS
+NativeTerrainUniformWriteStats TakeNativeTerrainUniformWriteStats(){
+ const auto result=writeStats;writeStats={};return result;
+}
+#endif
+#undef TERRAIN_WRITE_STAT
 void ConfigureNativeTerrainProgramSource(NativeTerrainProgramServices actual)
 {
  Require(livePrograms.empty(),"Actual terrain source services cannot be replaced while original programs live");
@@ -276,16 +381,22 @@ NativeTerrainProgramSnapshot CaptureCurrentNativeTerrainProgram()
  const auto current=OriginalNativeSourceProgramBinding().Current();
  Require(bool(current.terrainSource),"Actual current water-ground program has no native terrain source publication");
  const auto& source=*current.terrainSource;
- Require(source.program.identity.originalProgram&&
-  Actual(const_cast<Shader::IProgramObject*>(source.program.identity.originalProgram)).MatchesCurrentPublication(source),
+ Require(source.definition&&source.definition->identity.originalProgram,
+  "Actual current terrain source publication has no original owner");
+ // A saved Selection retains definition/uniform data, not the source writer.
+ // Restore after deletion must reject without dynamic_cast/dereferencing a dead
+ // provenance pointer. Exact publication matching below also rejects reuse of
+ // the address by a different live program lifetime.
+ const auto live=std::find(livePrograms.begin(),livePrograms.end(),source.definition->identity.originalProgram);
+ Require(live!=livePrograms.end()&&(*live)->MatchesCurrentPublication(source),
   "Actual current terrain source publication no longer matches its original owner revision");
  if(source.state==NativeTerrainProgramPublication::State::Unsupported)throw std::runtime_error(source.unsupportedReason);
  Require(source.state==NativeTerrainProgramPublication::State::Linked&&current.kind==NativeSourceProgramBinding::Kind::Terrain&&
-  current.terrain&&current.terrain==source.program.consumer,"Actual current terrain binding differs from its source publication");
- ValidateNativeTerrainProgram(source.program.identity,source.program.consumer,Context());
- Require(source.program.uniforms&&source.program.uniforms->contextGeneration==Context()&&
-  source.program.uniforms->originalProgramGeneration==source.program.identity.originalProgramGeneration,
+  current.terrain&&current.terrain==source.definition->consumer,"Actual current terrain binding differs from its source publication");
+ ValidateNativeTerrainDefinition(*source.definition,Context());
+ Require(source.uniforms&&source.uniforms->contextGeneration==Context()&&
+  source.uniforms->originalProgramGeneration==source.definition->identity.originalProgramGeneration,
   "Actual current terrain uniform publication belongs to another original lifetime");
- return source.program;
+ return {source.definition,source.uniforms};
 }
 } // namespace rendering

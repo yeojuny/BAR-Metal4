@@ -5,6 +5,7 @@
 #include "Rendering/Backend/NativeUITextureHistory.h"
 #include "Metal4EngineModelState.h"
 #include "Metal4NativeEffectState.h"
+#include "Metal4ProjectileShadowRange.h"
 #include "NativeEngineDeferredShaders.h"
 #include "NativeEngineTextureABI.h"
 #include "NativeEngineShadowShaders.h"
@@ -20,6 +21,8 @@
 #include <string>
 #include <chrono>
 #include <cstdlib>
+#include <string_view>
+#include "System/Log/ILog.h"
 #include "Metal4TerrainUniformBatch.inc"
 namespace rendering::metal4 {
 namespace {
@@ -42,6 +45,67 @@ id<MTLBuffer> Buffer(id<MTLDevice> device, const void* bytes, size_t length, NSS
 	result.label = label;
 	return result;
 }
+
+bool CompactProjectileShadowRanges()
+{
+ static const bool enabled=[]{
+  const char* value=std::getenv("BAR_NATIVE_PROJECTILE_SHADOW_RANGE_COMPACT");
+  return value&&value[0]=='1'&&value[1]=='\0';
+ }();
+ return enabled;
+}
+
+class ProjectileShadowRangeCache {
+public:
+ EngineDeferredPieceBuffers Acquire(id<MTLDevice> device,const std::shared_ptr<const NativeShadowPieceGeometry>& source,
+  uint32_t firstIndex,uint32_t indexCount)
+ {
+  if(owner!=source||ownerDevice!=device){
+   entries.clear();cachedBytes=0;use=0;
+   owner=source;ownerDevice=device;
+  }
+  const auto key=std::pair{firstIndex,indexCount};
+  if(auto entry=entries.find(key);entry!=entries.end()){
+   entry->second.lastUse=++use;
+   return entry->second.mesh;
+  }
+  const auto range=RebaseProjectileShadowRange(source->indices,firstIndex,indexCount,
+   source->vertices.size(),sizeof(WorldModelVertex),device.maxBufferLength);
+  if(!range)return {};
+
+  EngineDeferredPieceBuffers mesh;
+  mesh.vertices=Buffer(device,source->vertices.data()+range->firstVertex,
+   range->vertexCount*sizeof(WorldModelVertex),@"Compact projectile shadow vertices");
+  mesh.indices=Buffer(device,range->indices.data(),range->indices.size()*sizeof(uint32_t),
+   @"Compact projectile/shatter shadow indices");
+  mesh.indexCount=indexCount;
+  const auto vertexBytes=std::max(size_t(mesh.vertices.length),size_t(mesh.vertices.allocatedSize));
+  const auto indexBytes=std::max(size_t(mesh.indices.length),size_t(mesh.indices.allocatedSize));
+  if(vertexBytes>ByteLimit||indexBytes>ByteLimit-vertexBytes)return mesh;
+  const auto bytes=vertexBytes+indexBytes;
+  // Prepared draws and the lease own their immutable Metal allocations.
+  // Eviction releases only the cache reference, even with work in flight.
+  while(entries.size()>=EntryLimit||bytes>ByteLimit-cachedBytes){
+   const auto oldest=std::min_element(entries.begin(),entries.end(),[](const auto& a,const auto& b){
+    return a.second.lastUse<b.second.lastUse;
+   });
+   cachedBytes-=oldest->second.bytes;
+   entries.erase(oldest);
+  }
+  entries.emplace(key,Entry{mesh,bytes,++use});
+  cachedBytes+=bytes;
+  return mesh;
+ }
+private:
+ static constexpr size_t ByteLimit=16u*1024u*1024u,EntryLimit=512;
+ struct Entry {EngineDeferredPieceBuffers mesh;size_t bytes;uint64_t lastUse;};
+ std::map<std::pair<uint32_t,uint32_t>,Entry> entries;
+ std::shared_ptr<const NativeShadowPieceGeometry> owner;
+ __strong id<MTLDevice> ownerDevice=nil;
+ size_t cachedBytes=0;
+ uint64_t use=0;
+};
+
 // BEGIN retired shadow uploads (extracted verbatim by the CPU regression).
 struct ShadowUploadStorage {
  __strong id<MTLBuffer> buffer=nil;
@@ -123,6 +187,9 @@ void Rigid(const NativeEngineShadowDraw& draw,std::set<const WorldModel*>& valid
  // The retained source frame owns every immutable model for this Prepare.
  // Format/pose is per draw; only successful geometry checks may be reused.
  if(validated.contains(draw.object->model.get()))return;
+ // Capture classified these exact immutable vertices before publication. Keep
+ // per-draw pose/format guards and the original successful-set insertion.
+ if(draw.object->model->gl4BoneLayout==WorldModelGL4BoneLayout::RigidPerPiece){validated.insert(draw.object->model.get());return;}
 	for (size_t p = 0; p < draw.object->model->pieces.size(); ++p) {
 		const auto& piece = draw.object->model->pieces[p];
 		// Match original HasGeometryData/PostProcessGeometry and the shared
@@ -250,10 +317,9 @@ void PreparedGenericShadow::DidComplete()
 #include "Metal4ShadowTerrainPreparation.inc"
 
 struct EngineShadowGPU::Impl {
- RetiredArguments argumentPool;
+ AdaptiveRetiredArguments argumentPool;
  ShadowUploadPool uploadPool;
  ShadowTerrainGeometryCache terrainGeometry;
- std::weak_ptr<const ShadowTerrainPreparation> terrainPreparation;
  struct Original{bool modern=false,validation=false;NativeEngineShadowProfile profile=NativeEngineShadowProfile::LegacyModel;CUSSourceTarget target;__strong id<MTLRenderPipelineState> pipeline=nil;};
  std::map<const void*,std::shared_ptr<const Original>> programs;__strong id<MTLLibrary> library=nil;
  std::map<uint32_t,id<MTLLibrary>> imageLibraries;
@@ -290,6 +356,7 @@ struct EngineShadowGPU::Impl {
   std::shared_ptr<const NativeShadowPieceGeometry> owner;
   EngineDeferredPieceBuffers buffers;
  } projectileGeometry;
+ ProjectileShadowRangeCache projectileRanges;
 	using GenericKey=std::tuple<std::array<MTLPixelFormat,5>,MTLPixelFormat,MTLPixelFormat,unsigned,bool>;
 	std::map<GenericKey,id<MTLRenderPipelineState>> genericPipelines;
 	id<MTLRenderPipelineState> GenericPipeline(RuntimeLease& lease,const CUSSourceTarget& target,bool validation,double& milliseconds)
@@ -329,7 +396,7 @@ std::shared_ptr<const void> EngineShadowGPU::CompileOriginalProgram(RuntimeLease
 }
 std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::Prepare(RuntimeLease& lease,std::shared_ptr<const NativeEngineShadowFrame> source,const CUSSourceTarget& target,const EngineDeferredGeometryProvider& geometry,const CUSSourceImageProvider& images,bool validation,double& ms){
  Target(target);Require(source&&geometry&&images&&source->camera.clipDepth!=ClipDepthConvention::Unsupported&&target.width&&target.height&&target.logicalWidth&&target.logicalHeight,"Original shadow source/shared target/resources are unconnected");
- impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease);auto result=std::shared_ptr<PreparedEngineShadow>(new PreparedEngineShadow);result->impl->source=std::move(source);std::map<const WorldModel*,std::vector<EngineDeferredPieceBuffers>> meshes;std::set<const WorldModel*> validated;
+ impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease,source->sourceDrawFrame,"shadow");auto result=std::shared_ptr<PreparedEngineShadow>(new PreparedEngineShadow);result->impl->source=std::move(source);std::map<const WorldModel*,std::vector<EngineDeferredPieceBuffers>> meshes;std::set<const WorldModel*> validated;
  for(const auto& d:result->impl->source->draws){
   if(d.pieceGeometry)Require(result->impl->source->projectile&&!d.modern&&!d.object&&d.profile==NativeEngineShadowProfile::Projectile,"Original projectile piece was relabeled as another model source");else Rigid(d,validated);
   Require(d.world.frontPolygonMode==d.world.backPolygonMode&&d.world.frontPolygonMode!=NativePolygonMode::Point&&(!d.world.lineStipple||d.world.frontPolygonMode==NativePolygonMode::Fill)&&(d.world.lineWidth==1||d.world.frontPolygonMode==NativePolygonMode::Fill)&&!d.world.inheritedClipPlane,"Original shadow source raster/additional legacy clipping requires its exact unsupported consumer");
@@ -352,21 +419,32 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::Prepare(RuntimeLease& lea
   if(d.pieceGeometry){
    const auto& source=*d.pieceGeometry;
    Require(d.firstIndex<=source.indices.size()&&d.indexCount<=source.indices.size()-d.firstIndex&&d.indexCount&&d.indexCount%3==0,"Original projectile shadow index range differs from its immutable geometry");
-   for(size_t n=d.firstIndex;n<size_t(d.firstIndex)+d.indexCount;++n)Require(source.indices[n]<source.vertices.size(),"Original projectile shadow index exceeds actual vertices");
+   const bool compact=CompactProjectileShadowRanges();
+   if(!compact)for(size_t n=d.firstIndex;n<size_t(d.firstIndex)+d.indexCount;++n)Require(source.indices[n]<source.vertices.size(),"Original projectile shadow index exceeds actual vertices");
    WorldMatrix identity{};identity[0]=identity[5]=identity[10]=identity[15]=1;common.piece=Matrix(identity);
    auto& cached=impl->projectileGeometry;
-   if(cached.owner!=d.pieceGeometry){
-    EngineDeferredPieceBuffers next;
-    next.vertices=Buffer(lease.Device(),source.vertices.data(),source.vertices.size()*sizeof(WorldModelVertex),@"Original projectile shadow vertices");
-    next.indices=Buffer(lease.Device(),source.indices.data(),source.indices.size()*sizeof(uint32_t),@"Original projectile/shatter shadow indices");
-    cached={d.pieceGeometry,std::move(next)};
+   EngineDeferredPieceBuffers mesh;
+   uint32_t firstIndex=d.firstIndex;
+   if(compact){
+    if(cached.owner&&(cached.owner!=d.pieceGeometry||cached.buffers.vertices.device!=lease.Device()))cached={};
+    mesh=impl->projectileRanges.Acquire(lease.Device(),d.pieceGeometry,d.firstIndex,d.indexCount);
+    if(mesh.vertices)firstIndex=0;
    }
-   Require(cached.buffers.vertices.device==lease.Device()&&cached.buffers.indices.device==lease.Device(),"Original projectile geometry belongs to another actual device");
-   auto mesh=cached.buffers;mesh.indexCount=d.indexCount;
+   if(!mesh.vertices){
+    if(cached.owner!=d.pieceGeometry){
+     EngineDeferredPieceBuffers next;
+     next.vertices=Buffer(lease.Device(),source.vertices.data(),source.vertices.size()*sizeof(WorldModelVertex),@"Original projectile shadow vertices");
+     next.indices=Buffer(lease.Device(),source.indices.data(),source.indices.size()*sizeof(uint32_t),@"Original projectile/shatter shadow indices");
+     cached={d.pieceGeometry,std::move(next)};
+    }
+    mesh=cached.buffers;
+    mesh.indexCount=d.indexCount;
+   }
+   Require(mesh.vertices.device==lease.Device()&&mesh.indices.device==lease.Device(),"Original projectile geometry belongs to another actual device");
    auto bytes=ShadowUpload(impl->uploadPool,result->impl->uploadOwners,lease.Device(),&common,sizeof(common),@"Original projectile shadow draw uniforms");lease.AddAllocation(bytes);lease.AddAllocation(mesh.vertices);lease.AddAllocation(mesh.indices);
-   auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=2;descriptor.initializeBindings=YES;NSError* error=nil;
-   auto table=impl->argumentPool.Acquire(lease,descriptor,result->impl->argumentOwners,&error);Require(table,"Cannot create original projectile shadow argument table: "+Error(error));lease.Retain(table);
-   [table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:bytes.gpuAddress atIndex:1];draw.pieces.push_back({mesh,table,d.firstIndex});result->impl->draws.push_back(std::move(draw));continue;
+   NSError* error=nil;
+   auto table=impl->argumentPool.AcquireShape(lease,2,0,0,result->impl->argumentOwners,&error);Require(table,"Cannot create original projectile shadow argument table: "+Error(error));lease.Retain(table);
+   [table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:bytes.gpuAddress atIndex:1];draw.pieces.push_back({mesh,table,firstIndex});result->impl->draws.push_back(std::move(draw));continue;
   }
   if(d.modern){const auto& sampling=Sampling(d.alphaTexture);common.swizzle0=Vec(sampling.swizzle);common.samplerParameters.x=sampling.lodBias;common.image0.z=sampling.depthMode;
    if(!Empty(d.alphaTexture)){draw.image=images(lease,d.alphaTexture,0);Require(draw.image.texture&&draw.image.sampler&&draw.image.owner&&draw.image.requireReadable,"Original shadow alpha mask has no actual image/sampler/producer");Require(draw.image.texture.textureType==MTLTextureType2D&&(!draw.image.depthImage||sampling.compareMode==0),"Original shadow sampler2D alpha mask target/comparison differs");common.image0.x=draw.image.depthImage?2:1;common.image0.y=draw.image.flipV;lease.AddAllocation(draw.image.texture);lease.Retain(draw.image.sampler);}
@@ -376,36 +454,39 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::Prepare(RuntimeLease& lea
   for(size_t p=0;p<entry->second.size();++p){if(!d.modern&&!d.object->pieces[p].visible)continue;const auto& mesh=entry->second[p];if(!mesh.indexCount)continue;Require(mesh.vertices&&mesh.indices,"Original shadow shared geometry backing missing");auto uniform=common;
    if(d.modern){const auto index=size_t(d.pose.instance[0])+2*(1+p);engineoriginal::Transform(*d.pose.transforms,index,uniform.piece0q,uniform.piece0t);engineoriginal::Transform(*d.pose.transforms,index+1,uniform.piece1q,uniform.piece1t);}else uniform.piece=Matrix(d.object->pieces[p].modelSpace);
    auto bytes=ShadowUpload(impl->uploadPool,result->impl->uploadOwners,lease.Device(),&uniform,sizeof(uniform),@"Original immutable ShadowGen uniforms");lease.AddAllocation(bytes);lease.AddAllocation(mesh.vertices);lease.AddAllocation(mesh.indices);
-   auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=2;descriptor.maxTextureBindCount=2;descriptor.maxSamplerStateBindCount=1;descriptor.initializeBindings=YES;NSError* error=nil;auto table=impl->argumentPool.Acquire(lease,descriptor,result->impl->argumentOwners,&error);Require(table,"Cannot create original shadow argument table: "+Error(error));lease.Retain(table);[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:bytes.gpuAddress atIndex:1];
+   NSError* error=nil;auto table=impl->argumentPool.AcquireShape(lease,2,2,1,result->impl->argumentOwners,&error);Require(table,"Cannot create original shadow argument table: "+Error(error));lease.Retain(table);[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:bytes.gpuAddress atIndex:1];
    if(draw.image.texture){[table setTexture:draw.image.texture.gpuResourceID atIndex:draw.image.depthImage?1:0];[table setSamplerState:draw.image.sampler.gpuResourceID atIndex:0];}draw.pieces.push_back({mesh,table});
   }result->impl->draws.push_back(std::move(draw));
  }return result;
 }
-std::shared_ptr<const void> EngineShadowGPU::PrepareTerrainGeometry(std::shared_ptr<const NativeTerrainShadowFrame> source)
+std::shared_ptr<const ShadowTerrainPreparation> EngineShadowGPU::PrepareTerrainGeometry(std::shared_ptr<const NativeTerrainShadowFrame> source)
 {
  // EngineShadowGPU has the existing serialized main-thread owner. GPU
  // callbacks do not mutate this cache; old submissions own their buffers.
  auto& runtime=SharedRuntime();
+ if(source)impl->terrainGeometry.BeginWorkingSet(runtime.Device(),*source);
  static const bool measure=[] {const char* p=std::getenv("BAR_NATIVE_RESOURCE_PROBE_FILE");return p&&p[0]=='/';}();
  auto prepared=ShadowTerrainPreparation::Prepare(impl->terrainGeometry,&runtime,runtime.Device(),std::move(source),measure);
- impl->terrainPreparation=prepared;return prepared;
+ return prepared;
 }
 std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::PrepareTerrain(RuntimeLease& lease,
- std::shared_ptr<const NativeTerrainShadowFrame> source,const CUSSourceTarget& target,const CUSSourceImageProvider& images)
+ std::shared_ptr<const NativeTerrainShadowFrame> source,const CUSSourceTarget& target,const CUSSourceImageProvider& images,
+ std::shared_ptr<const ShadowTerrainPreparation> early)
 {
  Target(target);
  Require(source&&source->drawInvoked&&source->contextGeneration&&source->sourceDrawFrame&&images&&
   source->camera.clipDepth!=ClipDepthConvention::Unsupported&&target.width&&target.height&&target.logicalWidth&&target.logicalHeight,
   "Original MAP shadow has no actual source/context/target/image service");
  Require(source->drawEntered||source->draws.empty(),"Original MAP shadow early return emitted geometry");
- impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease);auto result=std::shared_ptr<PreparedEngineShadow>(new PreparedEngineShadow);result->impl->terrainSource=std::move(source);
+ impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease,source->sourceDrawFrame,"shadow");auto result=std::shared_ptr<PreparedEngineShadow>(new PreparedEngineShadow);result->impl->terrainSource=std::move(source);
  TerrainUniformBatch terrainUniforms(lease,result->impl->terrainSource->draws.size(),sizeof(TerrainShadowUniform),32);
- const auto early=impl->terrainPreparation.lock();
  const bool useEarly=early&&early->Matches(lease.ContextIdentity(),lease.Device(),result->impl->terrainSource);
+ if(!useEarly)impl->terrainGeometry.BeginWorkingSet(lease.Device(),*result->impl->terrainSource);
  if(useEarly) {
   CountPreparationTrace(7,early->statistics.hits);CountPreparationTrace(8,early->statistics.misses);
   CountPreparationTrace(39,early->geometry.size());CountPreparationTrace(40,early->nanoseconds);CountPreparationTrace(41,early->sourceBytes);
  }
+ ShadowTerrainGeometryCache::Statistics frameStats=useEarly?early->statistics:ShadowTerrainGeometryCache::Statistics{};
  uint64_t previous=0;std::size_t geometryOrdinal=0;
  for(const auto& d:result->impl->terrainSource->draws){
   auto prepDrawStart=StartPreparationScope();CountPreparationTrace(4,1);CountPreparationTrace(5,d.Positions().size()*sizeof(d.Positions()[0])+d.Indices().size()*sizeof(uint32_t));
@@ -421,7 +502,7 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::PrepareTerrain(RuntimeLea
    "Original MAP shadow has a different triangle invocation");
   const auto ordinal=geometryOrdinal++;
   const auto geometry=useEarly?early->geometry[ordinal]:impl->terrainGeometry.Acquire(lease,result->impl->terrainSource->contextGeneration,
-   {d.texSquare[0],d.texSquare[1],d.indexed,ordinal},d);
+   {d.texSquare[0],d.texSquare[1],d.indexed,ordinal},d,&frameStats);
   EndPreparationScope(16,prepDrawStart);prepDrawStart=StartPreparationScope();
   Require(d.world.frontPolygonMode==d.world.backPolygonMode&&d.world.frontPolygonMode!=NativePolygonMode::Point&&
    !d.world.depthClamp&&!d.world.lineStipple&&d.world.lineWidth==1&&!d.world.inheritedClipPlane&&d.surface.viewport,
@@ -469,13 +550,17 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::PrepareTerrain(RuntimeLea
   lease.AddAllocation(mesh.vertices);if(mesh.indices)lease.AddAllocation(mesh.indices);
   mesh.indexCount=uint32_t(count);const auto uniforms=terrainUniforms.Upload(&uniform,sizeof(uniform));
   EndPreparationScope(19,prepDrawStart);prepDrawStart=StartPreparationScope();
-  auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=2;descriptor.maxTextureBindCount=1;descriptor.maxSamplerStateBindCount=1;descriptor.initializeBindings=YES;NSError* error=nil;
-  auto table=impl->argumentPool.Acquire(lease,descriptor,result->impl->argumentOwners,&error);Require(table,"Cannot create original MAP shadow arguments: "+Error(error));lease.Retain(table);
+  NSError* error=nil;
+  auto table=impl->argumentPool.AcquireShape(lease,2,1,1,result->impl->argumentOwners,&error);Require(table,"Cannot create original MAP shadow arguments: "+Error(error));lease.Retain(table);
   [table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:uniforms.buffer.gpuAddress+uniforms.offset atIndex:1];
   [table setTexture:draw.image.texture.gpuResourceID atIndex:0];[table setSamplerState:draw.image.sampler.gpuResourceID atIndex:0];
   draw.pieces.push_back({mesh,table,0,d.indexed});result->impl->draws.push_back(std::move(draw));
   EndPreparationScope(20,prepDrawStart);
  }
+ const auto f=result->impl->terrainSource->sourceDrawFrame;
+ static bool reported=false;if(ExpandedTerrainShadowCache()&&!reported&&f>=512){reported=true;LOG("[TerrainShadowCacheWorkingSet] active entry_limit=%zu byte_limit=%llu adaptive=%u hard_limit=%llu",impl->terrainGeometry.EntryLimit(),(unsigned long long)impl->terrainGeometry.ByteLimit(),unsigned(ShadowTerrainGeometryCache::Adaptive()),(unsigned long long)impl->terrainGeometry.HardLimit());}
+ if(TerrainCacheCounters()&&f>=2048&&f<2112)LOG("[TerrainShadowCacheCensus] source_frame=%llu draws=%zu hits=%llu misses=%llu entries=%zu cached_bytes=%llu entry_limit=%zu byte_limit=%llu",(unsigned long long)f,result->impl->draws.size(),(unsigned long long)frameStats.hits,(unsigned long long)frameStats.misses,impl->terrainGeometry.Count(),(unsigned long long)impl->terrainGeometry.Bytes(),impl->terrainGeometry.EntryLimit(),(unsigned long long)impl->terrainGeometry.ByteLimit());
+ 
  return result;
 }
 std::shared_ptr<PreparedGenericShadow> EngineShadowGPU::PrepareGeneric(RuntimeLease& lease,std::shared_ptr<const NativeWorldDrawFrame> source,uint64_t frame,uint64_t context,const CUSSourceTarget& target,bool validation,double& milliseconds)
@@ -484,7 +569,7 @@ std::shared_ptr<PreparedGenericShadow> EngineShadowGPU::PrepareGeneric(RuntimeLe
 	if(std::none_of(source->draws.begin(),source->draws.end(),[](const auto& draw){return draw.stage==NativeWorldDrawStage::ShadowOpaque;}))return {};
 	Target(target);Require(target.width&&target.height&&target.logicalWidth&&target.logicalHeight,"Original generic shadow target lost its actual extent");
 	Require(std::isfinite(target.shadowPolygonOffsetUnitsScale)&&target.shadowPolygonOffsetUnitsScale>0,"Original generic shadow bias lost its actual destination scale");
-	impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease);auto result=std::shared_ptr<PreparedGenericShadow>(new PreparedGenericShadow);result->impl->source=std::move(source);uint64_t previous=0;
+	impl->uploadPool.BeginBatch(lease.Device());impl->argumentPool.BeginBatch(lease,frame,"shadow");auto result=std::shared_ptr<PreparedGenericShadow>(new PreparedGenericShadow);result->impl->source=std::move(source);uint64_t previous=0;
 	for(const auto& command:result->impl->source->draws){
 		if(command.stage!=NativeWorldDrawStage::ShadowOpaque)continue;
 		ValidateNativeWorldDrawCommand(command);
@@ -515,8 +600,8 @@ std::shared_ptr<PreparedGenericShadow> EngineShadowGPU::PrepareGeneric(RuntimeLe
 		draw.vertices=GenericBuffer(impl->uploadPool,result->impl->uploadOwners,lease,input.vertices.data(),input.vertices.size(),sizeof(NativeGenericShadowVertex),@"Original generic shadow raw vertices");
 		draw.indices=GenericBuffer(impl->uploadPool,result->impl->uploadOwners,lease,command.indices.data(),command.indices.size(),sizeof(uint32_t),@"Original generic shadow canonical indices");
 		draw.uniforms=GenericBuffer(impl->uploadPool,result->impl->uploadOwners,lease,&uniform,1,sizeof(uniform),@"Original generic shadow source uniforms");draw.indexCount=command.indices.size();
-		auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=2;descriptor.initializeBindings=YES;NSError* error=nil;
-		draw.arguments=impl->argumentPool.Acquire(lease,descriptor,result->impl->argumentOwners,&error);Require(draw.arguments!=nil,"Cannot create original generic shadow argument table: "+Error(error));lease.Retain(draw.arguments);
+		NSError* error=nil;
+		draw.arguments=impl->argumentPool.AcquireShape(lease,2,0,0,result->impl->argumentOwners,&error);Require(draw.arguments!=nil,"Cannot create original generic shadow argument table: "+Error(error));lease.Retain(draw.arguments);
 		[draw.arguments setAddress:draw.vertices.gpuAddress atIndex:0];[draw.arguments setAddress:draw.uniforms.gpuAddress atIndex:1];
 		result->impl->draws.push_back(std::move(draw));
 	}

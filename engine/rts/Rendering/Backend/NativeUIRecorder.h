@@ -5,6 +5,7 @@
 #include "NativeBufferData.h"
 
 #include "ScreenDrawList.h"
+#include "NativeUITargetPassJournal.h"
 #include "NativeScreenLine.h"
 #include "NativeWorldDrawRecorder.h"
 #include "NativePostprocessData.h"
@@ -60,6 +61,12 @@ struct NativeUILuaTextureLookup {
 struct NativeUIReadbackPrefix {
 	std::shared_ptr<const ScreenDrawList> root;
 	std::vector<ScreenRenderTargetPass> targets;
+ std::vector<NativeUITargetPassJournal::Receipt> targetReceipts;
+ std::uint64_t TargetActualSubmission(const ScreenRenderTargetPass& pass) const {
+  const auto found=std::find_if(targetReceipts.begin(),targetReceipts.end(),[&](const auto& receipt){return receipt.destination==pass.destination&&receipt.depthDestination==pass.depthDestination;});
+  if(found==targetReceipts.end())throw std::logic_error("SaveImage target prefix lost its exact submission receipt");
+  return found->actualSubmission;
+ }
 	std::uint32_t coordinateWidth=0, coordinateHeight=0;
 	std::uint64_t cutoff=0;
 	bool screenStage=false; // Original callin, not the target-local projection.
@@ -76,6 +83,8 @@ public:
 	~NativeUIRecorder();
 	void BeginFrame(std::uint32_t logicalWidth, std::uint32_t logicalHeight,
 		std::optional<NativeUIFrameRasterMapping> rasterMapping = std::nullopt);
+	// Returned view owns root geometry and producer descriptors independently
+	// of the next BeginFrame and live publication retirement.
 	ScreenFrameView EndFrame();
 	// SaveImage's active target prefix is sealed into a real immutable pass;
 	// subsequent commands LOAD a fresh version without ending the Lua scope.
@@ -88,6 +97,16 @@ public:
 	// Keep published producer generations until their GPU work completes,
 	// including target-only submissions while the window cannot present.
 	void RetireCompletedFrame(bool sourceFrameCompleted = true);
+ // Capture-owner-only exact completion ledger; at most two held frames.
+ // This API does not enable parallel recording or render-worker callbacks.
+ bool HasSubmittedCapacity(std::uint64_t identity) const noexcept;
+ void ValidateSubmittedCapacity(std::uint64_t identity) const;
+ void ValidateHeldFrame(std::uint64_t identity) const;
+ void TransferPreparedFrame(std::uint64_t identity) noexcept;
+ void ReportSubmittedFrame(std::uint64_t identity);
+ void ValidateRestoreHeldFrame(std::uint64_t identity) const;
+ void RestoreHeldFrame(std::uint64_t identity) noexcept;
+ void QuarantineHeldFrame(std::uint64_t identity) noexcept;
  void HoldSubmittedFrame(std::uint64_t sourceDrawFrame);
  void RetireSubmittedFrame(std::uint64_t sourceDrawFrame);
 	void SetSourceDependencyQuery(std::function<bool(const std::shared_ptr<const NativePostprocessVersion>&)> query);
@@ -102,7 +121,7 @@ public:
 	// Preserve exact publication identities through uncertain/retired failure;
 	// no allocation or Lua/source callback occurs after Begin here.
 	void RecordTargetSubmission(std::span<const ScreenRenderTargetPass> passes,std::uint64_t actualSubmission,
-		std::shared_ptr<const NativePostprocessFrame> actualSourceFrame = {}) noexcept;
+		std::shared_ptr<const NativePostprocessFrame> actualSourceFrame = {}, std::optional<std::uint64_t> heldSourceDraw = {}) noexcept;
 	void AbortFrame() noexcept;
 	void BeginScreenStage();
 	void ResetScreenStage();

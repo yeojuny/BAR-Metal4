@@ -3,6 +3,10 @@
 #include "Screenshot.h"
 
 #include <vector>
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include <future>
+#include "Rendering/Metal4/Metal4Screenshot.h"
+#endif
 
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -30,6 +34,51 @@ struct FunctionArgs
 
 static std::shared_future<void> fut = {};
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+namespace {
+using namespace rendering::metal4;
+std::future<void> screenshotWrite;
+std::mutex screenshotMutex;
+
+void SavePresentedScreenshot(const std::string& path, unsigned quality, std::shared_ptr<const PresentedScreenshot> pixels)
+{
+	try {
+		if (!pixels) {
+			LOG_L(L_WARNING, "Screenshot %s could not capture a presented frame", path.c_str());
+			return;
+		}
+		std::lock_guard lock(screenshotMutex);
+		if (screenshotWrite.valid()) screenshotWrite.get();
+		screenshotWrite = std::async(std::launch::async, [path, quality, pixels = std::move(pixels)] {
+			try {
+				CBitmap bitmap(pixels->rgba.data(), pixels->width, pixels->height);
+				// The shared GPU readback returns bottom-up RGBA, just like glReadPixels.
+				bitmap.ReverseYAxis();
+				const bool saved = bitmap.Save(path, true, false, quality);
+				if (saved) LOG("Saved screenshot %s (%u x %u)", path.c_str(), pixels->width, pixels->height);
+				else LOG_L(L_ERROR, "Could not save screenshot %s", path.c_str());
+			} catch (const std::exception& e) {
+				LOG_L(L_ERROR, "Could not save screenshot %s: %s", path.c_str(), e.what());
+			} catch (...) {
+				LOG_L(L_ERROR, "Could not save screenshot %s", path.c_str());
+			}
+		});
+	} catch (const std::exception& e) {
+		LOG_L(L_ERROR, "Could not schedule screenshot %s: %s", path.c_str(), e.what());
+	} catch (...) {
+		LOG_L(L_ERROR, "Could not schedule screenshot %s", path.c_str());
+	}
+}
+}
+
+void FinishMetal4Screenshots()
+{
+	for (auto& sink: rendering::metal4::ScreenshotRequests::Get().Take()) sink(nullptr);
+	std::lock_guard lock(screenshotMutex);
+	if (screenshotWrite.valid()) screenshotWrite.get();
+}
+#endif
+
 void TakeScreenshot(std::string type, unsigned quality)
 {
 	if (type.empty())
@@ -38,6 +87,18 @@ void TakeScreenshot(std::string type, unsigned quality)
 	if (!FileSystem::CreateDirectory("screenshots"))
 		return;
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	// Keep simultaneous requests distinct even when the clock prints the same millisecond.
+	static std::string lastTime;
+	static unsigned duplicate = 0;
+	const auto time = CTimeUtil::GetCurrentTimeStr(true);
+	duplicate = (time == lastTime) ? duplicate + 1 : 0;
+	lastTime = time;
+	const auto path = "screenshots/screen_" + time + (duplicate ? "_" + std::to_string(duplicate) : "") + "." + type;
+	rendering::metal4::ScreenshotRequests::Get().Add(globalRendering->drawFrame, [path, quality](auto pixels) {
+		SavePresentedScreenshot(path, quality, std::move(pixels));
+	});
+#else
 	if (fut.valid()) {
 		fut.get();
 		fut = {};
@@ -62,4 +123,5 @@ void TakeScreenshot(std::string type, unsigned quality)
 		bmp.ReverseYAxis();
 		bmp.Save(args.filename, true, true, args.quality);
 	}, args);
+#endif
 }

@@ -58,7 +58,8 @@ size_t CommonDefHandler::SoundSetDataCount()
 int CommonDefHandler::LoadSoundFile(const std::string& fileName)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!fileName.empty()) {
+	// The null output never registers sound aliases and cannot resolve them.
+	if (!fileName.empty() && !sound->IsNullOutput()) {
 		const std::string soundExt = FileSystem::GetExtensionLowerCase(fileName);
 
 		// unlike constructing a CFileHandler this does not read the data

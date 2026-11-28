@@ -1,3 +1,4 @@
+#include "Rendering/Backend/NativeClippedFillPrecompute.h"
 #include "Rendering/Backend/NativePreparationTrace.h"
 #include "Metal4RetiredArguments.h"
 #include "Rendering/Backend/NativeExactWorldLine.h"
@@ -23,6 +24,7 @@
 #include "Rendering/Backend/NativeReclaimFieldData.h"
 #include "Metal4WorldViewport.h"
 #include "Rendering/Backend/NativeWorldDrawGeometry.h"
+#include "Rendering/Backend/NativeOwnedWorldGeometry.h"
 #include <algorithm>
 #include <cstring>
 #include <map>
@@ -485,7 +487,7 @@ void WorldOverlayGPU::InitializeReclaimLines(RuntimeLease& lease,MTLPixelFormat 
 void WorldOverlayGPU::ClearResources(){impl->sourceLines.Clear();impl->argumentPool.Clear();impl->unitGlass.ClearResources();impl->unitEffects.ClearResources();} // Immutable images belong to the shared ScreenGPU; compiled programs remain valid.
 std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease& lease,const NativeWorldDrawSelection167& frame,
 	ScreenGPU& images,const PreparedScreenFrame* targetProducers,const WorldCamera& camera,uint32_t width,uint32_t height,uint32_t logicalWidth,uint32_t logicalHeight,
-	MTLPixelFormat colorFormat,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,bool validation,double& shaderMs,bool mapMRTBroadcast,unsigned samples,bool mapCombinedColor,const CUSSourceImageProvider& glassImages)
+	MTLPixelFormat colorFormat,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,bool validation,double& shaderMs,bool mapMRTBroadcast,unsigned samples,bool mapCombinedColor,const CUSSourceImageProvider& glassImages,NativeClippedFillPrecompute* clippedFill)
 {
  frame.RequireOverlay();
  std::unique_ptr<WorldGeometryProbe174> observed174;
@@ -572,7 +574,16 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
   if(source.sourceLines)mesh.fullViewport=true;
   else if(linePacket)mesh.fullViewport=samples>1;
   const bool borrowed=!source.sourceLines&&!linePacket&&!cachedLines&&validatedBorrow168.Borrow(mapped->viewport,width,height,samples);
-  if(!source.sourceLines&&!cachedLines&&!borrowed&&!linePacket)mesh=BuildNativeWorldDrawGeometry(source,mapped->viewport,width,height,samples);
+  if(!source.sourceLines&&!cachedLines&&!borrowed&&!linePacket){
+   NativeOwnedWorldGeometry geometry(std::shared_ptr<const NativeWorldDrawCommand>(frame.Owner(),&source),
+    {mapped->viewport,width,height,logicalWidth,logicalHeight,samples});
+   const bool sealed=geometry.SealIndependentClippedFillOnCaller();
+   // Speculation never replaces original demand validation or selection. A miss
+   // or optional worker failure rebuilds at this same historical boundary.
+   if(!(sealed&&clippedFill&&clippedFill->TryTake(frame.Owner(),&source,mesh))){
+    geometry.Execute();mesh=geometry.Take();
+   }
+  }
   const auto& meshVertices=borrowed?source.vertices:mesh.vertices;
   const auto& meshIndices=borrowed?source.indices:mesh.indices;
   if(row174){
@@ -671,7 +682,7 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
 		draw.sampled0218=sampled.texture;draw.sampled1218=sampled1.texture;
 		if(hasSecondary){uniform.scale1={1,1,0,0};uniform.options1={1,uint32_t(second.texture->flipV),0,0};uniform.parameters1={0,float(second.sampler.wrapS==ScreenWrap::LegacyClamp),float(second.sampler.wrapT==ScreenWrap::LegacyClamp),float(second.texture->incomplete)};if(second.uvMode==ScreenUVMode::Texel&&!second.texture->incomplete){Require(second.texture->width&&second.texture->height,"Empty secondary texel-coordinate image");uniform.scale1[0]=1.f/second.texture->width;uniform.scale1[1]=1.f/second.texture->height;}}
   if(source.sourceLines){
-   draw.sourceLines=impl->sourceLines.Prepare(lease,source.sourceLines,mapped->viewport,width,height,samples,surface,sampled.texture,sampled.sampler,sampled1.texture,sampled1.sampler,validation,shaderMs);draw.arguments=draw.sourceLines->arguments;draw.count=source.sourceLines->segments.size();
+   draw.sourceLines=impl->sourceLines.Prepare(lease,source.sourceLines,mapped->viewport,width,height,samples,colorFormat,depthFormat,stencilFormat,surface,sampled.texture,sampled.sampler,sampled1.texture,sampled1.sampler,validation,shaderMs);draw.arguments=draw.sourceLines->arguments;draw.count=source.sourceLines->segments.size();
    if(row174){const auto& in=*source.sourceLines;row174->packet+=in.vertices.size()*sizeof(NativeWorldDrawVertex)+in.segments.size()*sizeof(NativeSourceLineSegment133)+in.transforms.size()*sizeof(NativeSourceLineTransform133)+sizeof(SourceLineRaster133)+sizeof(SourceLineSurface133);}
    if(!result->impl->fontUploadLifetime){result->impl->fontUploadLifetime=[M4WorldFontUploadLifetime new];lease.Retain(result->impl->fontUploadLifetime);}
    result->impl->fontUploadLifetime->sourceLines.push_back(draw.sourceLines);result->impl->draws.push_back(std::move(draw));continue;

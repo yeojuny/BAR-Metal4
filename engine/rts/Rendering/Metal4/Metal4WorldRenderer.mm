@@ -1,5 +1,10 @@
+#include "Metal4SharedProgramPilot.h"
+#include "Rendering/Backend/NativeClippedFillPrecompute.h"
+#include "Rendering/Backend/NativeRenderDispatchReceipt.h"
+#include "Rendering/Backend/NativeSubmissionReadScope.h"
 #include "Metal4CubeCopy206.h"
 #include <cstdlib>
+#include <cstring>
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4StartBoxNative.h"
 #include "Rendering/Backend/NativeUIRecorder.h"
@@ -16,9 +21,24 @@
 #include "Metal4MainSampling.h"
 #include "Metal4WorldBCDecode.h"
 #include "Metal4RuntimeNative.h"
+#include "Metal4InterventionPools.h"
 #include "Rendering/Backend/NativeSubmissionTrace.h"
 #include "Rendering/Backend/NativeCPUPhaseTrace.h"
 #include "Metal4WindowSurfaceNative.h"
+#include "Metal4DrawableScreenshot.h"
+#include "Rendering/Backend/NativeSerialRenderWorker.h"
+#include "Rendering/Backend/NativeRendererControl.h"
+#include "Rendering/Backend/NativeRenderJobSettlement.h"
+#include "Rendering/Backend/NativeRenderProcessShutdown.h"
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include "System/SpringExitCode.h"
+#endif
+#include "Rendering/Backend/NativeBeginReadyPolicy.h"
+#include "Rendering/Backend/NativeGeometryAllocationReceipt.h"
+#include "Rendering/Backend/NativeSourceResourceCache.h"
+#include "Rendering/Backend/NativeResourceProducerEpoch.h"
+#include "Rendering/Backend/NativeIdleResourcePool.h"
+#include "Rendering/Backend/NativeRendererAccessGate.h"
 #include "Metal4WorldViewport.h"
 #include "Metal4LogicalCopyMapping.h"
 #include "Metal4ScreenNative.h"
@@ -26,6 +46,7 @@
 #include "Metal4WorldShaderSource.h"
 #include "Rendering/Backend/NativeCUSMaterialControl.h"
 #include "Rendering/Backend/NativeS3OTextureSource.h"
+#include "Rendering/Backend/NativePositiveBackingFacts.h"
 #include "Rendering/Backend/NativeParticleAtlasSource.h"
 #include "Metal4OpaqueModelSource.h"
 #include "Metal4ShadowTextureNative.h"
@@ -37,6 +58,7 @@
 #include "Rendering/Backend/NativeEngineModelProgramSource.h"
 #include "Rendering/Backend/NativeCUSSourceIdentity.h"
 #include "Metal4WorldParticles.h"
+#include "Metal4RankAtlasBorrow.h"
 #include "Metal4WorldEnvironment.h"
 #include "Metal4CubeTextureSource.h"
 #include "Metal4PBRSourceService.h"
@@ -59,6 +81,7 @@
 #include "Metal4ReclaimField.h"
 #include "Metal4ObjectSpotlight.h"
 #include "Metal4Grass.h"
+#include "Metal4GrassBoundaryPolicyS01.h"
 #include "Metal4ResourceSpots.h"
 #include "Metal4SensorLOSNative.h"
 #include "Rendering/Backend/NativeMissileThrusterRecorder.h"
@@ -125,10 +148,23 @@
 #include <bit>
 #include <set>
 
+// One draw selects a complete attachment set. Storage reuse remains serial;
+// this owner is not permission for overlapping writes to the same textures.
+struct M4WaterPair {
+ __strong id<MTLTexture> color=nil,depth=nil;
+};
+struct M4WaterAttachments {
+ std::shared_ptr<const M4WaterPair> reflectionOwner,refractionOwner,preOwner;
+ __strong id<MTLTexture> reflection=nil,reflectionDepth=nil;
+ __strong id<MTLTexture> refraction=nil,refractionDepth=nil;
+ __strong id<MTLTexture> preColor=nil,preDepth=nil;
+};
+
 // Retained in the existing RuntimeLease feedback graph before Begin. In
 // particular, a timeout cannot destroy C++ backing/PSO/pass owners on unwind.
 @interface M4OriginalSourceLifetime : NSObject {
 @public
+ __strong id<MTLFence> combinedFence220;
  std::shared_ptr<rendering::metal4::PreparedOpaqueModelSource> opaque;
  std::shared_ptr<rendering::metal4::PreparedBlockoutFrame> blockout;
  std::shared_ptr<const rendering::NativeOpaqueModelFrame> source;
@@ -136,9 +172,11 @@
 	std::array<std::shared_ptr<rendering::metal4::PreparedOpaqueModelSource>,2> waterOpaque,waterAlpha;
 	std::array<std::shared_ptr<rendering::metal4::PreparedOpaqueModelSource>,3> alpha;
  std::shared_ptr<const rendering::NativeWaterSceneFrame> waterSources;
+ std::shared_ptr<const M4WaterAttachments> waterAttachments;
  std::shared_ptr<rendering::metal4::PreparedOriginalShadowSource> shadow;
  std::shared_ptr<const rendering::NativeOriginalShadowFrame> shadowSource;
  std::array<std::shared_ptr<const rendering::NativeShadowTextureBacking>,2> initialShadow;
+ std::shared_ptr<const rendering::NativeShieldDepthFrame> shieldSource;
  std::shared_ptr<const rendering::NativeWorldDrawFrame> commonCommands;
  std::shared_ptr<rendering::metal4::PreparedReclaimField> reclaimFields;
  std::shared_ptr<rendering::metal4::PreparedObjectSpotlight> objectSpotlights;
@@ -160,11 +198,51 @@
 @implementation M4OriginalSourceLifetime
 @end
 
+namespace rendering::metal4 {
+// BEGIN WORLD_TEXTURE_PREPARATION_JOURNAL
+class WorldTexturePreparationJournal {
+public:
+ struct UploadState {bool ready=false;uint64_t encodedSubmission=0;__strong id<MTLTexture> uploadSource=nil;};
+ struct Entry {
+  std::shared_ptr<const WorldTexture> owner;
+  __strong id<MTLTexture> texture=nil,sampled=nil;
+  std::shared_ptr<UploadState> status=std::make_shared<UploadState>();
+ };
+ std::vector<Entry> entries;
+ bool initialized=false;
+ void Register(const Entry& entry) {
+  if(entry.status->ready)return;
+  if(std::none_of(entries.begin(),entries.end(),[&](const auto& existing){return existing.owner.get()==entry.owner.get();}))entries.push_back(entry);
+ }
+ void Recover(const WorldTexturePreparationJournal& interrupted) {entries=interrupted.entries;}
+ std::function<void()> TakeCompletion(uint64_t submission) {
+  std::vector<std::shared_ptr<UploadState>> states;
+  for(const auto& cached:entries)if(!cached.status->ready)states.push_back(cached.status);
+  entries.clear();
+  return [states=std::move(states),submission]{
+   for(const auto& state:states)Require(submission&&state->encodedSubmission==submission,"Texture mip completion lost its submitting owner");
+   for(const auto& state:states){state->ready=true;state->uploadSource=nil;}
+  };
+ }
+ void Complete(uint64_t submission) {
+  for(const auto& cached:entries)Require(submission&&cached.status->encodedSubmission==submission,"Cannot complete original texture mips before their actual producer retires");
+  for(const auto& cached:entries){cached.status->ready=true;cached.status->uploadSource=nil;}
+  entries.clear();
+ }
+};
+// END WORLD_TEXTURE_PREPARATION_JOURNAL
+std::shared_ptr<WorldTexturePreparationJournal> RuntimeLease::WorldTexturePreparation() {
+ if(!worldTexturePreparation)worldTexturePreparation=std::make_shared<WorldTexturePreparationJournal>();
+ return worldTexturePreparation;
+}
+} // namespace rendering::metal4
+
 namespace rendering {
 namespace {
 using namespace metal4;
+#include "Metal4ModelTypeFacts.inc"
 
-void MainThread() { Require([NSThread isMainThread], "Metal4 world presentation requires the macOS main thread"); }
+void MainThread() { Require([NSThread isMainThread]||Metal4WindowSurfaceNativeAccess::WorkerAccessActive(), "Metal4 world presentation requires main or pinned render worker"); }
 void MatrixFinite(const WorldMatrix& matrix) { for (float value: matrix) Require(std::isfinite(value), "Non-finite world matrix"); }
 
 struct TileInstance { uint32_t x, z, layer, padding; };
@@ -270,6 +348,42 @@ bool PrivateModelTexture(const NativeCUSTextureObject* object, const std::shared
 		object->allocation.depth == 1 && object->allocation.samples == 1;
 }
 
+// Real completion certificate. Its only construction site is the typed S3O
+// provider after a completed upload, original allocation pins and sampler prep.
+class CompletedS3OImageProof final : public CUSCompletedModelImageProof {
+ RuntimeLease* lease;
+ const Runtime* context;
+ __strong id<MTLDevice> device;
+ uint64_t submission;
+ std::shared_ptr<const NativeCUSTextureObject> object;
+ std::shared_ptr<const WorldTexture> pixels;
+ std::shared_ptr<WorldTexturePreparationJournal> journal;
+ std::shared_ptr<WorldTexturePreparationJournal::UploadState> status;
+ __strong id<MTLTexture> root,sampled;
+ __strong id<MTLSamplerState> sampler;
+public:
+ CompletedS3OImageProof(RuntimeLease& actual,std::shared_ptr<const NativeCUSTextureObject> source,
+  const WorldTexturePreparationJournal::Entry& entry,id<MTLSamplerState> actualSampler)
+ :lease(&actual),context(actual.ContextIdentity()),device(actual.Device()),submission(actual.SourceSubmission()),
+  object(std::move(source)),pixels(entry.owner),journal(actual.WorldTexturePreparation()),status(entry.status),
+  root(entry.texture),sampled(entry.sampled),sampler(actualSampler) {
+  actual.ValidatePreparationMutation();
+  Require(submission&&PrivateModelTexture(object.get(),pixels)&&journal->initialized&&status->ready&&status->uploadSource==nil&&root&&sampled&&sampler,
+   "Shared model proof requires actual completed pinned S3O storage");
+ }
+ bool ValidFor(RuntimeLease& actual,const NativeCUSTextureBinding& binding,const CUSSourceImage& image) const override {
+  // No saved readiness decision: inspect the real immutable storage's current
+  // completion state again. Original requireReadable still runs at EncodeDraw.
+  return &actual==lease&&actual.ContextIdentity()==context&&actual.Device()==device&&actual.SourceSubmission()==submission&&
+   actual.WorldTexturePreparation()==journal&&journal->initialized&&status->ready&&status->uploadSource==nil&&
+   binding.knowledge==NativeCUSBindingKnowledge::BoundObject&&binding.object==object&&
+   !binding.object.owner_before(object)&&!object.owner_before(binding.object)&&
+   PrivateModelTexture(object.get(),pixels)&&image.owner.get()==object.get()&&
+   image.texture==sampled&&image.sampler==sampler&&root&&
+   !image.encodeDependencies&&!image.didComplete&&bool(image.requireReadable)&&!image.depthImage&&!image.clampDepthCompare;
+ }
+};
+
 struct UploadedTexture {
 	__strong id<MTLTexture> texture = nil, uploadSource = nil;
 };
@@ -330,6 +444,39 @@ Metal4PresentationStatus SurfaceStatus(const Metal4SurfaceSnapshot& state)
 } // namespace
 
 struct Metal4WorldRenderer::Impl {
+ mutable NativeRendererAccessGate access;
+ std::unique_ptr<NativeSerialRenderWorker> renderWorker;
+ std::unique_ptr<NativeRenderJobSettlement<Metal4WorldPresentationResult>> cpuJob;
+ bool settlingDirectCPU=false,detachedCPUJob=false;
+ std::shared_ptr<NativeCPUPhaseBuffer> cpuTraceBuffer;
+ void FinishCPUWork(NativeCPUFinishReason reason=NativeCPUFinishReason::Control){
+  NativeCPUTraceRelationScope relation(cpuTraceBuffer?cpuTraceBuffer->identity:NativeCPUTraceIdentity{},reason);
+  NativeCPUPhaseScope trace(NativeCPUPhaseKind::MainFinish);
+  Require([NSThread isMainThread]&&!settlingDirectCPU,"CPU settlement requires nonrecursive main");
+  if(!cpuJob){trace.Status(1);return;}
+  if(!cpuTraceBuffer)trace.Status(4); // Job outside the sampled window: not attributable.
+  try {
+   cpuJob->Finish();
+   if(cpuJob->WorkerCallableReleased())QueueJoinedNativeCPUTrace(cpuTraceBuffer);
+   if(detachedCPUJob){(void)cpuJob->Consume();cpuJob.reset();detachedCPUJob=false;}
+  }catch(...){
+   if(cpuJob&&cpuJob->WorkerCallableReleased())QueueJoinedNativeCPUTrace(cpuTraceBuffer);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+   // The original error has already been delivered to the scene (or joined
+   // here on process exit). Do not rethrow the same terminal CPU exception
+   // through KillLua/destructors; do not invent a successful result/receipt.
+   // The existing scene/runtime drain and unsafe-detach checks still run.
+   if(NativeRenderProcessShutdownRequested()&&cpuJob&&cpuJob->TerminalFailureJoined()){
+    try{throw;}catch(const std::exception& e){LOG_L(L_ERROR,"[NativeCPUShutdown] joined terminal render failure; process exit only: %s",e.what());}
+    catch(...){LOG_L(L_ERROR,"[NativeCPUShutdown] joined terminal non-standard render failure; process exit only");}
+    if(spring::exitCode==spring::EXIT_CODE_SUCCESS)spring::exitCode=spring::EXIT_CODE_CRASHED;
+    cpuJob.reset();detachedCPUJob=false;return;
+   }
+#endif
+   throw;
+  }
+ }
+ metal4::InterventionShadowViews interventionShadowViews;
 	metal4::ScreenGPU screenGPU;
 	metal4::StartBoxGPU startBoxGPU;
 	metal4::WeaponRangeGPU weaponRangeGPU;
@@ -338,18 +485,25 @@ struct Metal4WorldRenderer::Impl {
 	metal4::SensorPreviewGPU sensorPreviewGPU;
 	metal4::MiniMapGPU sensorRadarGPU;
 	struct MapImage final:NativeMapTextureResource {
-		__strong id<MTLTexture> texture=nil;mutable bool completed=false;
+		__strong id<MTLTexture> texture=nil;mutable std::atomic<bool> completed{false};
+  NativeResourceProducerEpochs normalEpochs;
+  __strong id<MTLBuffer> cornerBuffer=nil;
+  std::shared_ptr<const WorldTerrainHeights> cornerSource;
 		// One RRRR view for this actual immutable height upload, never by name/frame.
 		mutable __strong id<MTLTexture> heightRRRR=nil,heightRRRRSource=nil;
 		std::shared_ptr<const metal4::PreparedMiniMapHeight> heightOwner;
-		bool Completed()const noexcept override{return completed;}
+		bool Completed()const noexcept override{return completed.load(std::memory_order_acquire);}
 	};
-	std::shared_ptr<bool> normalsEncoded=std::make_shared<bool>(false);
 	metal4::MapEdgeGPU mapEdgeGPU;
 	metal4::WorldParticlesGPU particlesGPU;
 	metal4::WorldEnvironmentGPU environmentGPU;
 	metal4::PBRSourceService pbrSource;
-	uint64_t pbrSubmission=0;
+ ui::NativeUITextureObserver::ObservedImage DescribeUIBinding(RuntimeLease& lease,const NativeCUSTextureBinding& binding) {
+  return lease.UIResolver().Describe(binding,[NSThread isMainThread],[&]{
+   return OriginalNativeTextureContext().UI().DescribeBinding(binding);
+  });
+ }
+
 	metal4::WorldOverlayGPU overlayGPU;
 	metal4::ProjectileEffectsGPU projectileEffectsGPU;
 	metal4::EnergyExplosionGPU energyExplosionGPU;
@@ -381,8 +535,8 @@ struct Metal4WorldRenderer::Impl {
 	metal4::ShieldGPU shieldGPU;metal4::MapDepthGPU mapDepthGPU;metal4::ModelDepthGPU modelDepthGPU;
 	double shieldCompileMs=0;
 	std::vector<std::pair<NativeTextureSampling,id<MTLSamplerState>>> shieldColorSamplers;
-	NativeTextureRegistry* shieldRegistry=nullptr;
-	std::shared_ptr<NativeShieldDepthFrame> shieldPending;
+
+	NativeSubmissionReadBinding submissionEntry; // Reentry guard only; provider IDs belong to their lease.
 	// Non-null only after a source submission actually began and until every
 	// successful retirement callback has finished. An error retains it.
 	std::shared_ptr<const NativeOpaqueModelFrame> submittedOpaqueSource;
@@ -399,6 +553,7 @@ struct Metal4WorldRenderer::Impl {
 	GameDecalGPU gameDecalGPU;
 	UnitPrimitiveGPU unitPrimitiveGPU;
 	metal4::FireSmokeGPU waterFireSmokeGPU;
+ NativeIdleResourcePool<M4WaterPair,2> waterReflectionStorage,waterRefractionStorage,preWaterStorage;
 	__strong id<MTLTexture> waterReflection=nil,waterReflectionDepth=nil;
 	__strong id<MTLTexture> waterRefraction=nil,waterRefractionDepth=nil;
  std::array<bool,2> reportedPlanar173{};
@@ -419,10 +574,6 @@ struct Metal4WorldRenderer::Impl {
 		std::uint32_t rootCommands=0,logicalWidth=0,logicalHeight=0;
 	};
 	std::shared_ptr<ScreenContinuation> screenContinuation;
-	std::shared_ptr<const NativeWorldEnvironmentFrame> environmentInputs;
-	std::shared_ptr<metal4::PreparedMetalInfo> reflectionMetalInfo;
-	std::shared_ptr<metal4::PreparedWorldInfo> reflectionWorldInfo;
- bool reflectionShaderValidation=false;
 	std::unique_ptr<MiniMapGPU> standardTerrainGPU = std::make_unique<MiniMapGPU>();
 	__strong id<MTLSamplerState> standardShadeSampler = nil;
 	uint32_t standardShadeAnisotropy = 0;
@@ -435,19 +586,11 @@ struct Metal4WorldRenderer::Impl {
 		// visible-square traversal selects these; this is no new geometry.
 		std::vector<std::vector<TileRange>> squareRanges;
 	};
+ struct PreparedMap {std::shared_ptr<MapImage> normals;std::shared_ptr<MapCache> tiles;};
 	struct PieceCache { __strong id<MTLBuffer> vertices = nil; __strong id<MTLBuffer> indices = nil; uint32_t count = 0; };
 	struct ModelCache { std::shared_ptr<const WorldModel> owner; std::vector<PieceCache> pieces; };
-	// Readiness covers all uploaded/generated levels and their one-time GPU optimization.
-	struct TextureUploadState {
-		bool ready = false;
-		uint64_t encodedSubmission = 0;
-		__strong id<MTLTexture> uploadSource = nil;
-	};
-	struct TextureCache {
-		std::shared_ptr<const WorldTexture> owner;
-		__strong id<MTLTexture> texture = nil, sampled = nil;
-		std::shared_ptr<TextureUploadState> status = std::make_shared<TextureUploadState>();
-	};
+ using TextureCache=metal4::WorldTexturePreparationJournal::Entry;
+ using TextureUploadState=metal4::WorldTexturePreparationJournal::UploadState;
 	enum LegacyDiagnostic : uint8_t {
 		CurrentUnitPose = 1, DamageDisplacement = 2, DamageTexturing = 4,
 		TreadUV = 8, FeatureFadeAndNight = 16, ViewerInfo = 32, ModelGamma = 64,
@@ -472,7 +615,10 @@ struct Metal4WorldRenderer::Impl {
 	}
 	~Impl()
 	{
-		if (![NSThread isMainThread] || !SharedRuntime().CanSafelyDetach()) std::terminate();
+		if (![NSThread isMainThread]) std::terminate();
+  try{if(cpuJob)cpuJob->Finish();}catch(...){std::terminate();}
+  if (!SharedRuntime().CanSafelyDetach()) std::terminate();
+  renderWorker.reset(); // Joined before provider teardown and GPU cache destruction.
 		SetNativeCUSMaterialConsumerReady(false);
 		SetNativeTerrainShadingConsumerAvailable(false);
 		SetNativeScreenCopyConsumerAvailable(false);
@@ -494,8 +640,8 @@ struct Metal4WorldRenderer::Impl {
 
 	void RetainTextureAllocations(RuntimeLease& lease, const TextureCache& cached)
 	{
-		lease.AddAllocation(cached.texture);
-		if (cached.sampled != cached.texture) lease.AddAllocation(cached.sampled);
+		lease.AddPersistentAllocation(cached.texture);
+		if (cached.sampled != cached.texture) lease.AddPersistentAllocation(cached.sampled);
 		if (cached.status->uploadSource != nil) lease.AddAllocation(cached.status->uploadSource);
 	}
 
@@ -508,7 +654,7 @@ struct Metal4WorldRenderer::Impl {
 			Require(textures.size() < 512, "World texture cache diagnostic limit exceeded");
 			TextureCache cache; cache.owner = owner;
 			const auto uploaded = UploadTexture(lease.Device(), *owner, lease.Capabilities().maxTextureDimension2D,
-				PrivateModelTexture(modelSource, owner));
+				PrivateModelTexture(modelSource, owner)||InterventionPrivateTexturesEnabled());
 			cache.texture = uploaded.texture;
 			cache.status->uploadSource = uploaded.uploadSource;
 			// Cache hits never change storage. The existing first-use receipt
@@ -529,14 +675,17 @@ struct Metal4WorldRenderer::Impl {
 		if(!it->second.status->ready&&it->second.status->encodedSubmission&&lease.PreparingWhilePending())
    lease.RetirePreviousSubmission(); // First-use texture producer still owns its receipt.
 		RetainTextureAllocations(lease, it->second);
-		if (!it->second.status->ready && std::find(pendingMipTextures.begin(),pendingMipTextures.end(),&it->second)==pendingMipTextures.end()) pendingMipTextures.push_back(&it->second);
+		auto journal=lease.WorldTexturePreparation();
+  if(!journal->initialized)StartTexturePreparation(lease,true);
+  journal->Register(it->second);
 		return it->second.sampled;
 	}
 
-	void EncodePendingTextureMipmaps(id<MTL4CommandBuffer> command, uint64_t submission)
+	void EncodePendingTextureMipmaps(RuntimeLease& lease,id<MTL4CommandBuffer> command, uint64_t submission)
 	{
 		Require(command != nil && submission != 0, "Original texture mip producer needs its actual shared submission");
-		for (const auto* cached: pendingMipTextures) {
+		for (const auto& entry: lease.WorldTexturePreparation()->entries) {
+   const auto* cached=&entry;
    if(cached->status->ready)continue; // N retired after N+1 prepared this list.
 			Require(!cached->status->ready && (!cached->status->encodedSubmission || cached->status->encodedSubmission == submission),
 				"Original texture mips retain an unretired different submission");
@@ -561,23 +710,18 @@ struct Metal4WorldRenderer::Impl {
 		}
 	}
 
- std::function<void()> TakeTextureMipCompletion(uint64_t submission)
- {
-  std::vector<std::shared_ptr<TextureUploadState>> states;
-  for(const auto* cached:pendingMipTextures)if(!cached->status->ready)states.push_back(cached->status);
-  pendingMipTextures.clear();
-  return [states=std::move(states),submission]{
-   for(const auto& state:states)Require(submission&&state->encodedSubmission==submission,"Texture mip completion lost its submitting owner");
-   for(const auto& state:states){state->ready=true;state->uploadSource=nil;}
-  };
+ void StartTexturePreparation(RuntimeLease& lease,bool recover=false) {
+  auto journal=lease.WorldTexturePreparation();
+  if(recover&&interruptedTexturePreparation&&interruptedTexturePreparation!=journal)journal->Recover(*interruptedTexturePreparation);
+  else journal->entries.clear();
+  journal->initialized=true;interruptedTexturePreparation=journal;
  }
-	void CompletePendingTextureMipmaps(uint64_t submission)
-	{
-		for (const auto* cached: pendingMipTextures)
-			Require(submission && cached->status->encodedSubmission == submission, "Cannot complete original texture mips before their actual producer retires");
-		for (const auto* cached: pendingMipTextures) { cached->status->ready = true; cached->status->uploadSource = nil; }
-		pendingMipTextures.clear();
-	}
+ std::function<void()> TakeTextureMipCompletion(RuntimeLease& lease,uint64_t submission) {
+  return lease.WorldTexturePreparation()->TakeCompletion(submission);
+ }
+ void CompletePendingTextureMipmaps(RuntimeLease& lease,uint64_t submission) {
+  lease.WorldTexturePreparation()->Complete(submission);
+ }
 
 	id<MTLSamplerState> TerrainSourceSampler(RuntimeLease& lease,const NativeCUSTextureBinding& binding)
 	{
@@ -598,10 +742,13 @@ struct Metal4WorldRenderer::Impl {
 		Require(sampling.magFilter==0x2600||sampling.magFilter==0x2601,"Original terrain input magnification filter is invalid");
 		return screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding));
 	}
-	CUSSourceImage OriginalModelImage(RuntimeLease& lease,const NativeCUSTextureBinding& binding,uint64_t submission,bool validation,double& shaderMs)
+	CUSSourceImage OriginalModelImage(RuntimeLease& lease,const NativeCUSTextureBinding& binding,uint64_t submission,bool validation,double& shaderMs,ModelTypeFactsScope* typeFacts=nullptr)
 	{
 		Require(submission&&binding.knowledge==NativeCUSBindingKnowledge::BoundObject&&binding.object&&(binding.object->backing||binding.object->image),
 			"Original model image lacks its retained source object/content/submission");
+  ModelTypeFactsScope::ProviderCall typeCall(typeFacts,lease,submission);
+  auto model=typeCall.Find(binding.object->backing);
+  if(!model){
 		if(std::dynamic_pointer_cast<const NativeLegacyRefractionBacking>(binding.object->backing))return legacyWaterGPU.ResolveCopy(lease,binding,submission);
 		if(auto mask=std::dynamic_pointer_cast<const NativeUnitStencilBacking>(binding.object->backing))
 			return unitStencilGPU.Resolve(lease,mask->version,submission);
@@ -629,16 +776,33 @@ struct Metal4WorldRenderer::Impl {
 			return pbrSource.Image(lease,binding,submission);
 		if(std::dynamic_pointer_cast<const NativeParticleAtlasBacking>(binding.object->backing))
 			return particlesGPU.AtlasImage(lease,binding,screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding)),submission);
+  } // A prior positive final-type proof skips only impossible type dispatch.
 		Require(binding.object->target==NativeCUSTextureTarget::Image2D,
 			"Original model image target has no actual paired source consumer");
-		if(auto model=std::dynamic_pointer_cast<const NativeModelTextureBacking>(binding.object->backing)){
+  std::optional<ModelTypeFactsScope::Facts::Proof> modelProof;
+  if(!model){
+   if(typeCall.ReuseEnabled()){modelProof.emplace(ModelTypeFactsScope::Facts::Classify(binding.object->backing));model=modelProof->Typed();}
+   else model=std::dynamic_pointer_cast<const NativeModelTextureBacking>(binding.object->backing);
+  }
+		if(model){
 			Require(model->pixels!=nullptr,"Original model image has no actual retained upload bytes");
+   typeCall.Positive(modelProof);
+   // The pilot admits only completion observed BEFORE this provider invocation.
+   // Texture() may retire/register work; its successful return is not a proof.
+   bool previouslyComplete=false;
+   if(lease.CUSSharedPreparation()){
+    const auto prior=textures.find(model->pixels.get());
+    previouslyComplete=prior!=textures.end()&&prior->second.status->ready;
+   }
 			CUSSourceImage image;image.texture=Texture(lease,model->pixels,binding.object.get());
 			image.sampler=screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding));
 			image.owner=binding.object;image.flipV=model->pixels->flipV;
 			const auto status=textures.at(model->pixels.get()).status;
 			image.requireReadable=[status,submission]{Require(status->ready||status->encodedSubmission==submission,
-				"Original model image sampled before its common upload/mip producer");};return image;
+				"Original model image sampled before its common upload/mip producer");};
+   if(lease.CUSSharedPreparation()&&previouslyComplete&&PrivateModelTexture(binding.object.get(),model->pixels)&&status->ready&&status->uploadSource==nil)
+    image.completedModelProof=std::make_shared<const CompletedS3OImageProof>(lease,binding.object,textures.at(model->pixels.get()),image.sampler);
+   return image;
 		}
 		if(auto map=std::dynamic_pointer_cast<const NativeMapTextureBacking>(binding.object->backing)){
 			auto resource=std::dynamic_pointer_cast<const MapImage>(map->Resource());
@@ -647,7 +811,7 @@ struct Metal4WorldRenderer::Impl {
 			image.sampler=screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding));
 			image.owner=binding.object;
 			if(map->role==NativeMapTextureRole::Height)image.requireReadable=[resource]{Require(resource->Completed(),"Original model height input has no completed upload");};
-			else{const auto encoded=normalsEncoded;image.requireReadable=[encoded]{Require(encoded&&*encoded,"Original model normals input precedes its existing producer");};}
+			else{const auto encoded=resource->normalEpochs.Current();image.requireReadable=[resource,encoded]{Require(resource&&encoded->Encoded(),"Original model normals input precedes its existing producer");};}
 			lease.AddAllocation(image.texture);return image;
 		}
 		if(std::dynamic_pointer_cast<const NativeDeferredColorBacking>(binding.object->backing))
@@ -655,7 +819,7 @@ struct Metal4WorldRenderer::Impl {
 		// Ordinary named/Lua color images keep the one existing UI image cache.
 		// A source-dependent framebuffer needs its actual prepared producer;
 		// an absent producer remains a strict source error at this boundary.
-		const auto source=OriginalNativeTextureContext().UI().DescribeBinding(binding);
+		const auto source=DescribeUIBinding(lease,binding);
 		Require(source.image!=nullptr,"Original model image lacks its captured UI storage");
 		auto external=std::make_shared<PreparedScreenExternalImage>();
 		auto prepared=screenGPU.PrepareImage(lease,source.image,source.sampler,nullptr,std::nullopt,
@@ -665,6 +829,54 @@ struct Metal4WorldRenderer::Impl {
 		image.requireReadable=[external]{if(external->requireReadable)external->requireReadable();};return image;
 	}
 
+ GrassSourceImageS01 OriginalGrassImageS01(RuntimeLease& lease,const NativeCUSTextureBinding& binding,
+  unsigned slot,uint64_t submission,bool validation,double& shaderMs,bool enabled,
+  const std::shared_ptr<const NativeShadowTextureBacking>& currentShadow)
+ {
+  GrassSourceImageS01 out;
+  // Exactly one original resolution, with every existing callback/owner intact.
+  out.image=OriginalModelImage(lease,binding,submission,validation,shaderMs);
+  if(!enabled||slot==0||!binding.object)return out;
+  try{
+   const auto object=binding.object;const auto expected=out.image.texture;
+   if((slot==1||slot==2)&&object->image&&!object->backing){
+    const auto found=textures.find(object->image.get());
+    if(found!=textures.end()&&found->second.owner==object->image&&found->second.sampled==expected){
+     const auto cached=found->second;
+     out.beforeCheckpoint=[object,cached,expected]{return object->image==cached.owner&&
+      cached.sampled==expected&&cached.status&&cached.status->ready;};
+    }
+   }else if(slot==2){
+    const auto backing=std::dynamic_pointer_cast<const ui::NativeScreenTextureBacking>(object->backing);
+    if(backing&&backing->image&&backing->contentVersion&&backing->contentVersion<=object->version){
+     auto query=screenGPU.CaptureGrassCPUImageCheckpointS01(backing->image,expected);
+     if(query)out.beforeCheckpoint=[object,backing,query=std::move(query)]{return object->backing==backing&&query();};
+    }
+   }else if(slot==3){
+    const auto backing=std::dynamic_pointer_cast<const NativeShadowTextureBacking>(object->backing);
+    if(backing&&backing==currentShadow&&backing->request.kind==NativeShadowTextureKind::Depth&&
+     NativeShadowTextureImage(*backing)==expected){
+     const auto resource=backing->resource;
+     out.beforeCheckpoint=[object,backing,resource,expected,submission]{return object->backing==backing&&
+      backing->resource==resource&&NativeShadowTextureImage(*backing)==expected&&
+      GrassProducerRecordedS01(submission,backing->completed.load(),backing->encodedSubmission.load(),true);};
+    }
+   }else if(slot==4){
+    out.beforeCheckpoint=CaptureGrassInfoCheckpointS01(binding,expected,submission);
+   }else if(slot==5){
+    const auto backing=std::dynamic_pointer_cast<const NativeMapTextureBacking>(object->backing);
+    const auto resource=backing?std::dynamic_pointer_cast<const MapImage>(backing->Resource()):nullptr;
+    if(backing&&backing->role==NativeMapTextureRole::Height&&resource&&resource->heightOwner&&
+     resource->heightOwner->source==backing->heights&&resource->texture==expected&&resource->heightOwner->texture==expected){
+     const auto height=resource->heightOwner;
+     out.beforeCheckpoint=[object,backing,resource,height,expected]{return object->backing==backing&&
+      backing->Resource()==resource&&resource->heightOwner==height&&height->source==backing->heights&&
+      resource->texture==expected&&height->texture==expected&&resource->Completed();};
+    }
+   }
+  }catch(...){out.beforeCheckpoint={};} // Optional proof failure retains the original path.
+  return out;
+ }
 	PreparedSensorPreviewImage SensorPreviewImage(RuntimeLease& lease,const NativeSensorPreviewImageInput& input,
 		bool requireContents,NativePostprocessConsumer consumer,const PreparedScreenFrame* producers,bool validation,double& milliseconds)
 	{
@@ -690,7 +902,7 @@ struct Metal4WorldRenderer::Impl {
 			if(input.version){
 				Require(input.version->image==input.allocation,"Original Preview produced version belongs to another allocation");
 				result.texture=postprocessGPU.ResolveImage(lease,input.version,consumer);
-				result.requireReadable=[this,version=input.version]{postprocessGPU.RequireReadable(version);};
+				result.requireReadable=postprocessGPU.CaptureReadability(input.version);
 			}else{
 				Require(!requireContents,"Original Preview cannot read texels from undefined allocation-only storage");
 				result.texture=postprocessGPU.ResolveAllocation(lease,input.allocation);
@@ -708,16 +920,16 @@ struct Metal4WorldRenderer::Impl {
 		return result;
 	}
 
-	CUSSourceImage OriginalTerrainImage(RuntimeLease& lease,const NativeCUSTextureBinding& binding,
+	CUSSourceImage OriginalTerrainImage(RuntimeLease& lease,const std::shared_ptr<MapCache>& terrainMap,const NativeCUSTextureBinding& binding,
 		uint64_t submission,id<MTLSamplerState> actualSampler,bool validation,double& shaderMs)
 	{
 		Require(submission&&binding.knowledge==NativeCUSBindingKnowledge::BoundObject&&binding.object&&
 			actualSampler&&actualSampler.device==lease.Device(),"Original terrain image lacks its actual source object/sampler/submission");
 		if(auto square=std::dynamic_pointer_cast<const NativeTerrainSquareBacking>(binding.object->backing)){
-			Require(map.owner&&square->tiles==map.owner,"Original terrain square lost its actual committed map cache");
-			const uint64_t index=uint64_t(square->squareZ)*(map.owner->gridWidth/NATIVE_SMF_TILES_PER_SQUARE)+square->squareX;
-			const auto batch=size_t(index/2048);Require(batch<map.batches.size(),"Original terrain square has no uploaded map batch");
-			return ResolveNativeTerrainSquareImage(lease,binding,map.owner,map.batches[batch].texture,uint32_t(batch*2048),actualSampler,map.batches[batch].squareViews);
+			Require(terrainMap&&terrainMap->owner&&square->tiles==terrainMap->owner,"Original terrain square lost its actual committed map cache");
+			const uint64_t index=uint64_t(square->squareZ)*(terrainMap->owner->gridWidth/NATIVE_SMF_TILES_PER_SQUARE)+square->squareX;
+			const auto batch=size_t(index/2048);Require(batch<terrainMap->batches.size(),"Original terrain square has no uploaded map batch");
+			return ResolveNativeTerrainSquareImage(lease,binding,terrainMap->owner,terrainMap->batches[batch].texture,uint32_t(batch*2048),actualSampler,terrainMap->batches[batch].squareViews);
 		}
 		if(std::dynamic_pointer_cast<const NativeTerrainInfoBacking>(binding.object->backing))
 			return ResolveNativeTerrainInfoImage(lease,binding,submission,actualSampler,validation,shaderMs);
@@ -743,7 +955,7 @@ struct Metal4WorldRenderer::Impl {
 			Require(resource&&resource->texture,"Original terrain map input lacks its actual paired resource");
 			CUSSourceImage image;image.texture=resource->texture;image.sampler=actualSampler;image.owner=binding.object;
 			if(mapImage->role==NativeMapTextureRole::Height)image.requireReadable=[resource]{Require(resource->Completed(),"Original terrain height sampled before its actual upload completed");};
-			else{const auto encoded=normalsEncoded;image.requireReadable=[encoded]{Require(encoded&&*encoded,"Original terrain normals sampled before their actual shared producer");};}
+			else{const auto encoded=resource->normalEpochs.Current();image.requireReadable=[resource,encoded]{Require(resource&&encoded->Encoded(),"Original terrain normals sampled before their actual shared producer");};}
 			lease.AddAllocation(image.texture);lease.Retain(actualSampler);return image;
 		}
 		std::shared_ptr<const WorldTexture> pixels=binding.object->image;
@@ -770,7 +982,7 @@ struct Metal4WorldRenderer::Impl {
 		}
 		throw std::runtime_error("Original terrain image has no actual retained native producer for its selected source");
 	}
-	void Map(RuntimeLease& lease, const WorldTerrain& terrain)
+	PreparedMap Map(RuntimeLease& lease, const WorldTerrain& terrain)
 	{
 		const auto& owner = terrain.tiles;
 		Require(owner != nullptr && terrain.heights != nullptr, "World scene requires original terrain tiles and corner heights");
@@ -786,13 +998,15 @@ struct Metal4WorldRenderer::Impl {
 		Require(inputHeights.width == terrain.squaresX + 1 && inputHeights.height == terrain.squaresZ + 1 &&
 			inputHeights.corners.size() == size_t(inputHeights.width) * inputHeights.height, "World corner-height dimensions mismatch");
 		const size_t heightBytes = inputHeights.corners.size() * sizeof(float);
-		const bool updateHeights = heightOwner != terrain.heights || heights == nil || heights.length != heightBytes;
+		const auto previousPair=terrainPair.Find(terrain.heights);
+		const bool updateHeights = !previousPair || previousPair->cornerBuffer == nil || previousPair->cornerBuffer.length != heightBytes;
 		if (updateHeights) {
 			for(float value:inputHeights.corners)Require(std::isfinite(value),"Non-finite actual terrain height");
 		}
-		if (map.owner != owner) {
+		std::shared_ptr<MapCache> stagedMap;
+		if (!map || map->owner != owner) {
 			ValidateNativeSMFTiles(*owner);
-			MapCache updated; updated.owner = owner;
+			auto staged=std::make_shared<MapCache>();auto& updated=*staged;updated.owner = owner;
 			const uint32_t squareColumns = owner->gridWidth / NATIVE_SMF_TILES_PER_SQUARE;
 			const uint32_t squareCount = squareColumns * (owner->gridHeight / NATIVE_SMF_TILES_PER_SQUARE);
 			const uint32_t batchCount = (squareCount + 2047) / 2048;
@@ -817,24 +1031,27 @@ struct Metal4WorldRenderer::Impl {
 				if (batch.count) batch.instances = Buffer(lease.Device(), instances[batchIndex].data(), instances[batchIndex].size() * sizeof(TileInstance), @"Exact SMF tile-grid instances");
 				updated.batches.push_back(std::move(batch));
 			}
-			map = std::move(updated);
+			stagedMap=std::move(staged);
 		}
-		if (updateHeights) {
-			if (heights == nil || heights.length != heightBytes) heights = Buffer(lease.Device(), nullptr, heightBytes, @"Current unsynced terrain corner heights");
-			std::memcpy(heights.contents, inputHeights.corners.data(), heightBytes);
-			// Retain the validated immutable snapshot. A new/deformed owner must
-			// validate and upload; address reuse cannot masquerade as unchanged.
-			heightOwner = terrain.heights;
-			normalsReady = false;
-		}
-		lease.AddAllocation(heights);
-		if (terrainNormals == nil || terrainNormals.width != inputHeights.width || terrainNormals.height != inputHeights.height) {
-			MTLTextureDescriptor* d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRG16Float width:inputHeights.width height:inputHeights.height mipmapped:NO];
-			d.storageMode = MTLStorageModePrivate; d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite | MTLTextureUsagePixelFormatView;
-			terrainNormals = [lease.Device() newTextureWithDescriptor:d]; Require(terrainNormals != nil, "Cannot allocate original SMF normal producer"); normalsReady = false;
-		}
-		lease.AddAllocation(terrainNormals);
-		for (const auto& batch: map.batches) if (batch.count) { lease.AddAllocation(batch.texture); lease.AddAllocation(batch.instances); }
+  // Build both allocations before changing the live cache. A height snapshot
+  // owns distinct buffer/normal storage even when the new extent is unchanged.
+  auto pair=terrainPair.GetOrCreatePrepared(terrain.heights,[&](const auto& source){
+   auto image=std::make_shared<MapImage>();image->cornerSource=source;
+   image->cornerBuffer=Buffer(lease.Device(),source->corners.data(),heightBytes,@"Owned unsynced terrain corner-height version");
+   MTLTextureDescriptor* d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRG16Float width:source->width height:source->height mipmapped:NO];
+   d.storageMode=MTLStorageModePrivate;d.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite|MTLTextureUsagePixelFormatView;
+   image->texture=[lease.Device()newTextureWithDescriptor:d];Require(image->texture!=nil,"Cannot allocate original SMF normal version");
+   return image;
+  },[&](const auto& candidate){
+   // Retention can allocate too. Finish it before either cache is published.
+   lease.AddAllocation(candidate->cornerBuffer);lease.AddAllocation(candidate->texture);
+   const auto& candidateMap=stagedMap?*stagedMap:*map;
+   for(const auto& batch:candidateMap.batches)if(batch.count){lease.AddPersistentAllocation(batch.texture);lease.AddPersistentAllocation(batch.instances);}
+  },[&]() noexcept {
+   static_assert(std::is_nothrow_move_assignable_v<std::shared_ptr<MapCache>>);
+   if(stagedMap)map=std::move(stagedMap);
+  });
+  heightOwner=terrain.heights;return {std::move(pair),map};
 	}
 
 	ModelCache& Model(RuntimeLease& lease, const std::shared_ptr<const WorldModel>& owner)
@@ -874,7 +1091,7 @@ struct Metal4WorldRenderer::Impl {
 
 	void Pipelines(RuntimeLease& lease, MTLPixelFormat format, bool validation, double& elapsed)
 	{
-		if (unitPipeline != nil && pipelineFormat == format && pipelineValidation == validation && pipelineSampleShading == lease.SampleShadingEnabled(mainSampling.samples)) return;
+		if (unitPipeline != nil && pipelineFormat == format && pipelineValidation == validation && pipelineSampleShading == lease.SampleShadingEnabled(mainSampling->samples)) return;
 		const auto start = Clock::now(); NSError* error = nil;
 		MTL4LibraryDescriptor* libraryDescriptor = [MTL4LibraryDescriptor new];
 		libraryDescriptor.source = String(WORLD_SHADER); libraryDescriptor.name = @"Original SMF and selected CUS forward contributions";
@@ -893,7 +1110,7 @@ struct Metal4WorldRenderer::Impl {
 				specialized.functionDescriptor = fragmentFunction; specialized.constantValues = constants;
 				descriptor.fragmentFunctionDescriptor = specialized;
 			}
-			descriptor.rasterSampleCount = (depthOnly || targetFormat != MTLPixelFormatInvalid) ? 1 : mainSampling.samples;
+			descriptor.rasterSampleCount = (depthOnly || targetFormat != MTLPixelFormatInvalid) ? 1 : mainSampling->samples;
 			descriptor.colorAttachments[0].pixelFormat = depthOnly ? MTLPixelFormatInvalid : (targetFormat==MTLPixelFormatInvalid?format:targetFormat);
 			if (alpha) {
 				auto blend = descriptor.colorAttachments[0]; blend.blendingState = MTL4BlendStateEnabled;
@@ -942,22 +1159,25 @@ struct Metal4WorldRenderer::Impl {
 		function.name=@"LogicalSceneColorCopy";compute.computeFunctionDescriptor=function;
 		logicalColorCopyPipeline=[lease.Compiler() newComputePipelineStateWithDescriptor:compute compilerTaskOptions:nil error:&error];
 		Require(logicalColorCopyPipeline!=nil,"Cannot compile logical scene color copy: "+Error(error));
-		pipelineFormat = format; pipelineValidation = validation; pipelineSampleShading = lease.SampleShadingEnabled(mainSampling.samples);
+		pipelineFormat = format; pipelineValidation = validation; pipelineSampleShading = lease.SampleShadingEnabled(mainSampling->samples);
 		elapsed = Milliseconds(start);
 	}
 
 	Metal4WindowSurface* surface;
 	MainAttachmentStorage mainStorage;
-	NativeMainSampling mainSampling;
+ NativeIdleResourcePool<MainTerrainDepthStorage,2> terrainDepthStorage;
+	// Published once before this renderer escapes construction. Render attachment
+	// generations belong to mainStorage receipts, never this capture-time contract.
+	std::unique_ptr<const NativeMainSampling> mainSampling;
 	__strong id<MTLTexture> terrainDepthSamples=nil;
-	MapCache map;
+	std::shared_ptr<MapCache> map;
 	std::unordered_map<const WorldModel*, ModelCache> models;
 	std::unordered_map<const WorldTexture*, TextureCache> textures;
-	std::vector<TextureCache*> pendingMipTextures;
-	__strong id<MTLBuffer> heights = nil;
+ // Interrupted prepare recovery is explicit; never used for encode/retirement.
+ std::shared_ptr<metal4::WorldTexturePreparationJournal> interruptedTexturePreparation;
 	std::shared_ptr<const WorldTerrainHeights> heightOwner;
-	__strong id<MTLTexture> depth = nil, stencil = nil, terrainDepth = nil, shadowDepth = nil, terrainNormals = nil;
-	bool normalsReady = false;
+	__strong id<MTLTexture> depth = nil, stencil = nil, terrainDepth = nil, shadowDepth = nil;
+ NativeSourceResourceCache<WorldTerrainHeights,MapImage> terrainPair;
 	__strong id<MTLLibrary> library = nil;
 
 	__strong id<MTLRenderPipelineState> unitPipeline = nil, engineModelPipeline = nil, engineStandardShadowPipeline = nil, alphaPipeline = nil, shadowModelPipeline = nil, shadowTerrainPipeline = nil;
@@ -986,6 +1206,16 @@ bool Metal4RendererCanSafelyDetachSurface()
 {
 	return SharedRuntime().CanSafelyDetach();
 }
+bool Metal4RendererReclaimOldestForSceneCapacity()
+{
+ MainThread();
+ return SharedRuntime().ReclaimOldestForSceneCapacity();
+}
+void Metal4RendererReportPendingGameStats()
+{
+ MainThread();
+ SharedRuntime().ReportPendingGameStats();
+}
 
 Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int requestedSamples): impl(std::make_unique<Impl>(surface))
 {
@@ -994,8 +1224,8 @@ Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int reques
 	CAMetalLayer* layer = Metal4WindowSurfaceNativeAccess::Layer(surface);
 	Require(layer != nil && layer.device == lease.Device(), "Native family initialization requires the renderer's actual attached device");
 	const auto initial=surface.Snapshot();
-	impl->mainSampling=SelectMainSampling(lease,impl->mainStorage,requestedSamples,initial.renderWidth,initial.renderHeight,layer.pixelFormat).actual;
-	const auto mainSamples=impl->mainSampling.samples;
+	impl->mainSampling=std::make_unique<const NativeMainSampling>(SelectMainSampling(lease,impl->mainStorage,requestedSamples,initial.renderWidth,initial.renderHeight,layer.pixelFormat).actual);
+	const auto mainSamples=impl->mainSampling->samples;
 	double compileMs = 0;
 	impl->Pipelines(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs);
 	impl->standardTerrainGPU->Initialize(lease,NativeDiagnosticInstrumentation,compileMs);
@@ -1005,11 +1235,13 @@ Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int reques
 	impl->sensor31657CircleGPU.Initialize(lease,compileMs);
 	impl->screenGPU.SetSharedImageProvider([owner=impl.get()](metal4::RuntimeLease& sourceLease,
 		const std::shared_ptr<const NativePostprocessVersion>& version,std::optional<NativePostprocessConsumer> consumer) {
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 		return metal4::PreparedScreenExternalImage{owner->postprocessGPU.ResolveImage(sourceLease,version,consumer),version,
-			[owner,version]{owner->postprocessGPU.RequireReadable(version);}};
+			owner->postprocessGPU.CaptureReadability(version)};
 	});
 	impl->postprocessGPU.SetCPUImageProvider([owner=impl.get()](metal4::RuntimeLease& sourceLease,
 		const std::shared_ptr<const ScreenTexture>& image) {
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 		// Validated immediate CPU storage has no pending render producer.
 		// Reuse the actual UI BC upload/cache and the submission's own lease.
 		return owner->screenGPU.PrepareImage(sourceLease,image,ScreenSampler{}).texture;
@@ -1037,7 +1269,8 @@ Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int reques
 	impl->ssaoGPU.Initialize(lease,layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,NativeDiagnosticInstrumentation,compileMs,mainSamples);
 	impl->bloomGPU.Initialize(lease,layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,NativeDiagnosticInstrumentation,compileMs,mainSamples);
 	impl->blueprintGPU.Initialize(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs,mainSamples);
-	impl->blockoutGPU.SetNormalImageProvider([owner=impl.get()](metal4::RuntimeLease& actual,const std::shared_ptr<const ScreenTexture>& image,const ScreenSampler& sampling){return owner->screenGPU.PrepareImage(actual,image,sampling);});
+	impl->blockoutGPU.SetNormalImageProvider([owner=impl.get()](metal4::RuntimeLease& actual,const std::shared_ptr<const ScreenTexture>& image,const ScreenSampler& sampling){
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);return owner->screenGPU.PrepareImage(actual,image,sampling);});
 	impl->blockoutGPU.Initialize(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs,mainSamples);
 	impl->placementGPU.Initialize(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs,mainSamples);
 	impl->groundDecalGPU.Initialize(lease,layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,mainSamples,NativeDiagnosticInstrumentation,compileMs);
@@ -1068,46 +1301,71 @@ Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int reques
 	SetNativeUnitPrimitiveConsumerAvailable(true);
 	}
 }
-NativeMainSampling Metal4WorldRenderer::ActualMainSampling() const { return impl->mainSampling; }
+NativeMainSampling Metal4WorldRenderer::ActualMainSampling() const {
+ // Immutable startup contract: no renderer ownership or GPU completion needed.
+ return *impl->mainSampling; }
 
-Metal4WorldRenderer::~Metal4WorldRenderer() { if(impl && !SharedRuntime().CanSafelyDetach())std::terminate(); }
-Metal4WorldRenderer::Metal4WorldRenderer(Metal4WorldRenderer&&) noexcept = default;
-Metal4WorldRenderer& Metal4WorldRenderer::operator=(Metal4WorldRenderer&& other) noexcept { if(this!=&other){if(impl&&!SharedRuntime().CanSafelyDetach())std::terminate();impl=std::move(other.impl);}return *this; }
+// External lifecycle contract: never destroy or move a renderer while any
+// entry/provider/retirement is running. The cache gate does not own Impl lifetime.
+Metal4WorldRenderer::~Metal4WorldRenderer() { if(impl){try{FinishCPUWork();}catch(...){std::terminate();}if(!SharedRuntime().CanSafelyDetach())std::terminate();} }
+Metal4WorldRenderer::Metal4WorldRenderer(Metal4WorldRenderer&& other) noexcept {try{if(other.impl)other.FinishCPUWork();}catch(...){std::terminate();}impl=std::move(other.impl);}
+Metal4WorldRenderer& Metal4WorldRenderer::operator=(Metal4WorldRenderer&& other) noexcept { if(this!=&other){try{if(impl)FinishCPUWork();if(other.impl)other.FinishCPUWork();}catch(...){std::terminate();}if(impl&&!SharedRuntime().CanSafelyDetach())std::terminate();impl=std::move(other.impl);}return *this; }
 
-void Metal4WorldRenderer::ClearWaterResources()
+void Metal4WorldRenderer::ClearWaterResources(){ClearWaterFamily(WaterReset::Bump);}
+void Metal4WorldRenderer::ClearBasicWaterResources(){ClearWaterFamily(WaterReset::Basic);}
+void Metal4WorldRenderer::ClearDynamicWaterResources(){ClearWaterFamily(WaterReset::Dynamic);}
+void Metal4WorldRenderer::ClearLegacyWaterResources(){ClearWaterFamily(WaterReset::Legacy);}
+
+void Metal4WorldRenderer::ClearWaterFamily(WaterReset family)
 {
+ FinishCPUWork();
+ std::optional<NativeRendererAccessGate::Scope> cacheAccess;cacheAccess.emplace(impl?&impl->access:nullptr);
  MainThread();Require(impl!=nullptr,"World renderer was moved from");
- RuntimeCleanupLease lease;
- impl->waterGPU.ClearResources();
- impl->waterReflection=nil;impl->waterReflectionDepth=nil;impl->preWaterColor=nil;
- impl->waterRefraction=nil;impl->waterRefractionDepth=nil;
- impl->preWaterColor=nil;impl->preWaterDepth=nil;
+ auto* owner=impl.get();
+ const auto clear=[owner,family]{
+  switch(family){
+   case WaterReset::Basic:owner->basicWaterGPU.ClearResources();break;
+   case WaterReset::Bump:
+    owner->waterGPU.ClearResources();
+    owner->waterReflectionStorage.Clear();owner->waterRefractionStorage.Clear();owner->preWaterStorage.Clear();
+    owner->waterReflection=nil;owner->waterReflectionDepth=nil;owner->preWaterColor=nil;
+    owner->waterRefraction=nil;owner->waterRefractionDepth=nil;owner->preWaterDepth=nil;break;
+   case WaterReset::Dynamic:
+    // ClearResources rejects a live prepared transaction before any mutation.
+    owner->dynamicWaterGPU.ClearResources();
+    owner->waterReflectionStorage.Clear();owner->waterRefractionStorage.Clear();
+    owner->waterReflection=nil;owner->waterReflectionDepth=nil;owner->waterRefraction=nil;owner->waterRefractionDepth=nil;break;
+   case WaterReset::Legacy:
+    owner->legacyWaterBumpGPU.ClearResources();
+    owner->waterReflectionStorage.Clear();owner->preWaterStorage.Clear();
+    owner->waterReflection=nil;owner->waterReflectionDepth=nil;owner->preWaterColor=nil;break;
+  }
+ };
+ if(!owner->renderWorker||![NSThread isMainThread]){
+  RuntimeCleanupLease lease;clear();return;
+ }
+ // Deliver any captured source callbacks on main before reserving a control.
+ // The worker lease rejects newly pending work instead of draining callbacks.
+ Require(SharedRuntime().CanSafelyDetach(),"Water control still owns unretired GPU work");
+ NativeRendererAccessGate::Handoff handoff(owner->access);cacheAccess.reset();
+ owner->renderWorker->Invoke([clear,&handoff]{@autoreleasepool {
+  NativeRendererAccessGate::Scope access(handoff);
+  RuntimeCleanupLease lease(SharedRuntime(),RuntimeCleanupLease::Retirement::RequireAlreadyRetired);
+  clear();
+ }});
 }
 
 bool Metal4WorldRenderer::DeferredPostprocessConsumersInitialized() const noexcept
 {
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr,NativeRendererAccessGate::Try{});
+ if(!cacheAccess.Acquired())return false;
 	return impl && impl->ssaoGPU.Initialized() && impl->bloomGPU.Initialized();
-}
-
-void Metal4WorldRenderer::ClearBasicWaterResources()
-{
- MainThread();Require(impl!=nullptr,"World renderer was moved from");
- RuntimeCleanupLease lease;impl->basicWaterGPU.ClearResources();
-}
-
-void Metal4WorldRenderer::ClearDynamicWaterResources(){
- MainThread();Require(impl!=nullptr,"World renderer was moved from");RuntimeCleanupLease lease;impl->dynamicWaterGPU.ClearResources();
- impl->waterReflection=nil;impl->waterReflectionDepth=nil;impl->waterRefraction=nil;impl->waterRefractionDepth=nil;
-}
-void Metal4WorldRenderer::ClearLegacyWaterResources()
-{
- MainThread();Require(impl!=nullptr,"World renderer was moved from");
- RuntimeCleanupLease lease;impl->legacyWaterBumpGPU.ClearResources();
- impl->waterReflection=nil;impl->waterReflectionDepth=nil;impl->preWaterColor=nil;
 }
 
 bool Metal4WorldRenderer::CanInitializeWater() const
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  // Structural availability only: the constructor compiled the actual scene
  // consumers. Original terrain programs and all same-draw image contracts are checked
  // by Prepare; this does not assert cross-driver 100% pixel equivalence.
@@ -1119,26 +1377,47 @@ bool Metal4WorldRenderer::CanInitializeWater() const
 
 std::shared_ptr<const void> Metal4WorldRenderer::Sensor31657CircleConsumerLifetime() const
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(impl!=nullptr,"Sensor family queried after renderer destruction");
 	return impl->sensor31657CircleGPU.CompiledFamilyLifetime();
 }
 
 std::uint32_t Metal4WorldRenderer::SensorPreviewMaximumDimension() const
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(impl!=nullptr,"Sensor Preview has no actual renderer/device");
 	return SharedRuntime().Capabilities().maxTextureDimension2D;
 }
 std::shared_ptr<const NativeSensorPreviewProgramConsumer> Metal4WorldRenderer::CompileOriginalSensorPreviewProgram(const NativeSensorPreviewProgramSource& source)
 {
-	MainThread();Require(impl!=nullptr,"Sensor Preview compile requires its actual renderer");
-	RuntimeLease lease;double milliseconds=0;
-	return impl->sensorPreviewGPU.CompileOriginalStages(lease,source,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original SensorPreview construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"SensorPreview compiler cannot pass unsafe pending GPU work");
+  device=runtime.Device(); // SensorPreview never required a surface layer.
+ }
+ auto request=std::make_shared<const NativeSensorPreviewProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeSensorPreviewProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured SensorPreview compiler device changed");
+   double milliseconds=0;return impl->sensorPreviewGPU.CompileOriginalStages(lease,*captured,milliseconds);
+  }});
 }
 
-void Metal4WorldRenderer::ClearStaticResources()
+void Metal4WorldRenderer::ClearStaticResources(const NativeEnvironmentStageReceipt& environment,
+ NativeShieldCaptureJournal* shield)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread(); Require(impl != nullptr, "World renderer was moved from");
 	RuntimeCleanupLease lease;
+ Require(AbortShieldPublications({}, {}, {}, environment, shield),"Cannot clear source resources after failed Begin");
 	impl->waterGPU.ClearResources();
 	impl->waterFireSmokeGPU.ClearResources();
 	impl->groundDecalGPU.ClearResources();
@@ -1148,13 +1427,14 @@ void Metal4WorldRenderer::ClearStaticResources()
 	impl->sensorPreviewGPU.ClearResources();impl->sensorRadarGPU.ClearResources();
 	impl->basicWaterGPU.ClearResources();
 	impl->legacyWaterBumpGPU.ClearResources();impl->dynamicWaterGPU.ClearResources();
+	impl->waterReflectionStorage.Clear();impl->waterRefractionStorage.Clear();impl->preWaterStorage.Clear();
 	impl->waterReflection=nil;impl->waterReflectionDepth=nil;impl->preWaterColor=nil;
 	impl->waterRefraction=nil;impl->waterRefractionDepth=nil;
 	impl->preWaterColor=nil;impl->preWaterDepth=nil;
-	impl->map = {}; impl->models.clear(); impl->textures.clear(); impl->heights = nil;
-	impl->heightOwner.reset(); impl->pendingMipTextures.clear();
+	impl->map = {}; impl->models.clear(); impl->textures.clear();
+	impl->heightOwner.reset(); impl->interruptedTexturePreparation.reset();
 	impl->mapEdgeGPU.ClearResources(); impl->particlesGPU.ClearResources(); impl->environmentGPU.ClearResources();
-	impl->pbrSource.ResetWorld();impl->pbrSubmission=0;
+	impl->pbrSource.ResetWorld();
 	impl->overlayGPU.ClearResources(); impl->projectileEffectsGPU.ClearResources();
 	impl->energyExplosionGPU.ClearResources();
 	impl->lightningGPU.ClearResources();
@@ -1176,37 +1456,37 @@ void Metal4WorldRenderer::ClearStaticResources()
 	impl->unitStencilGPU.ClearResources();
 	impl->outlineGPU.ClearResources();
 	impl->distortionGPU.ClearResources();
-	AbortShieldPublications();impl->shieldGPU.ClearResources();impl->mapDepthGPU.ClearResources();impl->modelDepthGPU.ClearResources();
+	impl->shieldGPU.ClearResources();impl->mapDepthGPU.ClearResources();impl->modelDepthGPU.ClearResources();
 	impl->blueprintGPU.ClearResources();
 	impl->blockoutGPU.ClearResources();
-	impl->environmentInputs.reset(); impl->reflectionMetalInfo.reset(); impl->reflectionWorldInfo.reset();
-	impl->terrainNormals = nil; impl->normalsReady = false;impl->normalsEncoded=std::make_shared<bool>(false);
+	impl->terrainPair.Clear();
 	impl->standardTerrainGPU->ClearResources();
 	impl->screenContinuation.reset();impl->postprocessGPU.ClearResources();impl->offscreenSourceColor=nil;
 	impl->volumetricCloudsGPU.ClearResources();
-	impl->depth = nil; impl->stencil = nil; impl->terrainDepth = nil; impl->terrainDepthSamples=nil; impl->shadowDepth = nil;impl->mainStorage.Clear();
+	impl->depth = nil; impl->stencil = nil; impl->terrainDepth = nil; impl->terrainDepthSamples=nil; impl->shadowDepth = nil;impl->mainStorage.Clear();impl->terrainDepthStorage.Clear();
 	impl->screenGPU.ClearResources();
 	SharedWorldInfoGPU().ClearResources();
 }
 
-void Metal4WorldRenderer::CaptureEnvironmentInputs(std::shared_ptr<const NativeWorldEnvironmentFrame> frame, bool shaderValidation)
+NativeEnvironmentStageReceipt Metal4WorldRenderer::CaptureEnvironmentInputs(std::shared_ptr<const NativeWorldEnvironmentFrame> frame, bool shaderValidation) const
 {
 	MainThread(); Require(impl != nullptr && frame != nullptr, "Original environment stage is missing");
- // Capture owns immutable source metadata only. GPU preparation happens
- // after the prior submission retires in Draw, never during N+1 collection.
- impl->environmentInputs=std::move(frame);impl->reflectionShaderValidation=shaderValidation;
- impl->reflectionMetalInfo.reset();impl->reflectionWorldInfo.reset();
+ // The scene capture owner keeps the receipt; no active renderer slot changes.
+ return {std::move(frame),shaderValidation};
 }
 
 bool Metal4WorldRenderer::SubmitScreenTargets(const ScreenFrameView& frame, bool shaderValidation)
 {
-	return SubmitMaintenance(&frame, {}, shaderValidation).screenTargetsCompleted;
+ FinishCPUWork();
+	return SubmitMaintenance(&frame, {}, shaderValidation, {}, CapturePBRSource()).screenTargetsCompleted;
 }
 
 
 std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTargetPrefix(
  const ui::NativeUIReadbackPrefix& prefix,ScreenScissor rectangle,bool shaderValidation)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  @autoreleasepool {
   MainThread();Require(impl!=nullptr,"World renderer was moved from");
   if(!prefix.readColor)return std::nullopt;
@@ -1237,7 +1517,7 @@ std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTar
    }
    if(found->sourceStage!=NativePostprocessStage::Screen &&
     !(found->editorTarget && found->sourceStage==NativePostprocessStage::World))return false;
-   Require(found->commandSequence && found->commandSequence<prefix.cutoff && !found->actualSubmission,
+   Require(found->commandSequence && found->commandSequence<prefix.cutoff && !prefix.TargetActualSubmission(*found),
     "SaveImage target prefix contains future or already-submitted work");
    visiting.push_back(image.get());
    if(!self(self,found->previous) || !self(self,found->previousDepth))return false;
@@ -1257,8 +1537,10 @@ std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTar
   };
   if(!collect(collect,prefix.readColor))return std::nullopt;
   RuntimeLease lease;const auto start=Clock::now();double shaderCompileMs=0;
-  const auto submission=CreateShieldSubmissionIdentity();impl->pbrSubmission=submission;
-  impl->pendingMipTextures.clear();
+  const auto submission=CreateShieldSubmissionIdentity();
+  NativeSubmissionReadBinding::Scope submissionReads(impl->submissionEntry,submission);
+  lease.BindSourceSubmission(submission);
+  impl->StartTexturePreparation(lease);
   ScreenDrawList empty;
   ScreenFrameView frame{&empty,prefix.coordinateWidth,prefix.coordinateHeight,{},selected};
   std::shared_ptr<PreparedScreenFrame> prepared=impl->screenGPU.Prepare(lease,frame,
@@ -1273,7 +1555,7 @@ std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTar
   if(mipmaps)lifetime->waterGround.push_back(mipmaps);lease.Retain(lifetime);
   lease.CommitResources();auto command=lease.Begin("Original SaveImage independent target prefix");
   ui::GetRecorder().RecordTargetSubmission(selected,submission);
-  impl->EncodePendingTextureMipmaps(command,submission);
+  impl->EncodePendingTextureMipmaps(lease,command,submission);
   if(mipmaps)mipmaps->EncodeDependencies(command);
   // Only the proven dependency closure is present. Preserve its real World
   // and Screen metadata, and execute their shared topological target order.
@@ -1284,7 +1566,7 @@ std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTar
   lease.SubmitAndWait(start,impl->screenTargetSubmission++);
   try {
    readback->DidComplete();
-   impl->CompletePendingTextureMipmaps(submission);
+   impl->CompletePendingTextureMipmaps(lease,submission);
    prepared->DidComplete();if(mipmaps)mipmaps->DidComplete();
    ui::GetRecorder().RetireTargetSubmission(submission);
   } catch(...) {
@@ -1300,27 +1582,34 @@ std::optional<std::vector<std::uint8_t>> Metal4WorldRenderer::ReadIndependentTar
 
 Metal4MaintenanceResult Metal4WorldRenderer::SubmitMaintenance(const ScreenFrameView* frame,
 	std::shared_ptr<const NativeWorldInfoFrame> worldInfoFrame, bool shaderValidation,
-	std::shared_ptr<const NativeUnitStencilFrame> unitStencilFrame)
+	std::shared_ptr<const NativeUnitStencilFrame> unitStencilFrame, std::optional<NativePBRDeclarationReceipt> capturedPBR)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	@autoreleasepool {
 		MainThread(); Require(impl != nullptr, "World renderer was moved from");
 		Metal4MaintenanceResult result;
+  // This public maintenance path is synchronous/main-only. An explicit empty
+  // capture must not be replaced by later source declarations.
+  const auto pbrDeclarations=capturedPBR?*capturedPBR:CapturePBRSource();
 		std::vector<ScreenRenderTargetPass> independent;
 		if (frame) {
 			for (const auto& pass: frame->targetPasses)
 				if (!pass.sourceDependent && pass.sourceStage==NativePostprocessStage::Screen) independent.push_back(pass);
 		}
 		const bool stencilUpdates=unitStencilFrame && !unitStencilFrame->passes.empty();
-		if (independent.empty() && !stencilUpdates && !worldInfoFrame && !HasPendingPBRSource()) return result;
+		if (independent.empty() && !stencilUpdates && !worldInfoFrame && !HasPendingPBRSource(pbrDeclarations)) return result;
 		RuntimeLease lease;
+  impl->StartTexturePreparation(lease,true); // Preserve exact interrupted-prepare recovery and order.
 		const auto preparationStart = Clock::now();
 		double shaderCompileMs = 0;
 		// DrawGenesis can run while the original world draw is skipped. BRDF
 		// has no world/cube dependency and still executes in the common submit.
 		const auto sourceSubmission=CreateShieldSubmissionIdentity();
-		impl->pbrSubmission=sourceSubmission;
-		impl->particlesGPU.PrepareAtlasImages(sourceSubmission);
-		auto pbrBRDF=impl->pbrSource.Prepare(lease,NativePBRKind::BRDF,{});
+		NativeSubmissionReadBinding::Scope submissionReads(impl->submissionEntry,sourceSubmission);
+		lease.BindSourceSubmission(sourceSubmission);
+		impl->particlesGPU.PrepareAtlasImages(lease,sourceSubmission);
+		auto pbrBRDF=impl->pbrSource.Prepare(lease,NativePBRKind::BRDF,{},pbrDeclarations);
 		std::shared_ptr<PreparedUnitStencil> unitStencil;
 		if(stencilUpdates)unitStencil=impl->unitStencilGPU.Prepare(lease,unitStencilFrame,shaderValidation,shaderCompileMs,sourceSubmission);
 		std::shared_ptr<PreparedWorldInfo> worldInfo;
@@ -1345,14 +1634,14 @@ Metal4MaintenanceResult Metal4WorldRenderer::SubmitMaintenance(const ScreenFrame
 			auto targetLifetime=[M4OriginalSourceLifetime new];targetLifetime->screen=prepared;targetLifetime->unitStencil=unitStencil;lease.Retain(targetLifetime);
 			// Maintenance can inherit a pending image from an interrupted prepare.
 			// Register its destination/view/staging with this actual submission.
-			for (const auto* cached: impl->pendingMipTextures) impl->RetainTextureAllocations(lease, *cached);
+			for (const auto& cached: lease.WorldTexturePreparation()->entries) impl->RetainTextureAllocations(lease, cached);
 			lease.CommitResources();
 			auto command = lease.Begin("Original info, PBR and UI maintenance without window presentation");
 			if(prepared)ui::GetRecorder().RecordTargetSubmission(targets.targetPasses,sourceSubmission);
-			impl->EncodePendingTextureMipmaps(command,sourceSubmission);
-		impl->particlesGPU.EncodeAtlasImages(command,sourceSubmission);
+			impl->EncodePendingTextureMipmaps(lease,command,sourceSubmission);
+		impl->particlesGPU.EncodeAtlasImages(lease,command,sourceSubmission);
 			if(pbrBRDF)pbrBRDF->Encode(command,sourceSubmission);
-			if (worldInfo) worldInfo->EncodeDependencies(command);
+			if (worldInfo) worldInfo->EncodeDependencies(command,sourceSubmission);
 			if (namedImageMipmaps) namedImageMipmaps->EncodeDependencies(command);
 			// The original Genesis mask precedes every later consumer, even without a drawable.
 			if(unitStencil)for(size_t n=0;n<unitStencil->PassCount();++n)unitStencil->EncodePass(n,command);
@@ -1360,10 +1649,10 @@ Metal4MaintenanceResult Metal4WorldRenderer::SubmitMaintenance(const ScreenFrame
 			lease.SubmitAndWait(preparationStart, impl->screenTargetSubmission++);
 			// Mark the real Genesis output retired before any unrelated cleanup can throw.
 			if(unitStencil)unitStencil->DidComplete();
-			impl->CompletePendingTextureMipmaps(sourceSubmission);
-			impl->particlesGPU.CompleteAtlasImages(sourceSubmission);
+			impl->CompletePendingTextureMipmaps(lease,sourceSubmission);
+			impl->particlesGPU.CompleteAtlasImages(lease,sourceSubmission);
 			if(pbrBRDF)pbrBRDF->DidComplete(sourceSubmission);
-			impl->pbrSource.PruneCompleted();
+			// Producer declaration compaction occurs at the next main capture boundary.
 			if (prepared) prepared->DidComplete();
 			if (namedImageMipmaps) namedImageMipmaps->DidComplete();
 			result.submitted = true;
@@ -1449,10 +1738,20 @@ ResolvedSSAOImage ResolvePostprocessDepth(RuntimeLease& lease,
 }
 bool Metal4WorldRenderer::CheckShieldGeometryAllocation(const NativeGeometryTextureRequest& request,NativeTextureRegistry& registry,uint64_t sourceFrame)
 {
-	if(!request.width||!request.height||request.target!=NativeCUSTextureTarget::Image2D||request.samples!=1)return false;
-	RuntimeLease lease;
-	if(request.width>lease.Capabilities().maxTextureDimension2D||request.height>lease.Capabilities().maxTextureDimension2D)return false;
-	std::array<std::shared_ptr<const NativeTextureBacking>,7> allocations;
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl,"Geometry allocation controls require the source renderer");
+ if(!request.width||!request.height||request.target!=NativeCUSTextureTarget::Image2D||request.samples!=1)return false;
+ auto& runtime=SharedRuntime();
+ {NativeRendererAccessGate::Scope owner(&impl->access);Require(runtime.CanSafelyDetach(),"Geometry allocator cannot pass unsafe pending GPU work");}
+ const auto generation=registry.ContextGeneration();
+ NativeGeometryAllocationReceipt::ValidateSources(registry,generation,request);
+ struct Request {NativeGeometryTextureRequest geometry;uint64_t frame;};
+ const auto receipt=InvokeNativeRendererControl(impl->renderWorker,impl->access,Request{request,sourceFrame},
+  [this,&runtime](const Request& captured,const NativeRendererAccessGate::Scope&)->NativeGeometryAllocationReceipt{@autoreleasepool {
+   const auto& request=captured.geometry;const auto sourceFrame=captured.frame;
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+	if(request.width>lease.Capabilities().maxTextureDimension2D||request.height>lease.Capabilities().maxTextureDimension2D)return NativeGeometryAllocationReceipt{};
+	NativeGeometryAllocationReceipt result;auto& allocations=result.allocations;
 	Require(!request.combinedColor||request.role==NativeGeometryTextureRole::Map,"Combined color allocation belongs to a non-map owner");
 	const unsigned attachmentCount=request.combinedColor?7:6;
 	for(unsigned i=0;i<attachmentCount;++i){
@@ -1469,7 +1768,7 @@ bool Metal4WorldRenderer::CheckShieldGeometryAllocation(const NativeGeometryText
 			FulfillShieldDepthBacking(*backing,image);allocations[i]=std::move(backing);
 		}else{
 			auto descriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:request.width height:request.height mipmapped:NO];descriptor.storageMode=MTLStorageModePrivate;descriptor.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
-			auto backing=std::make_shared<ShieldAllocationBacking>();backing->texture=[lease.Device()newTextureWithDescriptor:descriptor];if(!backing->texture)return false;
+			auto backing=std::make_shared<ShieldAllocationBacking>();backing->texture=[lease.Device()newTextureWithDescriptor:descriptor];if(!backing->texture)return NativeGeometryAllocationReceipt{};
 			backing->storageGeneration=object->identity;backing->contentVersion=object->version+1;backing->sourceDrawFrame=sourceFrame;backing->content=NativeTextureContent::AllocationOnly;
    {
     // A first masked/scissored clear also preserves allocated model pixels.
@@ -1482,42 +1781,65 @@ bool Metal4WorldRenderer::CheckShieldGeometryAllocation(const NativeGeometryText
    }
 		}
 	}
-	for(unsigned i=0;i<attachmentCount;++i)registry.PublishContent((i==6?request.combinedColor:request.attachments[i])->name,{},allocations[i]);
-	return true; // Actual six attachments exist; this does not certify their rendered color contents.
+
+   result.complete=true;return result;
+  }});
+ // Actual GPU backing only; original registry/history writers stay on main.
+ return receipt.Publish(registry,generation,request);
 }
-bool Metal4WorldRenderer::HasPendingPBRSource() const
+
+NativePBRDeclarationReceipt Metal4WorldRenderer::CapturePBRSource()
 {
-	return impl && impl->pbrSource.HasPending(NativePBRKind::BRDF);
+ Require([NSThread isMainThread],"PBR declarations require the source thread");
+ // Only the source-owned declaration store is touched; render consumes a batch.
+ return impl?impl->pbrSource.CapturePending():NativePBRDeclarationReceipt{};
 }
-bool Metal4WorldRenderer::HasPendingEnvironmentSource() const
+bool Metal4WorldRenderer::HasPendingPBRSource(const NativePBRDeclarationReceipt& batch) const
+{
+ return impl&&HasPendingNativePBR(batch,NativePBRKind::BRDF);
+}
+bool Metal4WorldRenderer::HasPendingEnvironmentSource(const NativeEnvironmentStageReceipt& stage,const NativePBRDeclarationReceipt& batch) const
 {
 	if(!impl)return false;
-	if(impl->pbrSource.HasPending(NativePBRKind::Environment))return true;
-	const auto& frame=impl->environmentInputs;
-	return frame && frame->sourceCubeUpdate && frame->sourceCubeUpdate->backing &&
-		!frame->sourceCubeUpdate->backing->completed.load(std::memory_order_acquire);
+	if(HasPendingNativePBR(batch,NativePBRKind::Environment))return true;
+	return stage.HasPendingCubeSource();
 }
 std::shared_ptr<const void> Metal4WorldRenderer::AllocateCoverageTarget(const std::shared_ptr<const ScreenTexture>& color,
  const std::shared_ptr<const ScreenTexture>& depth)
 {
- MainThread();Require(impl && color && depth && color->format==ScreenTextureFormat::R8Unorm && depth->format==ScreenTextureFormat::Depth16Unorm &&
+ FinishCPUWork();
+ Require([NSThread isMainThread],"Coverage allocation controls require the source thread");
+ Require(impl && color && depth && color->format==ScreenTextureFormat::R8Unorm && depth->format==ScreenTextureFormat::Depth16Unorm &&
   color->width==depth->width && color->height==depth->height,"Coverage FBO allocation metadata differs from original R8+D16");
- auto c=impl->screenGPU.ReserveAttachmentAllocationForCapture(color),d=impl->screenGPU.ReserveAttachmentAllocationForCapture(depth);
- Require(c && d && c.pixelFormat==MTLPixelFormatR8Unorm && d.pixelFormat==MTLPixelFormatDepth16Unorm &&
-  c.width==d.width && c.height==d.height && c.sampleCount==1 && d.sampleCount==1 &&
-  (c.usage&MTLTextureUsageRenderTarget) && (d.usage&MTLTextureUsageRenderTarget),"Coverage FBO has no actual native attachment pair");
+ // Runtime/device initialization remains on main; the control cannot initialize
+ // a scene or invoke source retirement while reserving the actual attachments.
+ (void)SharedRuntime();
+ struct Request {std::shared_ptr<const ScreenTexture> color,depth;};
  struct Owner {std::shared_ptr<const ScreenTexture> colorSource,depthSource;__strong id<MTLTexture> color=nil,depth=nil;};
- return std::make_shared<Owner>(Owner{color,depth,c,d});
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,Request{color,depth},
+  [this](const Request& request,const NativeRendererAccessGate::Scope& owner)->std::shared_ptr<const void>{@autoreleasepool {
+   auto c=impl->screenGPU.ReserveAttachmentAllocationForControl(request.color,owner),d=impl->screenGPU.ReserveAttachmentAllocationForControl(request.depth,owner);
+   Require(c && d && c.pixelFormat==MTLPixelFormatR8Unorm && d.pixelFormat==MTLPixelFormatDepth16Unorm &&
+    c.width==d.width && c.height==d.height && c.sampleCount==1 && d.sampleCount==1 &&
+    (c.usage&MTLTextureUsageRenderTarget) && (d.usage&MTLTextureUsageRenderTarget),"Coverage FBO has no actual native attachment pair");
+   return std::make_shared<Owner>(Owner{request.color,request.depth,c,d});
+  }});
+ // Joined result preserves CreateFBO's immediate allocation/error behavior.
  // No command Begin/submit, clear, generation or contents proof here.
 }
+
 std::shared_ptr<const NativeBlockoutTarget> Metal4WorldRenderer::AllocateBlockoutTarget(uint32_t width,uint32_t height)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  MainThread();Require(bool(impl),"Blockout FBO has no actual renderer owner");
  return ReserveNativeBlockoutTargetForCapture(width,height);
 }
 
 void Metal4WorldRenderer::ConnectPBRSourceContext(bool connected)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	auto& context=OriginalNativeTextureContext();
 	if(!connected){impl->pbrSource.Shutdown();OriginalNativeCubeTextures().Detach();return;}
 	NativeCubeTextureServices cubeServices;
@@ -1525,7 +1847,7 @@ void Metal4WorldRenderer::ConnectPBRSourceContext(bool connected)
 	cubeServices.allocate=[](NativeCubeTextureKind kind,uint32_t size,uint32_t levels){return ReserveNativeCubeTextureForCapture(kind,size,levels);};
 	OriginalNativeCubeTextures().Attach(context.Registry(),context.History(),std::move(cubeServices));
 	try {
-		impl->pbrSource.Initialize(context,[](lua_State*,const std::string& name)->NativeTextureLookup {
+		impl->pbrSource.Initialize(context,impl->access,impl->renderWorker,[owner=impl.get()]{owner->FinishCPUWork();},[](lua_State*,const std::string& name)->NativeTextureLookup {
 			Require(name=="$reflection","Original PBR source requested an unconnected texture owner");
 			return {true,OriginalNativeTextureContext().Registry().Find(cubeMapHandler.GetEnvReflectionTextureID()),false};
 		},[]{return OriginalNativeCubeTextures().Attached();},[]{return uint64_t(globalRendering->drawFrame);},[]{
@@ -1540,21 +1862,25 @@ void Metal4WorldRenderer::ConnectPBRSourceContext(bool connected)
 
 void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	impl->screenGPU.SetPiPSourceImageProvider(connected?PiPSourceImageProvider(
 		[owner=impl.get()](RuntimeLease& lease,const NativeCUSTextureBinding& binding,const ScreenSampler& sampling,bool validation,double& milliseconds){
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 			Require(binding.object!=nullptr,"Typed source image has no original binding");
    if(std::dynamic_pointer_cast<const NativeShadowTextureBacking>(binding.object->backing)){
-    auto image=ResolveNativeShadowTexture(lease,binding,owner->pbrSubmission);
+    auto image=ResolveNativeShadowTexture(lease,binding,lease.SourceSubmission());
     return PreparedPiPSourceImage{image.texture,image.sampler,image.owner,image.flipV,std::move(image.encodeDependencies),std::move(image.requireReadable),std::move(image.didComplete)};
    }
    Require(bool(std::dynamic_pointer_cast<const NativeTerrainInfoBacking>(binding.object->backing)),"Typed source image is outside its actual shadow/$info families");
 			auto sampler=owner->screenGPU.PrepareSampler(lease,sampling);
-			auto image=ResolveNativeTerrainInfoImage(lease,binding,owner->pbrSubmission,sampler,validation,milliseconds);
+			auto image=ResolveNativeTerrainInfoImage(lease,binding,lease.SourceSubmission(),sampler,validation,milliseconds);
 			return PreparedPiPSourceImage{image.texture,image.sampler,image.owner,image.flipV,
 				std::move(image.encodeDependencies),std::move(image.requireReadable),std::move(image.didComplete)};
 		}):PiPSourceImageProvider{});
  impl->screenGPU.SetSensorLOSProvider(connected?metal4::ScreenGPU::SensorLOSProvider(
   [owner=impl.get()](RuntimeLease& lease,const NativeSensorLOSDraw& draw,const SensorPreviewTarget& target,const PreparedScreenFrame* producers,bool validation,double& ms,NativePostprocessConsumer consumer){
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
    WorldCamera camera;camera.viewport=target.cameraViewport;
    auto resolver=[&](RuntimeLease& l,const NativeCUSTextureBinding& b,std::optional<NativePostprocessConsumer> at){return owner->screenGPU.ResolveStartBoxImage(l,b,producers,at);};
    return owner->sensorLOSGPU.Prepare(lease,draw,resolver,camera,target.width,target.height,target.logicalWidth,target.logicalHeight,target.color,target.depth,target.stencil,target.samples,validation,ms,consumer);
@@ -1562,6 +1888,7 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 	impl->screenGPU.SetSensorPreviewProvider(connected?metal4::ScreenGPU::SensorPreviewProvider(
 		[owner=impl.get()](RuntimeLease& lease,const NativeSensorPreviewDraw& draw,const SensorPreviewTarget& target,
 			const PreparedScreenFrame* producers,bool validation,double& milliseconds,NativePostprocessConsumer consumer){
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 			Require(draw.callin==NativeSensorPreviewCallin::Minimap,"Preview UI marker is outside its actual minimap callback");
 			NativeSensorPreviewCommand command;command.kind=NativeSensorPreviewCommandKind::Draw;
 			command.sequence=draw.sequence;command.sourceDrawFrame=draw.sourceDrawFrame;command.callin=draw.callin;
@@ -1572,24 +1899,25 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 			return owner->sensorPreviewGPU.Prepare(lease,command,target,images,owner->screenGPU,validation,milliseconds,consumer);
 		}):metal4::ScreenGPU::SensorPreviewProvider{});
 
-	impl->screenGPU.SetStartBoxImageProvider(connected?metal4::ScreenGPU::StartBoxImageProvider([this](RuntimeLease& lease,const NativeCUSTextureBinding& binding,const PreparedScreenFrame* producers,std::optional<NativePostprocessConsumer> consumer){
+	impl->screenGPU.SetStartBoxImageProvider(connected?metal4::ScreenGPU::StartBoxImageProvider([owner=impl.get()](RuntimeLease& lease,const NativeCUSTextureBinding& binding,const PreparedScreenFrame* producers,std::optional<NativePostprocessConsumer> consumer){
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 		Require(binding.object!=nullptr,"Original StartBox resolver has no actual object");
 		const auto kind=ClassifyNativeStartBoxImage(binding);
 		if(auto backing=std::dynamic_pointer_cast<const NativeMapTextureBacking>(binding.object->backing)){
 			auto resource=std::dynamic_pointer_cast<const Impl::MapImage>(backing->Resource());
 			Require(resource&&resource->texture,"Original map image has no paired existing producer storage");
-			auto sampler=impl->screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding));
+			auto sampler=owner->screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding));
 			if(backing->role==NativeMapTextureRole::Height)
 				return PreparedStartBoxImage{kind,resource->texture,sampler,binding.object,resource,false,[resource]{Require(resource->Completed(),"Original height sampled before its CPU upload completed");}};
-			const auto encoded=impl->normalsEncoded;
-			return PreparedStartBoxImage{kind,resource->texture,sampler,binding.object,resource,false,[encoded]{Require(*encoded,"Original map normal image sampled before its existing producer");}};
+			const auto encoded=resource->normalEpochs.Current();
+			return PreparedStartBoxImage{kind,resource->texture,sampler,binding.object,resource,false,[resource,encoded]{Require(resource&&encoded->Encoded(),"Original map normal image sampled before its existing producer");}};
 		}
-		const auto source=OriginalNativeTextureContext().UI().DescribeBinding(binding);
+		const auto source=owner->DescribeUIBinding(lease,binding);
 		Require(source.image!=nullptr,"Original StartBox binding has no actual retained image");
 		if(source.image->renderTarget && (source.image->format==ScreenTextureFormat::RGBA16Float || source.image->format==ScreenTextureFormat::R8Unorm))
 			Require(source.image->generation,"Original StartBox SDF cannot sample allocation-only unbaked contents");
 		auto external=std::make_shared<PreparedScreenExternalImage>();
-		auto prepared=impl->screenGPU.PrepareImage(lease,source.image,source.sampler,producers,consumer,[external](PreparedScreenExternalImage v){*external=std::move(v);});
+		auto prepared=owner->screenGPU.PrepareImage(lease,source.image,source.sampler,producers,consumer,[external](PreparedScreenExternalImage v){*external=std::move(v);});
 		return PreparedStartBoxImage{kind,prepared.texture,prepared.sampler,binding.object,source.image,source.image->flipV,[external]{if(external->requireReadable)external->requireReadable();}};
 	}):metal4::ScreenGPU::StartBoxImageProvider{});
 
@@ -1604,7 +1932,7 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 			// External color retains the real R8 allocation without selecting the UI font-coverage material.
 			image->format=ScreenTextureFormat::ExternalColor;image->width=version.image->width;image->height=version.image->height;
 			image->sourceTexture=binding.object;image->flipV=true;
-			image->sourceDependent=!version.producer->allocationOnly&&!version.producer->completed;return image;
+			image->sourceDependent=!version.producer->allocationOnly&&!version.producer->completed.load(std::memory_order_acquire);return image;
 		}
 		if(auto height=std::dynamic_pointer_cast<const NativeMapTextureBacking>(binding.object->backing);height&&height->role==NativeMapTextureRole::Height){
 			const auto& object=*binding.object;const auto& a=object.allocation;
@@ -1614,7 +1942,7 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 				"Original UI height descriptor differs from its retained R32F map publication");
 			auto image=std::make_shared<ScreenTexture>();image->sourceName=object.source;image->generation=object.version;
 			image->format=ScreenTextureFormat::R32Float;image->width=a.width;image->height=a.height;image->sourceTexture=binding.object;
-			image->flipV=false;image->sourceDependent=!height->Resource()||!height->Resource()->Completed();return image;
+			image->flipV=false;image->sourceDependent=!height->Completed();return image;
 		}
 		if(binding.object->image&&!binding.object->backing){
 			const auto& source=PublishedWorldTexture(*binding.object);
@@ -1652,32 +1980,33 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
     case NativeBloomFormat::RGBA16Float:image->format=ScreenTextureFormat::RGBA16Float;break;
     default:throw std::runtime_error("Original Bloom descriptor has an unsupported captured HDR format");
    }
-   image->width=backing->version->image->width;image->height=backing->version->image->height;image->flipV=true;image->sourceTexture=binding.object;image->sourceDependent=!backing->version->producer->completed;return image;
+   image->width=backing->version->image->width;image->height=backing->version->image->height;image->flipV=true;image->sourceTexture=binding.object;image->sourceDependent=!backing->version->producer->completed.load(std::memory_order_acquire);return image;
   }
   if(auto backing=std::dynamic_pointer_cast<const NativeSSAOImageBacking>(binding.object?binding.object->backing:nullptr)){
    Require(backing->version&&backing->version->image,"Original SSAO binding has no immutable image generation");
    auto image=std::make_shared<ScreenTexture>();image->sourceName=binding.object->source;image->generation=binding.object->version;
    image->format=backing->version->image->format==NativeSSAOFormat::RGBA8?ScreenTextureFormat::RGBA8Unorm:ScreenTextureFormat::RGBA16Float;
    image->width=backing->version->image->width;image->height=backing->version->image->height;image->flipV=true;image->sourceTexture=binding.object;
-   image->sourceDependent=!backing->version->producer->completed;return image;
+   image->sourceDependent=!backing->version->producer->completed.load(std::memory_order_acquire);return image;
   }
   if(auto backing=std::dynamic_pointer_cast<const NativeDeferredColorBacking>(binding.object?binding.object->backing:nullptr)){
    auto image=std::make_shared<ScreenTexture>();image->sourceName=binding.object->source;image->generation=binding.object->version;
    image->format=ScreenTextureFormat::RGBA8Unorm;image->width=backing->Metadata().view.width;image->height=backing->Metadata().view.height;
    image->flipV=true;image->sourceTexture=binding.object;
-   image->sourceDependent=backing->content==NativeTextureContent::ProducerVersion&&(!backing->Resource()||!GetDeferredColorBackingImage(*backing).producer->completed);return image;
+   image->sourceDependent=backing->content==NativeTextureContent::ProducerVersion&&!backing->Completed();return image;
   }
   Require(ClassifyNativeShieldTexture(binding)==NativeShieldTextureKind::Depth,"Original UI external image needs its actual typed resource provider");
 		auto backing=std::dynamic_pointer_cast<const NativeShieldDepthBacking>(binding.object->backing);Require(backing!=nullptr,"Original UI named depth backing type differs");
 		auto image=std::make_shared<ScreenTexture>();image->sourceName=binding.object->source;image->generation=binding.object->version;image->format=ScreenTextureFormat::Depth32Float;
 		image->width=backing->Metadata().width;image->height=backing->Metadata().height;image->flipV=true;image->sourceTexture=binding.object;
-		image->sourceDependent=backing->content==NativeTextureContent::ProducerVersion&&(!backing->Resource()||!GetShieldDepthBackingImage(*backing).producer->completed);
+		image->sourceDependent=backing->content==NativeTextureContent::ProducerVersion&&!backing->Completed();
 		return image;
 	});
 	impl->screenGPU.SetExternalImageProvider([owner=impl.get()](RuntimeLease& lease,const std::shared_ptr<const NativeCUSTextureObject>& object,std::optional<NativePostprocessConsumer>)->PreparedScreenExternalImage{
+ NativeRendererAccessGate::Scope providerAccess(&owner->access);
 		Require(object!=nullptr,"Original external depth consumer has no immutable object");
 		if(auto mask=std::dynamic_pointer_cast<const NativeUnitStencilBacking>(object->backing)){
-			auto image=owner->unitStencilGPU.Resolve(lease,mask->version,owner->pbrSubmission);
+			auto image=owner->unitStencilGPU.Resolve(lease,mask->version,lease.SourceSubmission());
 			return {image.texture,image.owner,image.requireReadable};
 		}
 		if(auto height=std::dynamic_pointer_cast<const NativeMapTextureBacking>(object->backing);height&&height->role==NativeMapTextureRole::Height){
@@ -1712,20 +2041,20 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 		}
 		if(object->image&&!object->backing){
 			PublishedWorldTexture(*object);auto image=owner->Texture(lease,object->image);
-			const auto status=owner->textures.at(object->image.get()).status;const auto submission=owner->pbrSubmission;
+			const auto status=owner->textures.at(object->image.get()).status;const auto submission=lease.SourceSubmission();
 			return {image,object,[status,submission]{Require(status->ready||(submission&&status->encodedSubmission==submission),
 				"Original UI world image sampled before its common upload/mip producer");}};
 		}
 		if(std::dynamic_pointer_cast<const NativeParticleAtlasBacking>(object->backing)){
 			NativeCUSTextureBinding binding;binding.knowledge=NativeCUSBindingKnowledge::BoundObject;binding.object=object;
 			Require(object->target==NativeCUSTextureTarget::Image2D,"Original UI cannot substitute an array atlas for sampler2D");
-			auto image=owner->particlesGPU.AtlasImage(lease,binding,owner->screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding)),owner->pbrSubmission);
+			auto image=owner->particlesGPU.AtlasImage(lease,binding,owner->screenGPU.PrepareSampler(lease,ui::NativeUITextureHistory::DescribeSampler(binding)),lease.SourceSubmission());
 			return {image.texture,image.owner,image.requireReadable};
 		}
 		if (auto model = std::dynamic_pointer_cast<const NativeModelTextureBacking>(object->backing)) {
 			auto image = owner->Texture(lease,model->pixels,object.get());
 			const auto status = owner->textures.at(model->pixels.get()).status;
-			const auto submission = owner->pbrSubmission;
+			const auto submission = lease.SourceSubmission();
 			return {image,model,[status,submission] {
 				Require(status->ready || (submission && status->encodedSubmission == submission),
 					"Original S3O mip producer has not executed before this consumer");
@@ -1733,10 +2062,10 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 		}
 		if(std::dynamic_pointer_cast<const NativePBRImage>(object->backing)){
 			NativeCUSTextureBinding binding;binding.knowledge=NativeCUSBindingKnowledge::BoundObject;binding.object=object;
-			const auto submission=owner->pbrSubmission;
+			const auto submission=lease.SourceSubmission();
 			auto image=owner->pbrSource.Image(lease,binding,submission);return {image.texture,image.owner,image.requireReadable};
 		}
-  const uint64_t actualSubmission=owner->shieldPending?owner->shieldPending->submissionIdentity:0;
+  const uint64_t actualSubmission=lease.SourceSubmission();
   if(auto backing=std::dynamic_pointer_cast<const NativeBloomImageBacking>(object->backing)){
    auto image=owner->bloomGPU.Resolve(lease,backing->version,actualSubmission);return{image.texture,image.owner,image.requireReadable};
   }
@@ -1749,7 +2078,7 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
    auto image=ResolveDeferredColorImage(lease,binding,actualSubmission);return{image.texture,image.owner,image.requireReadable};
   }
 		auto backing=std::dynamic_pointer_cast<const NativeShieldDepthBacking>(object->backing);Require(backing!=nullptr,"Original external depth consumer has no actual map/model backing");
-		const auto image=GetShieldDepthBackingImage(*backing);const uint64_t submission=owner->shieldPending?owner->shieldPending->submissionIdentity:0;
+		const auto image=GetShieldDepthBackingImage(*backing);const uint64_t submission=lease.SourceSubmission();
 		return{image.texture,backing,[image,submission]{
 			Require(image.producer&&IsNativeShieldDepthReadable(image.producer->encoded,image.producer->completed,image.producer->operation==ShieldDepthOperation::AllocationOnly,image.producer->allocationVerified,image.producer->submissionIdentity,submission)&&
 				(image.producer->completed||image.producer->operation==ShieldDepthOperation::AllocationOnly||submission!=0),"Original UI depth version was not produced in this actual submission or retired earlier");
@@ -1760,11 +2089,13 @@ void Metal4WorldRenderer::ConnectShieldTextureContext(bool connected)
 
 void Metal4WorldRenderer::ConstructOriginalModelPrograms(NativeEngineModelProgramSource& source)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(impl!=nullptr,"Original model construction has no actual renderer");
 	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
 	Require(layer&&layer.device==lease.Device(),"Original model source belongs to another actual device");
 	double milliseconds=0;CUSSourceTarget forward,mrt;
-	forward.samples=impl->mainSampling.samples;forward.colors[0]=layer.pixelFormat;forward.depth=MTLPixelFormatDepth32Float;forward.stencil=MTLPixelFormatStencil8;
+	forward.samples=impl->mainSampling->samples;forward.colors[0]=layer.pixelFormat;forward.depth=MTLPixelFormatDepth32Float;forward.stencil=MTLPixelFormatStencil8;
 	mrt.colors.fill(MTLPixelFormatRGBA8Unorm);mrt.depth=MTLPixelFormatDepth32Float;
 	for(bool modern:{false,true})for(bool shadows:{false,true}){
 		source.Construct(modern,shadows,false,impl->originalForwardGPU.CompileOriginalProgram(lease,modern,shadows,forward,NativeDiagnosticInstrumentation,milliseconds));
@@ -1773,6 +2104,8 @@ void Metal4WorldRenderer::ConstructOriginalModelPrograms(NativeEngineModelProgra
 }
 void Metal4WorldRenderer::SetOriginalShadowCapture(std::function<void(std::shared_ptr<const NativeShadowTextureFrame>)> capture)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  MainThread();Require(impl!=nullptr,"Original shadow source has no actual renderer");
  auto& source=OriginalNativeShadowTextures();
  if(!capture){source.Detach();return;}
@@ -1791,6 +2124,8 @@ void Metal4WorldRenderer::SetOriginalShadowCapture(std::function<void(std::share
 }
 void Metal4WorldRenderer::ConstructOriginalShadowPrograms(NativeEngineShadowProgramSource& source,const WorldCamera& drawing)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  MainThread();Require(impl!=nullptr,"Original ShadowGen construction has no actual renderer");
  RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
  Require(layer&&layer.device==lease.Device(),"Original ShadowGen source belongs to another actual device");
@@ -1804,6 +2139,8 @@ void Metal4WorldRenderer::ConstructOriginalShadowPrograms(NativeEngineShadowProg
 }
 void Metal4WorldRenderer::ConstructOriginalShadowParticlePrograms(NativeOriginalShadowParticlesProgramSource& source)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(impl!=nullptr,"Original ProjFX construction has no actual renderer");
 	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
 	Require(layer&&layer.device==lease.Device(),"Original ProjFX compiler belongs to another actual device");
@@ -1818,66 +2155,153 @@ void Metal4WorldRenderer::ConstructOriginalShadowParticlePrograms(NativeOriginal
 }
 std::shared_ptr<const NativeCUSProgramConsumer> Metal4WorldRenderer::CompileOriginalCUSProgram(const NativeCUSProgramSource& source)
 {
- MainThread();Require(impl!=nullptr,"Original CUS construction has no actual renderer");
- RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
- Require(layer&&layer.device==lease.Device(),"Original CUS compiler belongs to another actual device");
- // Original gl.CreateShader/link does not bind a framebuffer. Compile the
- // exact full stages now; each real source draw supplies its genuine target.
- double milliseconds=0;return impl->cusSourceGPU.LinkOriginalStages(lease,source,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original CUS construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"CUS compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original CUS compiler belongs to another actual device");
+  device=layer.device;
+ }
+ // Compilation is an immediate API result. Only this creation request is copied;
+ // ordinary frame capture does not relink or copy shader stage strings.
+ auto request=std::make_shared<const NativeCUSProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeCUSProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured CUS compiler device changed");
+   double milliseconds=0;return impl->cusSourceGPU.LinkOriginalStages(lease,*captured,milliseconds);
+  }});
 }
+
 NativeTerrainProgramLink Metal4WorldRenderer::CompileOriginalTerrainProgram(const NativeTerrainProgramRequest& source)
 {
- MainThread();Require(impl!=nullptr,"Original terrain construction has no actual renderer");
- RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
- Require(layer&&layer.device==lease.Device(),"Original terrain compiler belongs to another actual device");
- // This source route owns the real CBumpWater reflection/refraction targets.
- // A later different destination must obtain its own genuine PSO variant.
- CUSSourceTarget target;target.colors[0]=MTLPixelFormatRGBA8Unorm;
- if(source.identity.selection==NativeTerrainProgramSelection::DeferredAdvanced||source.identity.selection==NativeTerrainProgramSelection::CombinedAdvanced)target.colors.fill(MTLPixelFormatRGBA8Unorm);
- if(source.identity.selection==NativeTerrainProgramSelection::CombinedAdvanced)target.combinedColor=MTLPixelFormatRGBA8Unorm;
- target.depth=MTLPixelFormatDepth32Float;target.stencil=MTLPixelFormatInvalid;target.samples=1;
- double milliseconds=0;
- return impl->terrainSourceGPU.CompileOriginalProgram(lease,source,target,NativeDiagnosticInstrumentation,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original Terrain construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"Terrain compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original Terrain compiler belongs to another actual device");
+  device=layer.device;
+ }
+ auto request=std::make_shared<const NativeTerrainProgramRequest>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->NativeTerrainProgramLink{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured Terrain compiler device changed");
+   // Preserve actual CBumpWater and deferred/combined destination formats.
+   CUSSourceTarget target;target.colors[0]=MTLPixelFormatRGBA8Unorm;
+   if(captured->identity.selection==NativeTerrainProgramSelection::DeferredAdvanced||captured->identity.selection==NativeTerrainProgramSelection::CombinedAdvanced)target.colors.fill(MTLPixelFormatRGBA8Unorm);
+   if(captured->identity.selection==NativeTerrainProgramSelection::CombinedAdvanced)target.combinedColor=MTLPixelFormatRGBA8Unorm;
+   target.depth=MTLPixelFormatDepth32Float;target.stencil=MTLPixelFormatInvalid;target.samples=1;
+   double milliseconds=0;return impl->terrainSourceGPU.CompileOriginalProgram(lease,*captured,target,NativeDiagnosticInstrumentation,milliseconds);
+  }});
 }
 std::shared_ptr<const NativeDeferredLightProgramConsumer> Metal4WorldRenderer::CompileOriginalDeferredLightProgram(const NativeDeferredLightProgramSource& source)
 {
-	MainThread();Require(impl!=nullptr,"Original deferred-light compiler has no actual renderer");
-	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
-	Require(layer&&layer.device==lease.Device(),"Original deferred-light compiler belongs to another device");
-	double milliseconds=0;
-	return impl->deferredLightsGPU.LinkOriginalStages(lease,source,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original DeferredLight construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"DeferredLight compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original DeferredLight compiler belongs to another actual device");
+  device=layer.device;
+ }
+ auto request=std::make_shared<const NativeDeferredLightProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeDeferredLightProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured DeferredLight compiler device changed");
+   double milliseconds=0;return impl->deferredLightsGPU.LinkOriginalStages(lease,*captured,milliseconds);
+  }});
 }
 std::shared_ptr<const NativeUnitStencilProgramConsumer> Metal4WorldRenderer::CompileOriginalUnitStencilProgram(const NativeUnitStencilProgramSource& source)
 {
-	MainThread();Require(impl!=nullptr,"Original Unit Stencil compiler has no actual renderer");
-	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
-	Require(layer&&layer.device==lease.Device(),"Original Unit Stencil compiler belongs to another device");
-	double milliseconds=0;return impl->unitStencilGPU.LinkOriginalProgram(lease,source,NativeDiagnosticInstrumentation,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original UnitStencil construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"UnitStencil compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original UnitStencil compiler belongs to another actual device");
+  device=layer.device;
+ }
+ auto request=std::make_shared<const NativeUnitStencilProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeUnitStencilProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured UnitStencil compiler device changed");
+   double milliseconds=0;return impl->unitStencilGPU.LinkOriginalProgram(lease,*captured,NativeDiagnosticInstrumentation,milliseconds);
+  }});
 }
 std::shared_ptr<const NativeOutlineProgramConsumer> Metal4WorldRenderer::CompileOriginalOutlineProgram(const NativeOutlineProgramSource& source)
 {
-	MainThread();Require(impl!=nullptr,"Original Outline compiler has no actual renderer");
-	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
-	Require(layer&&layer.device==lease.Device(),"Original Outline compiler belongs to another device");
-	double milliseconds=0;return impl->outlineGPU.LinkOriginalStages(lease,source,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original Outline construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"Outline compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original Outline compiler belongs to another actual device");
+  device=layer.device;
+ }
+ auto request=std::make_shared<const NativeOutlineProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeOutlineProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured Outline compiler device changed");
+   double milliseconds=0;return impl->outlineGPU.LinkOriginalStages(lease,*captured,milliseconds);
+  }});
 }
 std::shared_ptr<const NativeDistortionProgramConsumer> Metal4WorldRenderer::CompileOriginalDistortionProgram(const NativeDistortionProgramSource& source)
 {
-	MainThread();Require(impl!=nullptr,"Original Distortion compiler has no actual renderer");
-	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
-	Require(layer&&layer.device==lease.Device(),"Original Distortion compiler belongs to another device");
-	double milliseconds=0;
-	return impl->distortionGPU.LinkOriginalStages(lease,source,milliseconds);
+ FinishCPUWork();
+ Require([NSThread isMainThread]&&impl!=nullptr,"Original Distortion construction requires its source renderer");
+ auto& runtime=SharedRuntime();
+ __strong id<MTLDevice> device=nil;
+ {
+  NativeRendererAccessGate::Scope cacheAccess(&impl->access);
+  Require(runtime.CanSafelyDetach(),"Distortion compiler cannot pass unsafe pending GPU work");
+  auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
+  Require(layer&&layer.device==runtime.Device(),"Original Distortion compiler belongs to another actual device");
+  device=layer.device;
+ }
+ auto request=std::make_shared<const NativeDistortionProgramSource>(source);
+ return InvokeNativeRendererControl(impl->renderWorker,impl->access,std::move(request),
+  [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeDistortionProgramConsumer>{@autoreleasepool {
+   RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
+   Require(device==lease.Device(),"Captured Distortion compiler device changed");
+   double milliseconds=0;return impl->distortionGPU.LinkOriginalStages(lease,*captured,milliseconds);
+  }});
 }
 void Metal4WorldRenderer::ClearOriginalModelSources()
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(Metal4RendererCanSafelyDetachSurface(),"Original model sources still own unretired GPU work");
 	impl->cusSourceGPU.ClearResources();
 }
 
-void Metal4WorldRenderer::ConnectBloomDeferredSources(bool connected){MainThread();Require(!connected||impl->bloomGPU.Initialized(),"Bloom source connection requires its genuine initialized consumer");SetNativeBloomConsumerAvailable(connected);}
+void Metal4WorldRenderer::ConnectBloomDeferredSources(bool connected){
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);MainThread();Require(!connected||impl->bloomGPU.Initialized(),"Bloom source connection requires its genuine initialized consumer");SetNativeBloomConsumerAvailable(connected);}
 void Metal4WorldRenderer::ConnectSSAODeferredSources(bool connected)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  MainThread();
  // The deferred owner invokes this only after actual original MRT publication
  // and its same-submission encoder are installed. Compiled PSOs alone are insufficient.
@@ -1885,87 +2309,73 @@ void Metal4WorldRenderer::ConnectSSAODeferredSources(bool connected)
  SetNativeSSAOConsumerAvailable(connected);
 }
 
-void Metal4WorldRenderer::BeginShieldMapPublication(NativeTextureContext& context,uint64_t frame,const WorldCamera& camera,const NativeMapDepthSelection& selection)
+std::shared_ptr<const NativeShieldDepthFrame> Metal4WorldRenderer::BeginShieldMapPublication(NativeShieldCaptureJournal& journal,NativeTextureContext& context,uint64_t frame,const WorldCamera& camera,const NativeMapDepthSelection& selection)
 {
-	Require(!impl->shieldPending,"Original map GBuffer publication was not consumed or aborted");
-	auto next=std::make_shared<NativeShieldDepthFrame>();next->sourceDrawFrame=frame;next->submissionIdentity=CreateShieldSubmissionIdentity();next->camera=camera;next->mapSelection=selection;
-	// The actual phase published before its callbacks. This shared summary
- // borrows that current version (or the retained previous allocation).
- const auto mapName=context.Geometry(NativeGeometryTextureRole::Map).Name(NativeGeometryTextureNames::DepthAttachment);
- const auto object=context.Registry().Find(mapName);
- const auto backing=object?std::dynamic_pointer_cast<const NativeShieldDepthBacking>(object->backing):nullptr;
- Require(backing&&backing->Kind()==NativeTextureBackingKind::MapDepth,"Retained original map depth has no actual named backing");
- next->map={object,object,backing};
-	impl->shieldRegistry=&context.Registry();impl->shieldPending=std::move(next);
+ Require([NSThread isMainThread],"Shield capture requires the source thread");
+ return journal.Begin(context,frame,camera,selection,CreateShieldSubmissionIdentity());
 }
-std::shared_ptr<const NativeShieldDepthFrame> Metal4WorldRenderer::PublishShieldModelDepth(const WorldFrame& frame,const NativeModelDepthSelection& selection)
+std::shared_ptr<const NativeShieldDepthFrame> Metal4WorldRenderer::PublishShieldModelDepth(NativeShieldCaptureJournal& journal,const WorldFrame& frame,const NativeModelDepthSelection& selection)
 {
-	Require(!frame.opaqueModelFrame,"Standalone model depth cannot replace actual MRT model publications");
-	Require(impl->shieldPending&&impl->shieldPending->sourceDrawFrame==frame.sourceDrawFrame,"Original model GBuffer publication lacks this draw's prior map stage");
-	Require(impl->shieldPending->camera.view==frame.viewCamera.view&&impl->shieldPending->camera.projection==frame.viewCamera.projection&&impl->shieldPending->camera.viewport==frame.viewCamera.viewport,"Main camera changed between original map and model GBuffer writers");
-	auto& context=OriginalNativeTextureContext();auto& output=*impl->shieldPending;
-	output.modelPlan=BuildNativeModelDepthPlan(frame,selection);
-	output.models=PublishNativeShieldDepth(context.Registry(),context.Geometry(NativeGeometryTextureRole::Models),NativeTextureBackingKind::ModelDepth,frame.sourceDrawFrame,frame.viewCamera,!output.modelPlan.phases.empty());
-	return impl->shieldPending;
+ Require([NSThread isMainThread],"Shield capture requires the source thread");
+ return journal.PublishModels(OriginalNativeTextureContext(),frame,selection);
 }
-std::shared_ptr<const NativeShieldDepthFrame> Metal4WorldRenderer::BorrowActualMRTModelDepth(const WorldFrame& frame)
+std::shared_ptr<const NativeShieldDepthFrame> Metal4WorldRenderer::BorrowActualMRTModelDepth(NativeShieldCaptureJournal& journal,const WorldFrame& frame)
 {
-	MainThread();
-	Require(frame.opaqueModelFrame&&frame.opaqueModelFrame->sourceDrawFrame==frame.sourceDrawFrame,
-		"Actual MRT depth borrowing requires the retained original opaque source frame");
-	Require(impl->shieldPending&&impl->shieldPending->sourceDrawFrame==frame.sourceDrawFrame,
-		"Actual MRT depth borrowing lacks this source draw's independent map publication");
-	auto& output=*impl->shieldPending;
-	Require(output.camera.view==frame.viewCamera.view&&output.camera.projection==frame.viewCamera.projection&&output.camera.viewport==frame.viewCamera.viewport,
-		"Actual opaque source and independent map publication use different cameras");
-	Require(!output.models.published&&!output.models.Changed(),
-		"A standalone model depth publication already owns this source draw");
-	auto& context=OriginalNativeTextureContext();
-	const auto depthName=context.Geometry(NativeGeometryTextureRole::Models).Name(5);
-	Require(depthName!=0,"Actual original model depth5 name is absent");
-	const auto object=context.Registry().Find(depthName);
-	const auto backing=object?std::dynamic_pointer_cast<const NativeShieldDepthBacking>(object->backing):nullptr;
-	Require(backing&&backing->Kind()==NativeTextureBackingKind::ModelDepth,
-		"Actual original model depth5 has no retained model-depth backing");
-	// The latest selected original phase or genuinely retained prior contents.
-	// No publication, binding event, clear or source-coverage claim occurs here.
-	output.models={object,object,backing};
-	return impl->shieldPending;
+ Require([NSThread isMainThread],"Shield capture requires the source thread");
+ return journal.BorrowModels(OriginalNativeTextureContext(),frame);
 }
 
-void Metal4WorldRenderer::AbortShieldPublications(std::shared_ptr<const NativeOpaqueModelFrame> unsubmittedOpaque,
+bool Metal4WorldRenderer::AbortShieldPublications(std::shared_ptr<const NativeOpaqueModelFrame> unsubmittedOpaque,
  std::shared_ptr<const NativeOriginalShadowFrame> unsubmittedShadow,
- std::shared_ptr<const NativeTerrainSceneSourceFrame> unsubmittedGround) noexcept
+ std::shared_ptr<const NativeTerrainSceneSourceFrame> unsubmittedGround,
+ const NativeEnvironmentStageReceipt& environment,
+ NativeShieldCaptureJournal* shield) noexcept
 {
-	if(impl&&impl->activeSourceSubmission)return; // Recorded work must never roll back.
+ if(![NSThread isMainThread])return false; // Source journals never mutate on the worker.
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr,NativeRendererAccessGate::Try{});
+ if(!cacheAccess.Acquired())return false;
+	if(impl&&impl->activeSourceSubmission)return false; // Recorded work must never roll back.
+ // Reject the entire scene abort before any source family is mutated.
+ if(unsubmittedOpaque)for(const auto& pass:unsubmittedOpaque->passes)
+  if(pass.mrt&&!CanCancelNativeCUSDeferredPhase(*pass.mrt))return false;
+ if(unsubmittedGround&&unsubmittedGround->ground&&unsubmittedGround->ground->mapMRT&&
+  !CanCancelNativeCUSDeferredPhase(*unsubmittedGround->ground->mapMRT))return false;
+ if(shield&&!shield->CanCancel())return false;
 	if(unsubmittedOpaque)CancelNativeOpaqueModels(OriginalNativeTextureContext().Registry(),*unsubmittedOpaque);
  if(unsubmittedGround&&unsubmittedGround->ground&&unsubmittedGround->ground->mapMRT)
   CancelNativeCUSDeferredPhase(OriginalNativeTextureContext().Registry(),*unsubmittedGround->ground->mapMRT);
-	if(impl&&impl->shieldPending&&impl->shieldRegistry)CancelNativeShieldDepth(*impl->shieldRegistry,*impl->shieldPending);
-	if(OriginalNativeCubeTextures().Attached()){
-  const auto& update=OriginalNativeCubeTextures().CurrentReflectionUpdate();
-  if(update.backing&&!update.backing->completed.load()&&!update.backing->encodedSubmission.load()&&!update.backing->dependenciesSubmission.load()&&
-   (!update.mipBacking||(!update.mipBacking->completed.load()&&!update.mipBacking->encodedSubmission.load()&&!update.mipBacking->dependenciesSubmission.load())))
-   OriginalNativeCubeTextures().CancelReflection();
- }
+	if(shield&&!shield->Cancel())return false;
+	if(OriginalNativeCubeTextures().Attached() && environment.HasCubeSource())
+  OriginalNativeCubeTextures().CancelUnsubmittedReflection(*environment.frame->sourceCubeUpdate);
 	if(unsubmittedShadow&&unsubmittedShadow->textures)OriginalNativeShadowTextures().Cancel(*unsubmittedShadow->textures);
-	if(impl)impl->shieldPending.reset();
+ return true;
 }
 
 
-bool Metal4WorldRenderer::HasScreenContinuation() const noexcept
+bool Metal4WorldRenderer::HasScreenContinuation() const
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  return impl && bool(impl->screenContinuation);
 }
-void Metal4WorldRenderer::AbortScreenContinuation() noexcept
+bool Metal4WorldRenderer::CanAbortUnsubmittedSource() const noexcept
 {
+ NativeRendererAccessGate::Scope access(impl?&impl->access:nullptr,NativeRendererAccessGate::Try{});
+ return access.Acquired()&&(!impl||!impl->activeSourceSubmission);
+}
+bool Metal4WorldRenderer::AbortScreenContinuation() noexcept
+{
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr,NativeRendererAccessGate::Try{});
+ if(!cacheAccess.Acquired())return false;
  // Each successfully completed prefix is retired already. In the failure
  // case the poisoned RuntimeLease owns the exact in-flight allocations.
  if(impl)impl->screenContinuation.reset();
+ return true;
 }
 
-Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFrame& frame,const Metal4WorldRenderOptions& options)
+Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFrame& frame,const Metal4WorldRenderOptions& options,const NativePresentationPolicy& presentation,ui::NativeUICapturedBindingResolver uiResolver)
 {
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  @autoreleasepool {
   MainThread();const auto continuation=impl->screenContinuation;
   Require(continuation && continuation->main && continuation->source && options.screenUI &&
@@ -2000,10 +2410,12 @@ Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFra
   // First-prefix source callbacks already retired these simulation-owned tokens.
   result.completedWorldInfo={};result.completedWaterUpdates={};
   const auto main=continuation->main;
-  RuntimeLease lease;const auto start=Clock::now();lease.SetMinSampleShadingRate(frame.minSampleShadingRate);
+  RuntimeLease lease;lease.BindUIResolver(std::move(uiResolver));const auto start=Clock::now();lease.SetMinSampleShadingRate(frame.minSampleShadingRate);
   main->RetainForContinuation(lease);
-  const auto submission=CreateShieldSubmissionIdentity();impl->pbrSubmission=submission;
-  impl->pendingMipTextures.clear();impl->particlesGPU.PrepareAtlasImages(submission);
+  const auto submission=CreateShieldSubmissionIdentity();
+  NativeSubmissionReadBinding::Scope submissionReads(impl->submissionEntry,submission);
+  lease.BindSourceSubmission(submission);
+  impl->StartTexturePreparation(lease);impl->particlesGPU.PrepareAtlasImages(lease,submission);
   if(post)impl->postprocessGPU.PrepareFrameImages(lease,post,frame.sourceDrawFrame);
   std::shared_ptr<PreparedScreenFrame> screen=impl->screenGPU.Prepare(lease,selected,
    std::uint32_t(main->Color().width),std::uint32_t(main->Color().height),continuation->logicalWidth,continuation->logicalHeight,
@@ -2037,15 +2449,15 @@ Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFra
      drawable=[layer nextDrawable];}
     if(drawable){
      main->PrepareFinalDestination(lease,drawable.texture);lease.Retain(drawable);
-     if(globalRendering->fullScreen && !globalRendering->dualScreenMode){
-      const ScreenScissor safe{globalRendering->viewPosX,globalRendering->viewPosY,
-       std::uint32_t(globalRendering->viewSizeX),std::uint32_t(globalRendering->viewSizeY)};
+     if(presentation.drawMargins){
+      const auto& safe=presentation.safeViewport;
       margins=impl->screenGPU.PreparePresentationMargins(lease,safe,current.renderWidth,current.renderHeight,
        continuation->logicalWidth,continuation->logicalHeight,main->Color().pixelFormat,options.shaderValidation,result.shaderCompileMs,main->Samples());
      }
     }
    }
   }
+  auto screenshot = DrawableScreenshot::Prepare(impl->screenGPU, lease, drawable, frame.sourceDrawFrame);
   std::shared_ptr<PreparedScreenMipmaps> mipmaps=impl->screenGPU.PrepareMipmaps(lease);
   auto lifetime=[M4OriginalSourceLifetime new];lifetime->mainAttachments=main;lifetime->screen=screen;
   lifetime->presentationMargins=margins;lifetime->waterGround.push_back(continuation);
@@ -2055,7 +2467,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFra
   auto command=lease.Begin("Original current-frame screen continuation after SaveImage");failure.began=true;
   ui::GetRecorder().RecordTargetSubmission(selected.targetPasses,submission,post);
   options.submissionBegan(submission,post.get());
-  impl->EncodePendingTextureMipmaps(command,submission);impl->particlesGPU.EncodeAtlasImages(command,submission);
+  impl->EncodePendingTextureMipmaps(lease,command,submission);impl->particlesGPU.EncodeAtlasImages(lease,command,submission);
   if(mipmaps)mipmaps->EncodeDependencies(command);
   screen->EncodeDependencies(command);
   if(effects)effects->Encode(command,*screen,first);
@@ -2073,10 +2485,12 @@ Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFra
   if(margins){auto encoder=[command renderCommandEncoderWithDescriptor:main->LoadedPass()];
    Require(encoder!=nil,"Cannot encode final presentation margins after the screen suffix");margins->Encode(encoder);[encoder endEncoding];}
   if(drawable)main->EncodePresentationResolve(command);
+  if (screenshot) screenshot->Encode(command);
   result.metrics=lease.SubmitAndWait(start,options.readback?impl->screenTargetSubmission++:impl->presentationFrame++,drawable);
-  impl->CompletePendingTextureMipmaps(submission);impl->particlesGPU.CompleteAtlasImages(submission);
+  impl->CompletePendingTextureMipmaps(lease,submission);impl->particlesGPU.CompleteAtlasImages(lease,submission);
   screen->DidComplete();if(effects)effects->DidComplete();if(mipmaps)mipmaps->DidComplete();
   if(readback)readback->DidComplete();
+  if (screenshot) screenshot->Complete();
   options.submissionCompleted(submission);
   if(options.readback)ui::GetRecorder().RetireTargetSubmission(submission);
   result.screenDraws+=screen->DrawCountFrom(first);result.screenTextureUploads+=screen->TextureUploads();
@@ -2093,22 +2507,188 @@ Metal4WorldPresentationResult Metal4WorldRenderer::ContinueScreen(const WorldFra
  }
 }
 
-std::shared_ptr<const void> Metal4WorldRenderer::PrepareIndependentResources(const WorldFrame& frame)
+std::shared_ptr<const metal4::ShadowTerrainPreparation> Metal4WorldRenderer::PrepareIndependentResources(const WorldFrame& frame)
 {
+ FinishCPUWork();
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
  MainThread();Require(impl!=nullptr,"World renderer was moved from");
  if(impl->screenContinuation||!frame.originalShadow||!frame.originalShadow->terrain)return {};
  return impl->originalShadowGPU.PrepareTerrainGeometry(frame.originalShadow->terrain);
 }
 Metal4WorldPresentationResult Metal4WorldRenderer::Draw(const WorldFrame& frame, const Metal4WorldRenderOptions& options)
-{return DrawPrepared(frame,options,{});}
+{return DrawDispatch(frame,options,{});}
 Metal4WorldPresentationResult Metal4WorldRenderer::DrawPreparingWhilePending(const WorldFrame& frame,const Metal4WorldRenderOptions& options,std::function<void()> previousRetired)
-{return DrawPrepared(frame,options,std::move(previousRetired));}
-Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame& frame,const Metal4WorldRenderOptions& options,std::function<void()> previousRetired)
+{return DrawDispatch(frame,options,std::move(previousRetired));}
+void Metal4WorldRenderer::FinishCPUWork(NativeCPUFinishReason reason) const
 {
- NativeCPUPhaseScope cpuPhase(3,frame.simulationFrame);
+ Require([NSThread isMainThread]&&impl!=nullptr,"CPU job drain requires its source renderer");
+ // Must precede runtime/request locks and renderer ownership scopes.
+ impl->FinishCPUWork(reason);
+}
+Metal4WorldPresentationResult Metal4WorldRenderer::DrawOwned(std::shared_ptr<const Metal4WorldSubmission> owned,std::function<void()> previousRetired,std::function<void(const Metal4WorldPresentationResult*,std::exception_ptr)> cpuSettled)
+{
+ Require(bool(owned),"Owned world submission is absent");
+ // Keep a local owner while binding references; argument evaluation order must
+ // not move it away before Frame/Options are evaluated.
+ return DrawDispatch(owned->Frame(),owned->Options(),std::move(previousRetired),owned,std::move(cpuSettled));
+}
+Metal4WorldPresentationResult Metal4WorldRenderer::DrawDispatch(const WorldFrame& frame,const Metal4WorldRenderOptions& sourceOptions,std::function<void()> previousRetired,std::shared_ptr<const Metal4WorldSubmission> owned,std::function<void(const Metal4WorldPresentationResult*,std::exception_ptr)> cpuSettled)
+{
+ Require(!NativeRenderProcessShutdownRequested(),"Cannot submit new world draw during process shutdown");
+ frame.deferredMainParticles.RequireComplete();
+ FinishCPUWork(NativeCPUFinishReason::DispatchPrior);
+ // Reject invalid callers before reading source policy, as preparation did.
+ MainThread();Require(impl!=nullptr,"World renderer was moved from");
+ std::optional<NativeRendererAccessGate::Scope> cacheAccess;cacheAccess.emplace(&impl->access);
+ // Compatibility for direct synchronous API callers: capture only here on
+ // main, never inside DrawPrepared. Engaged-empty receipts remain empty.
+ std::optional<Metal4WorldRenderOptions> capturedOptions;
+ if(!sourceOptions.pbrDeclarations){capturedOptions.emplace(sourceOptions);capturedOptions->pbrDeclarations=CapturePBRSource();}
+ const auto& options=capturedOptions?*capturedOptions:sourceOptions;
+ ui::NativeUICapturedBindingResolver uiResolver;
+ auto& uiContext=OriginalNativeTextureContext();
+ if(uiContext.Initialized()&&uiContext.UIAttached())uiResolver=uiContext.UI().CaptureResolver();
+ std::optional<MRTFrontier209> mrtFrontier;
+ if(uiContext.Initialized()&&frame.opaqueModelFrame&&!options.readback&&options.presentWorld&&!options.allowBeginReady&&!options.allowPrepareReady)
+  mrtFrontier=MRTFrontier209::Capture(*frame.opaqueModelFrame,uiContext.Registry());
+ Require(!options.heldSourceDraw || (*options.heldSourceDraw==frame.sourceDrawFrame && options.beginReceipt && options.screenUI && options.screenUI->postprocess),"Admitted target owner differs from its source draw");
+ Require(!options.beginReceipt || (options.beginReceipt->Matches(frame.sourceDrawFrame,options.screenUI&&options.screenUI->postprocess?options.screenUI->postprocess->serial:0) && !options.beginReceipt->Submission() && options.beginReceipt->FailureStage()==NativeFrameBeginReceipt::Failure::None),"Frame Begin receipt belongs to another invocation");
+ // Freeze source-side policy before worker dispatch. Continuation suffixes enter
+ // here again, so a SaveImage prefix never freezes a later presentation policy.
+ // Existing synchronous callbacks retire source receipts, not window events.
+ const auto presentation=globalRendering?CaptureNativePresentationPolicy(
+  globalRendering->fullScreen,globalRendering->dualScreenMode,
+  globalRendering->viewPosX,globalRendering->viewPosY,
+  globalRendering->viewSizeX,globalRendering->viewSizeY):NativePresentationPolicy{};
+
+ static const bool enabled=[] {const char* p=std::getenv("BAR_NATIVE_INTERVENTION_RENDER_WORKER");return p&&std::string_view(p)=="1";}();
+ const bool sceneRetirement=bool(options.beginPreparationRetirement);
+ if(sceneRetirement){
+  Require(owned&&options.allowBeginReady&&!options.allowPrepareReady&&!previousRetired,
+   "BEGIN preparation requires its owned scene capability, not a caller callback");
+  options.beginPreparationRetirement->Validate(options.sourceCredit,options.beginReceipt);
+ }
+ const auto releasePolicy=NativeBeginReadyPolicy{
+  .requested=options.allowBeginReady,.worker=enabled,.owned=bool(owned),
+  .visible=options.presentWorld&&frame.simulationFrame>0&&impl->surface->Snapshot().CanPresent(),
+  .admitted=options.heldSourceDraw.has_value()&&bool(options.beginReceipt),.sourceCredit=bool(options.sourceCredit),
+  .deferred=bool(options.deferredCompleted),.screen=options.screenUI&&bool(options.screenUI->postprocess),
+  .cpuSettlement=bool(cpuSettled),.readback=bool(options.readback),.continuation=bool(impl->screenContinuation),
+  .dynamicWater=bool(frame.dynamicWater),.legacyWater=bool(frame.legacyWater),
+  .arbitraryCallback=bool(options.submissionBegan)||bool(options.submissionCompleted)||bool(options.sourceCompleted),
+  .previousRetirement=sceneRetirement||bool(previousRetired)};
+ const bool beginReady=releasePolicy.EligibleWithSceneRetirement(sceneRetirement);
+ if(sceneRetirement){
+  Require(beginReady&&[NSThread isMainThread],"Scene BEGIN retirement cannot enter a synchronous fallback");
+  previousRetired=[request=options.beginPreparationRetirement]{request->DeliverAfterJoin();};
+ }
+ auto preparePolicy=releasePolicy;preparePolicy.requested=options.allowPrepareReady;
+ const bool prepareReady=preparePolicy.EligibleForPreparation();
+ NativeCPUPhaseScope admissionTrace(7,frame.simulationFrame);admissionTrace.Draw(frame.sourceDrawFrame);
+ // count_a bits: Begin requested, Prepare requested, eligible, actual queued.
+ const unsigned admissionFlags=unsigned(options.allowBeginReady)|unsigned(options.allowPrepareReady)<<1|
+  unsigned(beginReady||prepareReady)<<2;
+ const auto rejectionMask=admissionTrace.active?(options.allowPrepareReady?preparePolicy.RejectionMask(true):releasePolicy.RejectionMask(sceneRetirement)):0u;
+ admissionTrace.Counts(admissionFlags,rejectionMask);
+ if(beginReady&&!sceneRetirement)Require(SharedRuntime().CanSafelyDetach(),"Begin-ready pilot requires prior GPU retirement");
+ // Readback/continuation and arbitrary engine source callbacks stay on main.
+ if(!owned||!enabled||![NSThread isMainThread]||!impl||impl->screenContinuation||options.readback||
+    options.submissionBegan||options.submissionCompleted||options.sourceCompleted){
+  // A direct caller may retire source state during Prepare. Without a sealed
+  // callback contract, use COW rather than trust an earlier registry frontier.
+  if(previousRetired)mrtFrontier.reset();
+  cacheAccess.reset();
+  const auto notifyCPU=[&](const Metal4WorldPresentationResult* result,std::exception_ptr failure){
+   struct SourceNoticeScope{bool& active;explicit SourceNoticeScope(bool& active):active(active){Require(!active,"Recursive CPU source settlement");active=true;}~SourceNoticeScope(){active=false;}} noticeScope(impl->settlingDirectCPU);
+   if(cpuSettled)cpuSettled(result,failure);
+  };
+  return InvokeNativeSynchronousCPUJob([&]{
+   return DrawPrepared(frame,options,presentation,std::move(previousRetired),[&](std::uint64_t submission) noexcept {
+    ui::GetRecorder().RecordTargetSubmission(options.screenUI->targetPasses,submission,options.screenUI->postprocess,options.heldSourceDraw);
+   },std::move(uiResolver),std::move(mrtFrontier),std::nullopt,std::nullopt);
+  },notifyCPU);
+ }
+ const auto sourceContext=NativeSourceContextSnapshot::Capture(uiContext,NativeGeometryTextureRole::Models);
+ const auto shadowFallback=frame.originalShadow?NativeShadowFallbackSnapshot{}:
+  NativeShadowFallbackSnapshot::Capture(OriginalNativeShadowTextures(),shadowHandler);
+ // Allocate/retain the exact publication identities before worker Begin.
+ auto dispatchReceipt=std::make_shared<NativeRenderDispatchReceipt>(options.screenUI,std::move(previousRetired));
+ auto deliverTargetNotice=[dispatchReceipt,heldSourceDraw=options.heldSourceDraw]() noexcept {dispatchReceipt->DeliverTarget([heldSourceDraw](auto passes,std::uint64_t submission,auto postprocess) noexcept {
+  ui::GetRecorder().RecordTargetSubmission(passes,submission,std::move(postprocess),heldSourceDraw);
+ });};
+ const auto snapshot=Metal4WindowSurfaceNativeAccess::PublishWorkerSnapshot(*impl->surface);
+ if(!impl->renderWorker)impl->renderWorker=std::make_unique<NativeSerialRenderWorker>();
+ auto& worker=*impl->renderWorker;
+ dispatchReceipt->Reserve(impl->access);
+ cacheAccess.reset(); // Reservation, not a mutex, crosses worker.Invoke.
+ auto deferredReceipt=dispatchReceipt->NeedsRetirementNotice()?std::function<void()>([dispatchReceipt]{dispatchReceipt->MarkRetirementReady();}):std::function<void()>{};
+ Require(!impl->cpuJob,"Previous CPU job has not been consumed");
+ impl->cpuJob=std::make_unique<NativeRenderJobSettlement<Metal4WorldPresentationResult>>(dispatchReceipt,std::move(deliverTargetNotice),std::move(cpuSettled));
+ impl->cpuTraceBuffer=MakeNativeCPUJobTrace(frame.sourceDrawFrame,frame.simulationFrame);
+ auto cpuTraceContext=CaptureNativeCPUPhaseContext();
+ cpuTraceContext.buffer=impl->cpuTraceBuffer.get(); // Never lend the main writer's sink to the worker.
+ cpuTraceContext.sampled=cpuTraceContext.sampled&&bool(impl->cpuTraceBuffer);
+ if(impl->cpuTraceBuffer){cpuTraceContext.buffer=impl->cpuTraceBuffer.get();cpuTraceContext.job=impl->cpuTraceBuffer->identity;cpuTraceContext.retired={};cpuTraceContext.reason=0;}
+ try {
+  impl->cpuJob->Submit(worker,[this,owned,presentation,snapshot,sourceContext,cpuTraceContext,traceOwner=impl->cpuTraceBuffer,shadowFallback,uiResolver=std::move(uiResolver),mrtFrontier=std::move(mrtFrontier),dispatchReceipt,deferredReceipt=std::move(deferredReceipt)]() mutable {@autoreleasepool {
+   NativeCPUPhaseContextScope traceContext(cpuTraceContext);
+   NativeCPUPhaseScope workerTrace(NativeCPUPhaseKind::WorkerJob);
+   struct FinishDispatch {std::shared_ptr<NativeRenderDispatchReceipt> receipt;~FinishDispatch(){receipt->MarkWorkerFinished();}} finish{dispatchReceipt};
+   NativeRendererAccessGate::Scope admittedAccess(dispatchReceipt->Handoff());
+   Metal4SurfaceWorkerScope scope(snapshot);
+   return DrawPrepared(owned->Frame(),owned->Options(),presentation,std::move(deferredReceipt),[dispatchReceipt](std::uint64_t submission) noexcept {dispatchReceipt->MarkBegun(submission);dispatchReceipt->PublishBeginReady();},uiResolver,mrtFrontier,sourceContext,shadowFallback);
+  }});
+  if((prepareReady&&impl->cpuJob->ReleaseForPreparation())||(beginReady&&impl->cpuJob->ReleaseAfterBegin())){
+   admissionTrace.Counts(admissionFlags|8u,rejectionMask);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+   // A counted-window witness follows the actual successful release, never
+   // just the raw environment request. No timing instrumentation is enabled.
+   static bool beginReported=false,prepareReported=false;
+   bool& reported=beginReady?beginReported:prepareReported;
+   if(!reported&&frame.simulationFrame>=300&&frame.simulationFrame<=1500)try{
+    LOG("[NativeReleaseMode] mode=%s eligible=1 queued=1 simulation=%llu begin_submission=%llu begin_prepare_overlap=%u",beginReady?"BEGIN":"PREPARE",(unsigned long long)frame.simulationFrame,(unsigned long long)options.beginReceipt->Submission(),unsigned(beginReady&&sceneRetirement));reported=true;
+   }catch(...){/* Diagnostic failure cannot unwind an active worker handoff. */}
+#endif
+   impl->detachedCPUJob=true;
+   Metal4WorldPresentationResult queued;queued.queued=true;queued.sourceDrawFrame=frame.sourceDrawFrame;
+   return queued;
+  }
+  FinishCPUWork(NativeCPUFinishReason::JoinedFallback);
+  auto result=impl->cpuJob->Consume();
+  impl->cpuJob.reset();
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  static bool reported=false;if(!reported){reported=true;LOG("[NativeInterventionRenderWorker] serial_worker=1 main_wait=1 pinned_surface=1 simulation_overlap=0");}
+#endif
+  return result;
+ }catch(...){
+  // Enqueue failure has no ticket; normal/failed jobs have already joined.
+  // Preserve terminal settlement failure for every subsequent drain.
+  if(impl->cpuJob&&impl->cpuJob->WorkerCallableReleased())QueueJoinedNativeCPUTrace(impl->cpuTraceBuffer);
+  dispatchReceipt->ReleaseHandoff();throw;
+ }
+}
+Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame& frame,const Metal4WorldRenderOptions& options,const NativePresentationPolicy& presentation,std::function<void()> previousRetired,std::function<void(std::uint64_t)> targetSubmissionBegan,ui::NativeUICapturedBindingResolver uiResolver,std::optional<MRTFrontier209> mrtFrontier,std::optional<NativeSourceContextSnapshot> sourceContext,std::optional<NativeShadowFallbackSnapshot> shadowFallback)
+{
+ NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
+ // Direct main calls intentionally read at the original use sites, after any
+ // retirement callback. Workers must never fall back to the mutable context.
+ const auto contextGeneration=[&] {
+  if(sourceContext)return sourceContext->ContextGeneration();
+  Require([NSThread isMainThread],"Live source context queried from worker");
+  return OriginalNativeTextureContext().Registry().ContextGeneration();
+ };
+ const auto modelGeometry=[&] {
+  if(sourceContext)return sourceContext->Models();
+  Require([NSThread isMainThread],"Live model geometry queried from worker");
+  const auto& names=OriginalNativeTextureContext().Geometry(NativeGeometryTextureRole::Models);
+  return NativeSourceContextSnapshot::ModelGeometry{names.Name(5)!=0,names.Width(),names.Height()};
+ };
+ std::optional<NativeCUSCPUReadScope::ReadView> cpuReads;
+ if(options.cpuReadPacket)cpuReads.emplace(*options.cpuReadPacket);
+ NativeCPUPhaseScope cpuPhase(3,frame.simulationFrame);cpuPhase.Draw(frame.sourceDrawFrame);
 	@autoreleasepool {
 		MainThread(); Require(impl != nullptr, "World renderer was moved from");
-		if(impl->screenContinuation)return ContinueScreen(frame,options);
+		if(impl->screenContinuation)return ContinueScreen(frame,options,presentation,std::move(uiResolver));
 		if(options.readback)Require(options.screenUI && options.screenUI->drawList &&
 			options.submissionBegan && options.submissionCompleted && frame.luaWorldDrawFrame && frame.luaVolumetricCloudFrame &&
 			options.readback->screenStage && options.readback->cutoff && options.readback->root &&
@@ -2123,7 +2703,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		if (!impl->surface->Snapshot().attached) { result.surface = impl->surface->Snapshot(); result.status = Metal4PresentationStatus::Detached; return result; }
 		impl->surface->Refresh(); result.surface = impl->surface->Snapshot(); result.status = SurfaceStatus(result.surface);
 		const bool requiresSource=bool(options.readback)||bool(frame.originalShadow)||(frame.opaqueModelFrame&&frame.opaqueModelFrame->HasWriters())||ScreenFrameRequiresSource(options.screenUI)||HasNativeDeferredPostprocessWrites(frame)||(frame.shieldDepthFrame&&frame.shieldDepthFrame->HasWriters())||
-			(impl->environmentInputs&&impl->environmentInputs->sourceCubeUpdate)||impl->pbrSource.HasPending(NativePBRKind::BRDF)||impl->pbrSource.HasPending(NativePBRKind::Environment);
+			options.environmentStage.HasCubeSource()||HasPendingNativePBR(*options.pbrDeclarations,NativePBRKind::BRDF)||HasPendingNativePBR(*options.pbrDeclarations,NativePBRKind::Environment);
 		bool offscreenSource=bool(options.readback) || !options.presentWorld || result.status!=Metal4PresentationStatus::Presented;
 		if(offscreenSource && (!requiresSource || result.surface.closeRequested))return result;
 		Require(frame.viewCamera.clipDepth != ClipDepthConvention::Unsupported && frame.viewCamera.viewport[2] > 0 && frame.viewCamera.viewport[3] > 0, "World renderer requires actual supported engine camera/viewport");
@@ -2142,27 +2722,42 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		PreparationTraceFrame preparationDetail(frame.simulationFrame);
   CountPreparationTrace(35,NativeCUSCPUReadScope::ActiveCount());
   CountPreparationTrace(38,NativeCUSCPUReadScope::ActivePreparationNanoseconds());
-		std::optional<NativeCPUPhaseScope> prepPhase;prepPhase.emplace(4,frame.simulationFrame);
+		std::optional<NativeCPUPhaseScope> prepPhase;prepPhase.emplace(4,frame.simulationFrame);prepPhase->Draw(frame.sourceDrawFrame);
+		const uint64_t sourceSubmission=frame.shieldDepthFrame?frame.shieldDepthFrame->submissionIdentity:CreateShieldSubmissionIdentity();
+		NativeSubmissionReadBinding::Scope submissionReads(impl->submissionEntry,sourceSubmission);
   RuntimeLease lease(std::move(previousRetired));
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  static bool pendingReported=false;
+  if(options.beginPreparationRetirement&&lease.PreparingWhilePending()&&!pendingReported&&frame.simulationFrame>=300&&frame.simulationFrame<=1500)try{
+   LOG("[NativeBeginPrepareOverlap] pending_at_prepare=1 simulation=%llu source_draw=%llu",(unsigned long long)frame.simulationFrame,(unsigned long long)frame.sourceDrawFrame);pendingReported=true;
+  }catch(...){/* Optional bounded evidence; no live handoff unwind. */}
+#endif
+  lease.BindUIResolver(std::move(uiResolver));
+  lease.BindSourceSubmission(sourceSubmission);
+  if(!offscreenSource&&!options.readback&&frame.simulationFrame>=0)impl->weaponRangeGPU.WarmLibrary(lease,frame.simulationFrame);
   // Sweep once even when main/water effect frames are absent or empty.
   impl->projectileEffectsGPU.PruneExpiredImages();
   impl->lightningGPU.PruneExpiredImages();
-  // These existing stores upload in place. Keep their original last-reader
-  // boundary on deformation/map changes; unchanged immutable inputs overlap.
-  if(impl->heightOwner!=frame.terrain.heights || impl->map.owner!=frame.terrain.tiles)
+  // Height/normal pairs now retain distinct versions. Keep the conservative
+  // deformation/map boundary until every dependent cache has an isolation proof.
+  if(impl->heightOwner!=frame.terrain.heights || !impl->map || impl->map->owner!=frame.terrain.tiles)
    lease.RetirePreviousSubmission();
 		lease.SetMinSampleShadingRate(frame.minSampleShadingRate);
-  if(impl->environmentInputs){
-   const auto& input=impl->environmentInputs;double compileMs=0;
+  // Render-only preparation of this request. Main can replace its own receipt
+  // without resetting these resources or the completion owner below.
+  std::shared_ptr<PreparedMetalInfo> reflectionMetalInfo;
+  std::shared_ptr<PreparedWorldInfo> reflectionWorldInfo;
+  if(options.environmentStage.frame){
+   const auto& input=options.environmentStage.frame;double compileMs=0;
    if(input->metalInfoFrame){
-    impl->reflectionMetalInfo=SharedMetalInfoGPU().Prepare(lease,input->metalInfoFrame,impl->reflectionShaderValidation,compileMs);
-    Require(!impl->reflectionMetalInfo->HasUpdates(),"Original reflection must pin a completed metal producer");
+    reflectionMetalInfo=SharedMetalInfoGPU().Prepare(lease,input->metalInfoFrame,options.environmentStage.shaderValidation,compileMs);
+    Require(!reflectionMetalInfo->HasUpdates(),"Original reflection must pin a completed metal producer");
    }
    if(input->worldInfoFrame && input->worldInfoFrame->mode==NativeWorldInfoMode::Los)
-    impl->reflectionWorldInfo=SharedWorldInfoGPU().Prepare(lease,input->worldInfoFrame,impl->reflectionShaderValidation,compileMs);
+    reflectionWorldInfo=SharedWorldInfoGPU().Prepare(lease,input->worldInfoFrame,options.environmentStage.shaderValidation,compileMs);
   }
 
-		Require(frame.mainSampling.samples==impl->mainSampling.samples && frame.mainSampling.effective==impl->mainSampling.effective,"Captured main sampling differs from the allocated renderer context");
+		Require(frame.mainSampling.samples==impl->mainSampling->samples && frame.mainSampling.effective==impl->mainSampling->effective,"Captured main sampling differs from the allocated renderer context");
 		prepPhase->Mark(0);
 		if(options.screenUI && options.screenUI->postprocess)
 			impl->postprocessGPU.PrepareFrameImages(lease,options.screenUI->postprocess,frame.sourceDrawFrame);
@@ -2170,8 +2765,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		CAMetalLayer* layer = Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
 		Require(layer != nil && layer.device == lease.Device(), "World layer/device ownership mismatch");
 		const auto resourceStart = Clock::now();
-		impl->pendingMipTextures.clear();
-		impl->Map(lease, frame.terrain);
+		impl->StartTexturePreparation(lease);
+  if(SharedCUSPilotEnabled())lease.BindCUSSharedPreparation(std::make_shared<CUSSharedPreparationScope>(lease,contextGeneration()));
+		const auto preparedMap=impl->Map(lease, frame.terrain);
+  const auto normalResource=preparedMap.normals;
+  const auto terrainMap=preparedMap.tiles; // Exact uploaded tile buffers retained for this request.
+  // Select before any early world provider captures readiness. A failed prepare
+  // cannot let a later resource/epoch satisfy an already retained callback.
+  const auto normalEpoch=normalResource->normalEpochs.Begin(normalResource->Completed());
 		WorldUniform terrainUniform{};
 		terrainUniform.viewProjection = simd_mul(Matrix(frame.viewCamera.projection), Matrix(frame.viewCamera.view));
 		terrainUniform.world = matrix_identity_float4x4; terrainUniform.piece = matrix_identity_float4x4;
@@ -2275,7 +2876,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				u.terrain.z = std::bit_cast<uint32_t>(health); u.terrain.w = objectId;
 				u.parameters.y = float(frame.simulationFrame) + frame.interpolationOffset; u.parameters.w = material->brightness;
 				u.parameters.z = fading ? .1f : .5f; // Original CModelDrawerStateGL4 alphaCtrl.
-				auto& geometry = model.pieces[i]; lease.AddAllocation(geometry.vertices); lease.AddAllocation(geometry.indices);
+				auto& geometry = model.pieces[i]; lease.AddPersistentAllocation(geometry.vertices); lease.AddPersistentAllocation(geometry.indices);
 				const size_t offset = uniforms.size() * sizeof(WorldUniform); uniforms.push_back(u);
 				u.viewProjection = shadowTerrainUniform.viewProjection; u.options.x = shadowTerrainUniform.options.x;
 				const size_t shadowOffset = uniforms.size() * sizeof(WorldUniform); uniforms.push_back(u);
@@ -2359,25 +2960,24 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			Require(std::isfinite(uniform.viewProjection.columns[c][r]), "Actual camera matrix product overflow");
 		id<MTLBuffer> uniformBuffer = Buffer(lease.Device(), uniforms.data(), uniforms.size() * sizeof(WorldUniform), @"Actual camera/unit current piece matrices");
 		lease.AddAllocation(uniformBuffer);
-		const auto allocateTarget = [&](__strong id<MTLTexture>& target, MTLPixelFormat format, uint32_t width, uint32_t height, MTLTextureUsage usage) {
+		const auto allocateTarget = [&](__strong id<MTLTexture>& target, MTLPixelFormat format, uint32_t width, uint32_t height, MTLTextureUsage usage, bool retain=true) {
 			Require(width && height && width <= lease.Capabilities().maxTextureDimension2D && height <= lease.Capabilities().maxTextureDimension2D, "World target extent exceeds actual device bounds");
-			if (target == nil || target.width != width || target.height != height || target.pixelFormat != format) {
+			if (target == nil || target.width != width || target.height != height || target.pixelFormat != format || target.device != lease.Device() || (target.usage & usage) != usage) {
 				MTLTextureDescriptor* descriptor = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:format width:width height:height mipmapped:NO];
 				descriptor.storageMode = MTLStorageModePrivate; descriptor.usage = usage;
 				target = [lease.Device() newTextureWithDescriptor:descriptor]; Require(target != nil, "Cannot allocate original world target");
 			}
-			lease.AddAllocation(target);
+			if(retain)lease.AddAllocation(target);
 		};
 		prepPhase->Mark(2);
-		const auto mainSamples=impl->mainSampling.samples;
+		const auto mainSamples=impl->mainSampling->samples;
 		auto mainAttachments=impl->mainStorage.Prepare(lease,result.surface.renderWidth,result.surface.renderHeight,layer.pixelFormat,mainSamples);
-		impl->mainSampling.allocationGeneration=mainAttachments->Generation();
 		impl->depth=mainAttachments->Depth();impl->stencil=mainAttachments->Stencil();
 		// Preserve the cropped per-sample and decal images. Soft particles get a
 		// separate logical-size single-depth image at this same terrain-only event.
 		const auto& crop = mappedViewport->scissor;
 		const bool needsSampleDepth=frame.groundDecals&&frame.groundDecals->highQuality;
-		auto terrainSnapshot=MainTerrainDepthSnapshot::Prepare(lease,mainAttachments,crop,needsSampleDepth,true,impl->terrainDepthSamples,impl->terrainDepth);
+		auto terrainSnapshot=MainTerrainDepthSnapshot::Prepare(lease,mainAttachments,crop,needsSampleDepth,true,impl->terrainDepthStorage);
 		impl->terrainDepthSamples=terrainSnapshot->SamplesImage();impl->terrainDepth=terrainSnapshot->SingleImage();
 		const bool needsLogicalParticleDepth=frame.particleFrame&&frame.particleFrame->softenRequested&&!frame.particleFrame->ranges.empty();
 		std::optional<LogicalCopyMapping> logicalCopyMapping;
@@ -2407,14 +3007,12 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		}
 		std::vector<PreparedScreenExternalImage> terrainImages;
 		const auto retainTerrainImage=[&](PreparedScreenExternalImage image){terrainImages.push_back(std::move(image));};
-		const uint64_t sourceSubmission=frame.shieldDepthFrame?frame.shieldDepthFrame->submissionIdentity:CreateShieldSubmissionIdentity();
 		std::shared_ptr<PreparedUnitStencil> unitStencil;
 		if(frame.luaUnitStencilFrame && !frame.luaUnitStencilFrame->passes.empty()){
 			Require(frame.luaUnitStencilFrame->sourceDrawFrame==frame.sourceDrawFrame,"Original Unit Stencil Genesis belongs to another source frame");
 			unitStencil=impl->unitStencilGPU.Prepare(lease,frame.luaUnitStencilFrame,options.shaderValidation,result.shaderCompileMs,sourceSubmission);
 		}
-		impl->pbrSubmission=sourceSubmission;
-		impl->particlesGPU.PrepareAtlasImages(sourceSubmission);
+		impl->particlesGPU.PrepareAtlasImages(lease,sourceSubmission);
 		prepPhase->Mark(3);
   std::shared_ptr<PreparedOriginalShadowSource> originalShadow;
   std::array<std::shared_ptr<const NativeShadowTextureBacking>,2> initialShadow;
@@ -2424,9 +3022,16 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    const auto channels=backing.request.colored?
     MTLTextureSwizzleChannels{MTLTextureSwizzleRed,MTLTextureSwizzleGreen,MTLTextureSwizzleBlue,MTLTextureSwizzleOne}:
     MTLTextureSwizzleChannels{MTLTextureSwizzleRed,MTLTextureSwizzleRed,MTLTextureSwizzleRed,MTLTextureSwizzleOne};
-   auto view=[target newTextureViewWithPixelFormat:target.pixelFormat textureType:MTLTextureType2D levels:NSMakeRange(0,1) slices:NSMakeRange(0,1) swizzle:channels];
+   auto create=[&](){return [target newTextureViewWithPixelFormat:target.pixelFormat textureType:MTLTextureType2D levels:NSMakeRange(0,1) slices:NSMakeRange(0,1) swizzle:channels];};
+   auto view=InterventionPoolsEnabled()?impl->interventionShadowViews.Acquire(lease,target,backing.request.colored,create):create();
    Require(view!=nil,"Original shadow sampling has no actual RGB1/RRR1 resource view");lease.AddAllocation(target);lease.Retain(view);return view;
   };
+  // Direct callbacks may change source state during retirement. Capture them
+  // lazily here; the joined worker must use its pre-handoff exact receipt.
+  if(!frame.originalShadow&&!shadowFallback){
+   Require([NSThread isMainThread],"Shadow fallback requires a captured worker receipt");
+   shadowFallback=NativeShadowFallbackSnapshot::Capture(OriginalNativeShadowTextures(),shadowHandler);
+  }
   if(frame.originalShadow){
    Require(frame.originalShadow->sourceDrawFrame==frame.sourceDrawFrame&&frame.originalShadow->textures&&frame.originalShadow->cus,
     "Original shadow graph has another actual source draw");
@@ -2436,9 +3041,9 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    Require(color!=nullptr,"Original shadow graph lost its actual color version");
    impl->shadowDepth=NativeShadowTextureImage(*named.depth.backing);sampledShadowColor=shadowColorView(*color);
    lease.AddAllocation(impl->shadowDepth);lease.AddAllocation(sampledShadowColor);
-  }else if(OriginalNativeShadowTextures().Attached()&&shadowHandler.HasNativeTextureOwner()){
+  }else if(shadowFallback&&shadowFallback->attached){
    Require(!shadowEnabled,"Actual original pre-IBL shadow producer is missing");
-   initialShadow={OriginalNativeShadowTextures().Image(shadowHandler.GetShadowTextureID()),OriginalNativeShadowTextures().Image(shadowHandler.GetColorTextureID())};
+   initialShadow=shadowFallback->images;
    for(const auto& backing:initialShadow)Require(backing&&(backing->operation==NativeShadowTextureOperation::InitialClear||backing->completed.load()),
     "Native disabled-shadow target has an unexecuted original draw producer");
    impl->shadowDepth=NativeShadowTextureImage(*initialShadow[0]);sampledShadowColor=shadowColorView(*initialShadow[1]);
@@ -2460,16 +3065,16 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   if(frame.worldInfoFrame)worldInfo=SharedWorldInfoGPU().Prepare(lease,frame.worldInfoFrame,options.shaderValidation,result.shaderCompileMs);
   Require(frame.environmentFrame!=nullptr,"Original pre-unit environment frame is missing");
 		const auto& environmentFrame=*frame.environmentFrame;
-		Require(impl->environmentInputs == frame.environmentFrame, "Original reflection image stage was not retained before Lua PreUnit");
-		if (impl->reflectionMetalInfo) lease.AddAllocation(impl->reflectionMetalInfo->Info());
-		if (impl->reflectionWorldInfo) impl->reflectionWorldInfo->RegisterResources(lease);
+		Require(options.environmentStage.Matches(frame.environmentFrame), "Original reflection image stage was not retained before Lua PreUnit");
+		if (reflectionMetalInfo) lease.AddAllocation(reflectionMetalInfo->Info());
+		if (reflectionWorldInfo) reflectionWorldInfo->RegisterResources(lease);
 		Require(environmentFrame.terrain.tiles==frame.terrain.tiles&&environmentFrame.terrain.heights==frame.terrain.heights,"Original reflection terrain changed after its pre-unit capture stage");
 		auto environment=impl->environmentGPU.Prepare(lease,environmentFrame,frame.viewCamera,layer.pixelFormat,options.shaderValidation,result.shaderCompileMs,sourceSubmission,mainSamples);
 		auto pbrImages=[sourceSubmission](RuntimeLease& sourceLease,const NativeCUSTextureBinding& binding,unsigned unit){
 			Require(unit==7,"Original EnvLUT sampled an unexpected unit");return ResolveNativeCubeTexture(sourceLease,binding,sourceSubmission);
 		};
-		auto pbrBRDF=impl->pbrSource.Prepare(lease,NativePBRKind::BRDF,pbrImages);
-		auto pbrEnvironment=impl->pbrSource.Prepare(lease,NativePBRKind::Environment,pbrImages);
+		auto pbrBRDF=impl->pbrSource.Prepare(lease,NativePBRKind::BRDF,pbrImages,*options.pbrDeclarations);
+		auto pbrEnvironment=impl->pbrSource.Prepare(lease,NativePBRKind::Environment,pbrImages,*options.pbrDeclarations);
 		result.reflectionFace=environment->Face();result.reflectionReady=environment->ReflectionReady();
 		result.unitBRDFWidth=512;result.unitBRDFGOption=1;
 		// SceneBridge reports warm-up/readiness transitions separately from missing consumers.
@@ -2524,6 +3129,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		for(const auto& owner:terrainMaterial.splatNormals)if(owner)sources.insert(owner->sourcePath);
 		result.materialSources.assign(sources.begin(),sources.end()); result.materialDependenciesPending.assign(pending.begin(),pending.end());
 		impl->Pipelines(lease, layer.pixelFormat, options.shaderValidation, result.shaderCompileMs);
+  const id<MTLComputePipelineState> normalPipeline=impl->normalPipeline;
 		for (id object : {id(impl->unitPipeline),id(impl->engineModelPipeline),id(impl->engineStandardShadowPipeline),id(impl->alphaPipeline),id(impl->shadowModelPipeline),id(impl->shadowTerrainPipeline),id(impl->normalPipeline),id(impl->waterUnitPipeline),id(impl->waterEnginePipeline),id(impl->waterColorCopyPipeline),id(impl->logicalColorCopyPipeline),id(impl->logicalDepthCopyPipeline),id(impl->library)}) lease.Retain(object);
 		for (unsigned presence = 0; presence < 2; ++presence)
 			for (id object : {id(impl->placementSamplePipelines[presence]),id(impl->engineStandardPipelines[presence]),id(impl->engineStandardAlphaPipelines[presence]),id(impl->waterStandardPipelines[presence]),id(impl->waterStandardAlphaPipelines[presence])}) lease.Retain(object);
@@ -2709,6 +3315,23 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    belowWaterScene=Buffer(lease.Device(),&below,sizeof(below),@"Original below-water model plane3");lease.AddAllocation(belowWaterScene);
    aboveWaterScene=Buffer(lease.Device(),&above,sizeof(above),@"Original above-water model plane3");lease.AddAllocation(aboveWaterScene);
   }
+  const auto waterPair=[&](NativeIdleResourcePool<M4WaterPair,2>& storage,uint32_t width,uint32_t height,MTLTextureUsage colorUsage){
+   const auto matches=[&](id<MTLTexture> texture,MTLPixelFormat format,MTLTextureUsage usage){
+    return texture&&texture.device==lease.Device()&&texture.width==width&&texture.height==height&&texture.pixelFormat==format&&
+     texture.sampleCount==1&&texture.textureType==MTLTextureType2D&&texture.storageMode==MTLStorageModePrivate&&(texture.usage&usage)==usage;
+   };
+   const auto depthUsage=MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget;
+   return storage.Acquire([&](const M4WaterPair& pair){return matches(pair.color,MTLPixelFormatRGBA8Unorm,colorUsage)&&matches(pair.depth,MTLPixelFormatDepth32Float,depthUsage);},[&]{
+    auto pair=std::make_shared<M4WaterPair>();
+    allocateTarget(pair->color,MTLPixelFormatRGBA8Unorm,width,height,colorUsage,false);
+    allocateTarget(pair->depth,MTLPixelFormatDepth32Float,width,height,depthUsage,false);
+    return pair;
+   },[&](const auto& pair){lease.AddAllocation(pair->color);lease.AddAllocation(pair->depth);});
+  };
+  auto waterAttachments=std::make_shared<M4WaterAttachments>();
+  waterAttachments->reflection=impl->waterReflection;waterAttachments->reflectionDepth=impl->waterReflectionDepth;
+  waterAttachments->refraction=impl->waterRefraction;waterAttachments->refractionDepth=impl->waterRefractionDepth;
+  waterAttachments->preColor=impl->preWaterColor;waterAttachments->preDepth=impl->preWaterDepth;
   if(bumpWaterActive){
    const auto& water=*frame.bumpWater;
    Require(logicalCopyMapping&&water.camera.viewport==frame.viewCamera.viewport&&
@@ -2716,8 +3339,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     water.screenTextureWidth==logicalCopyMapping->width&&water.screenTextureHeight==logicalCopyMapping->height&&
     water.material&&water.material->shaderViewport==water.camera.viewport,
     "Original water copy allocation/camera requires its same-frame logical resize reload");
-   allocateTarget(impl->preWaterColor,MTLPixelFormatRGBA8Unorm,water.screenTextureWidth,water.screenTextureHeight,MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite);
-   allocateTarget(impl->preWaterDepth,MTLPixelFormatDepth32Float,water.screenTextureWidth,water.screenTextureHeight,MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
+   waterAttachments->preOwner=waterPair(impl->preWaterStorage,water.screenTextureWidth,water.screenTextureHeight,MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite);
+   waterAttachments->preColor=waterAttachments->preOwner->color;waterAttachments->preDepth=waterAttachments->preOwner->depth;
   }
   if(legacyWaterActive&&frame.legacyWater->refraction){
    const auto& ref=*frame.legacyWater->refraction;
@@ -2731,12 +3354,13 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     auto& target=waterViews[i];target.source=(i==0?frame.waterScene->refraction:frame.waterScene->reflection).get();
     if(!target.source)continue;
     const bool reflected=i==1;
-    auto& color=reflected?impl->waterReflection:impl->waterRefraction;
-    auto& depth=reflected?impl->waterReflectionDepth:impl->waterRefractionDepth;
+    auto& color=reflected?waterAttachments->reflection:waterAttachments->refraction;
+    auto& depth=reflected?waterAttachments->reflectionDepth:waterAttachments->refractionDepth;
     uint32_t width=dynamicWaterActive?(reflected?512:frame.dynamicWater->material->refractionExtent):legacyWaterActive?512:(reflected?frame.bumpWater->settings.reflectionSize:frame.bumpWater->screenTextureWidth);
     uint32_t height=dynamicWaterActive?width:legacyWaterActive?512:(reflected?frame.bumpWater->settings.reflectionSize:frame.bumpWater->screenTextureHeight);
-    allocateTarget(color,MTLPixelFormatRGBA8Unorm,width,height,MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
-    allocateTarget(depth,MTLPixelFormatDepth32Float,width,height,MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
+    auto& pairOwner=reflected?waterAttachments->reflectionOwner:waterAttachments->refractionOwner;
+    pairOwner=waterPair(reflected?impl->waterReflectionStorage:impl->waterRefractionStorage,width,height,MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
+    color=pairOwner->color;depth=pairOwner->depth;
     // Original BumpWater FBOs own color and depth only.
     target.color=color;target.depth=depth;
     const auto& view=*target.source;
@@ -2775,7 +3399,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		std::unique_ptr<PreparedShield> shield;
 		if(frame.shieldDepthFrame){
 			const auto& depthFrame=*frame.shieldDepthFrame;
-			Require(impl->shieldPending==frame.shieldDepthFrame&&depthFrame.sourceDrawFrame==frame.sourceDrawFrame,"Shield depth plan is not this actual captured world draw");
+			Require(depthFrame.sealed&&depthFrame.submissionIdentity!=0&&depthFrame.sourceDrawFrame==frame.sourceDrawFrame&&depthFrame.camera.view==frame.viewCamera.view&&depthFrame.camera.projection==frame.viewCamera.projection&&depthFrame.camera.viewport==frame.viewCamera.viewport,"Shield depth plan is not this actual captured world draw");
 			const auto previousImage=[](const NativeShieldDepthVersion& version)->const ShieldDepthImage*{
 				if(!version.previous||!version.previous->backing)return nullptr;
 				auto backing=std::dynamic_pointer_cast<const NativeShieldDepthBacking>(version.previous->backing);
@@ -2803,8 +3427,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				}
 				modelPhases.push_back({phase.feature,first,modelDraws.size()-first,phase.clearBefore});
 			}
-			const auto& modelNames=OriginalNativeTextureContext().Geometry(NativeGeometryTextureRole::Models);
-			ModelDepthSource source{modelPhases,modelNames.Name(5)!=0,modelNames.Width(),modelNames.Height(),previousImage(depthFrame.models)};
+			const auto modelNames=modelGeometry();
+			ModelDepthSource source{modelPhases,modelNames.depthPresent,modelNames.width,modelNames.height,previousImage(depthFrame.models)};
 			modelGBuffer=impl->modelDepthGPU.Prepare(lease,frame.sourceDrawFrame,frame.viewCamera,result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
 				modelDraws,impl->library,options.shaderValidation,result.shaderCompileMs,&source,depthFrame.submissionIdentity);
 			if(depthFrame.models.Changed()){Require(modelGBuffer&&depthFrame.models.backing,"Published model depth has no actual native producer");FulfillShieldDepthBacking(*depthFrame.models.backing,modelGBuffer->Image());}
@@ -2813,12 +3437,11 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		}
 
 		Require(frame.mapTextures && frame.mapTextures->sourceDrawFrame==frame.sourceDrawFrame,"Original map publication is not this source draw");
-		impl->normalsEncoded=std::make_shared<bool>(impl->normalsReady);
 		const auto normalObject=frame.mapTextures->images[0];
 		auto normalBacking=normalObject?std::dynamic_pointer_cast<const NativeMapTextureBacking>(normalObject->backing):nullptr;
 		Require(normalBacking && normalBacking->heights==frame.terrain.heights,"Original normal texture and terrain do not share the retained height cache");
-		if(!normalBacking->Resource()){auto actual=std::make_shared<Impl::MapImage>();actual->texture=impl->terrainNormals;actual->completed=impl->normalsReady;normalBacking->Fulfill(std::move(actual));}
-		else {auto actual=std::dynamic_pointer_cast<const Impl::MapImage>(normalBacking->Resource());Require(actual && actual->texture==impl->terrainNormals,"Original normal allocation was replaced without a new source version");}
+		if(!normalBacking->Resource())normalBacking->Fulfill(normalResource);
+		else {auto actual=std::dynamic_pointer_cast<const Impl::MapImage>(normalBacking->Resource());Require(actual && actual==normalResource && actual->texture==normalResource->texture,"Original normal allocation was replaced without a new source version");}
 		// Original height is a retained R32F corner image; reuse the minimap
 		// owner's upload independently of terrain shading selection.
 		const auto heightObject=frame.mapTextures->images[1];
@@ -2840,8 +3463,10 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 					buffers.push_back({piece.vertices,piece.indices,piece.count});
 				}return buffers;
 			};
+  std::optional<ModelTypeFactsScope> modelTypeFacts;
+  if(ModelTypeFactsScope::Wanted())modelTypeFacts.emplace(lease,sourceSubmission);
 			const auto sourceImages=[&](RuntimeLease& sourceLease,const NativeCUSTextureBinding& binding,unsigned){
-				return impl->OriginalModelImage(sourceLease,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs);
+				return impl->OriginalModelImage(sourceLease,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs,modelTypeFacts?&*modelTypeFacts:nullptr);
 			};
   std::vector<NativeWorldAttachmentClear> shadowClears;
   if(frame.luaWorldDrawFrame){
@@ -2893,7 +3518,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     Require(!lua->ssao||lua->ssao->draws.empty(),"Original shadow Lua SSAO needs its actual named-target command consumer");
    }
    originalShadow=PrepareOriginalShadowSource(lease,frame.originalShadow,frame.luaWorldDrawFrame,impl->cusSourceGPU,impl->originalShadowGPU,impl->originalShadowParticlesGPU,
-    sourceGeometry,sourceImages,shadowClears,frame.sourceDrawFrame,sourceSubmission,options.shaderValidation,result.shaderCompileMs);
+    sourceGeometry,sourceImages,shadowClears,frame.sourceDrawFrame,sourceSubmission,options.shaderValidation,result.shaderCompileMs,options.preparedShadowTerrain);
   }else {
    Require(shadowClears.empty(),"Common shadow clears lost their original named source frame");
    if(frame.luaWorldDrawFrame)for(const auto& draw:frame.luaWorldDrawFrame->draws)Require(draw.stage!=NativeWorldDrawStage::ShadowOpaque,
@@ -2921,6 +3546,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   const bool timeWorldPlan167=worldPlanDiagnostic167&&worldPlanDiagnosticSamples167<32&&frame.sourceDrawFrame%16==0;
   if(timeWorldPlan167)++worldPlanDiagnosticSamples167;
   NativeWorldDrawPlan167 preparedWorld167(frame.luaWorldDrawFrame,frame.sourceDrawFrame,timeWorldPlan167);
+  // Explicit opt-in only. This retained raw-source scan never visits selection
+  // metrics, providers or caches. Its destructor cancels/joins on every exit.
+  static const bool clippedFillPilot=[] {const char* value=std::getenv("BAR_NATIVE_CLIPPED_FILL_PRECOMPUTE");return value&&std::strcmp(value,"1")==0;}();
+  std::optional<NativeClippedFillPrecompute> clippedFill;
+  if(clippedFillPilot){
+   clippedFill.emplace(frame.luaWorldDrawFrame,[](const NativeWorldDrawCommand& draw){return worldPlan167::MainStage(draw.stage);},NativeClippedFillPrecompute::Limits{});
+   clippedFill->Start();
+  }
   if(const auto& original=mainGround.source->ground;original&&original->mapMRT){
    Require(original->deferred.has_value(),"Original map MRT has no completed source span");
    const auto& phase=original->mapMRT;const auto& span=*original->deferred;
@@ -2947,7 +3580,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    target.camera.viewport={0,0,int32_t(metadata.width),int32_t(metadata.height)};
    owners->terrain=impl->terrainSourceGPU.Prepare(lease,original,target,
     [&](RuntimeLease& l,const NativeCUSTextureBinding& b,unsigned,id<MTLSamplerState> sampler){
-     return impl->OriginalTerrainImage(l,b,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
+     return impl->OriginalTerrainImage(l,terrainMap,b,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
     },options.shaderValidation,result.shaderCompileMs);
    owners->clears=PrepareTerrainGroundClears(lease,mainGround.mapClearSource,target,options.shaderValidation,result.shaderCompileMs);
    const auto generic=preparedWorld167.StageWhere(NativeWorldDrawStage::Ground,[&](const auto& draw){return span.Contains(draw.sequence);});
@@ -2964,7 +3597,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
      "Original deferred map-edge belongs to another Map MRT/callback span");
     auto images=[&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned){
      auto sampler=impl->screenGPU.PrepareSampler(l,ui::NativeUITextureHistory::DescribeSampler(binding));
-     return impl->OriginalTerrainImage(l,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
+     return impl->OriginalTerrainImage(l,terrainMap,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
     };
     auto prepared=impl->mapEdgeGPU.PrepareDeferred(lease,draw,target,images,options.shaderValidation,result.shaderCompileMs);
     Require(bool(prepared),"Original deferred map-edge has no paired same-target consumer");
@@ -3007,7 +3640,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				frame.opaqueModelFrame,actualTarget,sourceGeometry,sourceImages,frame.sourceDrawFrame,sourceSubmission,
 				options.shaderValidation,result.shaderCompileMs,
     !offscreenSource&&!options.readback&&options.presentWorld?
-     &OriginalNativeTextureContext().Registry():nullptr);
+     (mrtFrontier?&*mrtFrontier:nullptr):nullptr);
 		}
 		for(size_t slot=0;slot<frame.alphaModelFrames.size();++slot){
 			const auto& source=frame.alphaModelFrames[slot];
@@ -3037,13 +3670,13 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    view.initialClear=PrepareTerrainGroundClears(lease,view.initialClearSource,actualTarget,options.shaderValidation,result.shaderCompileMs);
    Require(view.source->drawGround==bool(view.source->groundSource),"Original water ground invocation and retained source disagree");
    if(const auto& ground=view.source->groundSource){
-    Require(ground->sourceDrawFrame==frame.sourceDrawFrame&&ground->contextGeneration==OriginalNativeTextureContext().Registry().ContextGeneration()&&
+    Require(ground->sourceDrawFrame==frame.sourceDrawFrame&&ground->contextGeneration==contextGeneration()&&
      ground->stage==(view.source->pass==NativeWaterScenePass::Reflection?NativeWorldDrawStage::WaterReflection:NativeWorldDrawStage::WaterRefraction),
      "Original water ground source belongs to another draw/context/stage");
     Require(view.source->groundCUS&&view.source->groundLua,"Original water ground lost its same-invocation callback owners");
     view.groundTerrain=impl->terrainSourceGPU.Prepare(lease,ground,actualTarget,
      [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned,id<MTLSamplerState> sampler){
-      return impl->OriginalTerrainImage(l,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
+      return impl->OriginalTerrainImage(l,terrainMap,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
      },options.shaderValidation,result.shaderCompileMs);
     view.groundCUS=impl->cusSourceGPU.Prepare(lease,view.source->groundCUS,actualTarget,sourceImages,options.shaderValidation,result.shaderCompileMs);
     view.groundClears=PrepareTerrainGroundClears(lease,view.groundClearSource,actualTarget,options.shaderValidation,result.shaderCompileMs);
@@ -3058,8 +3691,18 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				alpha,actualTarget,sourceGeometry,sourceImages,frame.sourceDrawFrame,sourceSubmission,options.shaderValidation,result.shaderCompileMs);
   }
 		cpuPhase.Mark(2);preparationDetail.Mark(3);
+		const bool cloudDraw=frame.luaVolumetricCloudFrame&&!frame.luaVolumetricCloudFrame->draws.empty();
+  const bool orderedPresentation=options.heldSourceDraw&&options.deferredCompleted&&
+    !options.readback&&!impl->screenContinuation&&mainSamples==1&&frame.unsupported.empty()&&
+    !bumpWaterActive&&!dynamicWaterActive&&!legacyWaterActive&&!cloudDraw;
+  static const bool waterQueue=[] {const char* v=std::getenv("BAR_NATIVE_WATER4_READONLY_QUEUE");return v&&std::string_view(v)=="1";}();
+  static const bool waterCensus=[] {const char* v=std::getenv("BAR_NATIVE_WATER4_READONLY_CENSUS");return v&&std::string_view(v)=="1";}();
+  const bool waterCandidate=(waterQueue||waterCensus)&&bumpWaterActive&&options.heldSourceDraw&&options.deferredCompleted&&
+    !options.readback&&!impl->screenContinuation&&mainSamples==1&&frame.unsupported.empty()&&!dynamicWaterActive&&!legacyWaterActive&&!cloudDraw;
+
 		std::shared_ptr<metal4::PreparedScreenFrame> screen;
 		if (options.screenUI != nullptr) {
+   rankAtlasBorrow::ScreenPresentation rankAtlasScreen(orderedPresentation && !offscreenSource && options.allowPrepareReady);
 			screen = impl->screenGPU.Prepare(lease, *options.screenUI, result.surface.renderWidth, result.surface.renderHeight,
 				logicalWidth, logicalHeight, layer.pixelFormat, options.shaderValidation, result.shaderCompileMs,
 				MTLPixelFormatDepth32Float, MTLPixelFormatStencil8,mainSamples);
@@ -3073,7 +3716,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    overlays = impl->overlayGPU.Prepare(lease, mainDraws, impl->screenGPU, screen.get(), frame.viewCamera,
 				result.surface.renderWidth, result.surface.renderHeight, logicalWidth, logicalHeight,
 				layer.pixelFormat, MTLPixelFormatDepth32Float, MTLPixelFormatStencil8, options.shaderValidation, result.shaderCompileMs,false,mainSamples,false,
-    [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned){return impl->OriginalModelImage(l,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs);});
+    [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned){return impl->OriginalModelImage(l,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs);},clippedFill?&*clippedFill:nullptr);
 		}
 		if(frame.luaWorldDrawFrame && waterActive)for(auto& view:waterViews)if(view.source){
    const auto stage=view.source->pass==NativeWaterScenePass::Reflection?NativeWorldDrawStage::WaterReflection:NativeWorldDrawStage::WaterRefraction;
@@ -3193,14 +3836,13 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    separateLineOwners[source.stage==NativeWorldDrawStage::Ground?4:5]=ground.overlays;
    if(const auto& actual=source.ground){
     Require(source.cus&&source.lua&&actual->sourceDrawFrame==frame.sourceDrawFrame&&actual->stage==source.stage&&
-     actual->contextGeneration==OriginalNativeTextureContext().Registry().ContextGeneration(),
+     actual->contextGeneration==contextGeneration(),
      "Original main/IBL ground lost its same-invocation program/callback owners");
     ground.terrain=impl->terrainSourceGPU.Prepare(lease,actual,target,
      [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned,id<MTLSamplerState> sampler){
-      return impl->OriginalTerrainImage(l,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
+      return impl->OriginalTerrainImage(l,terrainMap,binding,sourceSubmission,sampler,options.shaderValidation,result.shaderCompileMs);
      },options.shaderValidation,result.shaderCompileMs);
-    auto forwardCUS=std::make_shared<NativeCUSSourceFrame>(*source.cus);
-    if(actual->deferred)std::erase_if(forwardCUS->draws,[&](const auto& draw){return actual->deferred->Contains(draw.sequence);});
+    auto forwardCUS=actual->deferred?SelectNativeCUSSourceFrame(*source.cus,[&](const auto& draw){return !actual->deferred->Contains(draw.sequence);}):source.cus;
     ground.cus=impl->cusSourceGPU.Prepare(lease,forwardCUS,target,sourceImages,options.shaderValidation,result.shaderCompileMs);
     ground.clears=PrepareTerrainGroundClears(lease,ground.clearSource,target,options.shaderValidation,result.shaderCompileMs);
     prepareWaterLua(*ground.ordered,source.lua,source.viewCamera,target.width,target.height,target.logicalWidth,target.logicalHeight,
@@ -3454,7 +4096,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		if (frame.luaBlueprintFrame) {
 			blueprint = impl->blueprintGPU.Prepare(lease,*frame.luaBlueprintFrame,frame.viewCamera,
 				result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
-				layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,mainSamples,*impl->standardTerrainGPU,impl->heightOwner);
+				layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,mainSamples,*impl->standardTerrainGPU,normalResource->cornerSource);
 			for (const auto& draw: frame.luaBlueprintFrame->models) result.luaBlueprintModels += draw.submissions.size();
 			for (const auto& draw: frame.luaBlueprintFrame->outlines) result.luaBlueprintOutlines += draw.instanceCount;
 			result.luaBlueprintStencilClears = frame.luaBlueprintFrame->clears.size();
@@ -3477,7 +4119,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			// Original Shadows=0 allocates/clears a real1x1 depth FBO. The
 			// existing same-submit native shadow pass preserves that lifetime.
 			images.images[3]={impl->shadowDepth,shadowSampler,true};
-			images.images[4]={impl->terrainNormals,heightSampler,false};
+			images.images[4]={normalResource->texture,heightSampler,false};
 			gameDecals=impl->gameDecalGPU.Prepare(lease,*frame.luaGameDecalFrame,images,frame.viewCamera,
 				result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
 				impl->screenGPU,screen.get(),layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,mainSamples,options.shaderValidation,result.shaderCompileMs);
@@ -3495,7 +4137,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		// from later World, then merge within each stage before any GPU work.
 		std::unique_ptr<PreparedPlacementGrid> placementGrid;
         PlacementGridHeight128 placementHeights;
-        if(frame.placementFrame&&!frame.placementFrame->grids.empty()){auto h=impl->standardTerrainGPU->PrepareHeight(lease,impl->heightOwner);placementHeights={h->source,h->texture};}
+        if(frame.placementFrame&&!frame.placementFrame->grids.empty()){auto h=impl->standardTerrainGPU->PrepareHeight(lease,normalResource->cornerSource);placementHeights={h->source,h->texture};}
 		if(frame.placementFrame)placementGrid=impl->placementGPU.Prepare(lease,*frame.placementFrame,frame.viewCamera,
 			result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
 			layer.pixelFormat,impl->stencil.pixelFormat,options.shaderValidation,result.shaderCompileMs,mainSamples,placementHeights);
@@ -3565,9 +4207,12 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,layer.pixelFormat,
    impl->depth.pixelFormat,impl->stencil.pixelFormat,options.shaderValidation,result.shaderCompileMs,mainSamples);
 
+  static const bool grassBoundaryEnabledS01=[](){const char* v=std::getenv("BAR_NATIVE_GRASS_BOUNDARY_S01");return v&&std::strcmp(v,"1")==0;}();
+  const auto grassShadowS01=frame.originalShadow&&frame.originalShadow->textures?
+   frame.originalShadow->textures->depth.backing:std::shared_ptr<const NativeShadowTextureBacking>{};
   auto grass=impl->grassGPU.Prepare(lease,preparedWorld167.Family(NativeWorldFamily167::Grass),frame.sourceDrawFrame,frame.viewCamera,
    result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
-   [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned slot){return impl->OriginalModelImage(l,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs);},
+   [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned slot){return impl->OriginalGrassImageS01(l,binding,slot,sourceSubmission,options.shaderValidation,result.shaderCompileMs,grassBoundaryEnabledS01,grassShadowS01);},
    layer.pixelFormat,impl->depth.pixelFormat,impl->stencil.pixelFormat,options.shaderValidation,result.shaderCompileMs,mainSamples);
 
   auto resourceSpots=impl->resourceSpotsGPU.Prepare(lease,preparedWorld167.Family(NativeWorldFamily167::ResourceSpots),frame.sourceDrawFrame,frame.viewCamera,
@@ -3716,6 +4361,9 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		const auto acquireStart = Clock::now();
 		id<CAMetalDrawable> drawable=nil;id<MTLTexture> sceneColor=nil;
 		if(!offscreenSource){
+			// Unknown texture producers and continuation/control paths keep
+			// their original submit/retire boundary.
+			lease.PrepareDeferredDrawable(orderedPresentation,frame.simulationFrame);
 			{NativeSubmissionTraceDrawableScope trace(&lease);
 			 drawable=[layer nextDrawable];}
 			if(drawable==nil){result.status=Metal4PresentationStatus::DrawableUnavailable;if(!requiresSource)return result;offscreenSource=true;}
@@ -3727,23 +4375,30 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		// The original serialized RuntimeLease still retires storage before reuse.
 		static const bool finalColorStageRequested=[] {const char* p=std::getenv("BAR_NATIVE_FINAL_COLOR_STAGE");return p&&p[0]=='1'&&p[1]==0;}();
 		const bool finalColorStage=finalColorStageRequested&&!offscreenSource&&drawable&&mainSamples==1;
-		if(offscreenSource||finalColorStage){
+		static const bool ownedFinalColor = [] {
+			const char* value = std::getenv("BAR_NATIVE_EXPERIMENT_OWNED_FINAL_COLOR");
+			return value && value[0] == '1' && value[1] == '\0';
+		}();
+		if (finalColorStage && ownedFinalColor) {
+			impl->mainStorage.BindStagedPresentationColor(lease, *mainAttachments);
+		} else if (offscreenSource || finalColorStage) {
 			if(!impl->offscreenSourceColor || impl->offscreenSourceColor.width!=result.surface.renderWidth || impl->offscreenSourceColor.height!=result.surface.renderHeight || impl->offscreenSourceColor.pixelFormat!=layer.pixelFormat){
 				auto descriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:layer.pixelFormat width:result.surface.renderWidth height:result.surface.renderHeight mipmapped:NO];descriptor.storageMode=MTLStorageModePrivate;descriptor.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
 				auto image=[lease.Device()newTextureWithDescriptor:descriptor];Require(image!=nil,"Cannot allocate actual offscreen source-frame color");impl->offscreenSourceColor=image;
 			}
 			sceneColor=impl->offscreenSourceColor;
+			mainAttachments->BindDestination(lease,sceneColor);
+		} else {
+			mainAttachments->BindDestination(lease,sceneColor);
 		}
-		mainAttachments->BindDestination(lease,sceneColor);
 		if(finalColorStage)mainAttachments->PrepareFinalDestination(lease,drawable.texture);
 		static bool reportedFinalColorStage=false;
 		if(!reportedFinalColorStage&&!offscreenSource){LOG("[NativeFinalColorStage] active=%d samples=%u present_order_original=1 width=%u height=%u",int(finalColorStage),mainSamples,result.surface.renderWidth,result.surface.renderHeight);reportedFinalColorStage=true;}
 
 		sceneColor=mainAttachments->Color();
 		std::shared_ptr<PreparedScreenFrame> presentationMargins;
-		if(!offscreenSource && drawable && globalRendering->fullScreen && !globalRendering->dualScreenMode) {
-			const ScreenScissor safe{globalRendering->viewPosX,globalRendering->viewPosY,
-				uint32_t(globalRendering->viewSizeX),uint32_t(globalRendering->viewSizeY)};
+		if(!offscreenSource && drawable && presentation.drawMargins) {
+			const auto& safe=presentation.safeViewport;
 			presentationMargins=impl->screenGPU.PreparePresentationMargins(lease,safe,
 				result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
 				layer.pixelFormat,options.shaderValidation,result.shaderCompileMs,mainSamples);
@@ -3815,6 +4470,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		}
 		std::shared_ptr<Impl::ScreenContinuation> continuation;
 		cpuPhase.Mark(6);
+		auto screenshot = DrawableScreenshot::Prepare(impl->screenGPU, lease, drawable, frame.sourceDrawFrame);
 		std::shared_ptr<PreparedScreenReadback> readback;
 		std::shared_ptr<bool> mainReadReady;
 		if(options.readback){
@@ -3865,7 +4521,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 					target.depth=MTLPixelFormatInvalid;target.stencil=MTLPixelFormatInvalid;
 					if(command.previous){
 						target.previous=impl->postprocessGPU.ResolveImage(lease,command.previous,consumer);
-						target.requirePreviousReadable=[owner=impl.get(),version=command.previous]{owner->postprocessGPU.RequireReadable(version);};
+						target.requirePreviousReadable=impl->postprocessGPU.CaptureReadability(command.previous);
 					}
 				}
 				auto images=[&](RuntimeLease& sourceLease,const NativeSensorPreviewImageInput& input,bool contents,NativePostprocessConsumer at){
@@ -3890,7 +4546,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   std::unique_ptr<PreparedLegacyWaterBump> legacyBump;
   std::unique_ptr<PreparedDynamicWater> dynamicSurface;
   if(dynamicWaterActive){
-   DynamicWaterSceneImages images{impl->waterReflection,impl->waterRefraction,true,true};
+   DynamicWaterSceneImages images{waterAttachments->reflection,waterAttachments->refraction,true,true};
    auto resolve=[&](const NativeCUSTextureBinding& binding){return impl->OriginalModelImage(lease,binding,sourceSubmission,options.shaderValidation,result.shaderCompileMs);};
    lease.RetirePreviousSubmission();
    dynamicSurface=impl->dynamicWaterGPU.Prepare(lease,frame.dynamicWater,images,resolve,layer.pixelFormat,mainSamples,options.shaderValidation,result.shaderCompileMs);
@@ -3902,7 +4558,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    CUSSourceImage shading;
    if(frame.legacyWater->refraction)shading=impl->OriginalModelImage(lease,frame.legacyWater->refraction->shading,sourceSubmission,options.shaderValidation,result.shaderCompileMs);
    lease.RetirePreviousSubmission();
-   legacySurface=impl->legacyWaterGPU.Prepare(lease,frame.legacyWater,impl->waterReflection,legacyBump->Texture(),legacyBump->FlipV(),layer.pixelFormat,mainSamples,options.shaderValidation,result.shaderCompileMs,std::move(shading),result.surface.renderHeight,sourceSubmission);
+   legacySurface=impl->legacyWaterGPU.Prepare(lease,frame.legacyWater,waterAttachments->reflection,legacyBump->Texture(),legacyBump->FlipV(),layer.pixelFormat,mainSamples,options.shaderValidation,result.shaderCompileMs,std::move(shading),result.surface.renderHeight,sourceSubmission);
   }
   if(basicWaterActive)basicSurface=impl->basicWaterGPU.Prepare(lease,frame.basicWater,layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,mainSamples);
   if(bumpWaterActive){
@@ -3910,9 +4566,9 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    BumpWaterSceneImages images;images.sourceDrawFrame=frame.sourceDrawFrame;
    images.renderWidth=result.surface.renderWidth;images.renderHeight=result.surface.renderHeight;
    images.shading={standardShade?standardShade->Shading():nil,false};
-   images.planarReflection={impl->waterReflection,true};
-   images.preWaterColor={water.settings.refraction>1?impl->waterRefraction:impl->preWaterColor,true};
-   images.preWaterDepth={impl->preWaterDepth,true};
+   images.planarReflection={waterAttachments->reflection,true};
+   images.preWaterColor={water.settings.refraction>1?waterAttachments->refraction:waterAttachments->preColor,true};
+   images.preWaterDepth={waterAttachments->preDepth,true};
    // Same-draw source owners supply the genuine transparent shadow and
    // original current-info images before the water leaf is prepared.
    if(water.shadows){
@@ -3924,8 +4580,17 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     images.info={worldInfo->Info(),false};
    }
    // BumpWater pins its recurrence predecessor and verifies real retirement at submit.
+   // Scene-local attachments must come from this draw's idle-owner pool,
+   // not the legacy raw scratch fallback. Rank-atlas borrow still sees the
+   // original (false for Water4) orderedPresentation predicate above.
+   const bool ownReflection=!water.settings.reflection||(waterAttachments->reflectionOwner&&waterAttachments->reflectionOwner->color==images.planarReflection.texture&&waterViews[1].source);
+   const bool ownRefraction=!water.settings.refraction||(water.settings.refraction>1?(waterAttachments->refractionOwner&&waterAttachments->refractionOwner->color==images.preWaterColor.texture&&waterViews[0].source):(waterAttachments->preOwner&&waterAttachments->preOwner->color==images.preWaterColor.texture));
+   const bool ownDepth=!water.settings.depthCopy||(waterAttachments->preOwner&&waterAttachments->preOwner->depth==images.preWaterDepth.texture);
+   const bool candidate=waterCandidate&&!offscreenSource&&drawable&&ownReflection&&ownRefraction&&ownDepth;
    waterSurface=impl->waterGPU.Prepare(lease,frame.bumpWater,images,layer.pixelFormat,MTLPixelFormatDepth32Float,
-    MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,mainSamples);
+    MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,mainSamples,candidate);
+   if(waterQueue&&candidate&&waterSurface->CanQueueSubmission())lease.AdmitDeferredGameFrame(frame.simulationFrame);
+
   }
   std::unique_ptr<PreparedGroundDecal> groundDecals;
   if(frame.groundDecals){
@@ -3933,15 +4598,22 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    Require(decals.sourceDrawFrame==frame.sourceDrawFrame && standardShade,"Original decal CPU/framebuffer generations differ");
    Require(decals.sampleCount==impl->depth.sampleCount,"Original decal MSAA requires matching actual terrain/main targets");
    GroundDecalSceneImages images;images.sourceDrawFrame=frame.sourceDrawFrame;
-   images.height={standardShade->Height(),false};images.normals={impl->terrainNormals,false};
+   images.height={standardShade->Height(),false};images.normals={normalResource->texture,false};
    const auto& base=terrainMaterial.standardShading->base;
    images.minimap={impl->screenGPU.PrepareImage(lease,base,ScreenSampler{},screen.get(),std::nullopt,retainTerrainImage).texture,base->flipV};
    images.terrainDepth={decals.highQuality?terrainSnapshot->SamplesImage():terrainSnapshot->SingleImage(),true};
+   images.depthCrop=crop;images.logicalExtent={logicalWidth,logicalHeight};images.renderExtent={result.surface.renderWidth,result.surface.renderHeight};
+   images.bottomAlignedTerrainSnapshotThisDraw=mainGround.source->groundInvoked &&
+    crop[0]==0 && (crop[1]&1u)==0 && crop[2]==mainAttachments->Depth().width &&
+    crop[1]+crop[3]==mainAttachments->Depth().height &&
+    logicalWidth==mainAttachments->Depth().width && logicalHeight==mainAttachments->Depth().height;
    Require(decals.sampleCount==mainSamples,"Original ground decal output count differs from the allocated main framebuffer");
    if(decals.shadows){Require(sampledShadowColor&&(frame.originalShadow||(shadowColor&&shadowColor->SourceDrawFrame()==frame.sourceDrawFrame)),"Original decals need this draw's real shadow-color producer");images.shadowDepth={impl->shadowDepth,true};images.shadowColor={sampledShadowColor,true};}
    images.fragmentToLogical={float(logicalWidth)/result.surface.renderWidth,-float(logicalHeight)/result.surface.renderHeight,0,float(logicalHeight)};
    groundDecals=impl->groundDecalGPU.Prepare(lease,frame.groundDecals,images,layer.pixelFormat,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,options.shaderValidation,result.shaderCompileMs,
     [&](RuntimeLease& lease,std::shared_ptr<const WorldTexture> source){return impl->Texture(lease,source);});
+   if(groundDecals->WantsDiagnosticReadback())
+        groundDecals->PrepareDiagnosticReadback(lease,mainAttachments->Depth().width,mainAttachments->Depth().height);
    result.groundDecalInstances=uint32_t(decals.instances->values.size());result.groundDecalAtlasDraws=groundDecals->AtlasDrawCount();
   }
   // World overlays and screen/RTT preparation share this named-image
@@ -3951,11 +4623,11 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		auto originalLifetime=[M4OriginalSourceLifetime new];
   originalLifetime->opaque=opaqueModels;originalLifetime->source=frame.opaqueModelFrame;originalLifetime->genesis=frame.genesisCUSFrame;
 		originalLifetime->alpha=alphaModels;
-  originalLifetime->waterSources=frame.waterScene;
+  originalLifetime->waterSources=frame.waterScene;originalLifetime->waterAttachments=waterAttachments;
   originalLifetime->shadow=originalShadow;originalLifetime->shadowSource=frame.originalShadow;
   originalLifetime->waterGround.push_back(overlays);
   for(const auto& lines:separateLineOwners)if(lines)originalLifetime->waterGround.push_back(lines);
-  originalLifetime->initialShadow=initialShadow;originalLifetime->commonCommands=frame.luaWorldDrawFrame;originalLifetime->reclaimFields=reclaimFields;originalLifetime->objectSpotlights=objectSpotlights;
+  originalLifetime->shieldSource=frame.shieldDepthFrame;originalLifetime->initialShadow=initialShadow;originalLifetime->commonCommands=frame.luaWorldDrawFrame;originalLifetime->reclaimFields=reclaimFields;originalLifetime->objectSpotlights=objectSpotlights;
   originalLifetime->grass=grass;originalLifetime->resourceSpots=resourceSpots;originalLifetime->sensorLOS=sensorLOS;
   originalLifetime->mainAttachments=mainAttachments;originalLifetime->terrainSnapshot=terrainSnapshot;
   originalLifetime->terrainImages=std::move(terrainImages);originalLifetime->screen=screen;originalLifetime->presentationMargins=presentationMargins;
@@ -3989,7 +4661,23 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    reflectionGround.initialClearSource.front().sequence==reflectionGround.source->initialClearSequence)
    AuthorizeCubeFaceOverwrite206(*environmentFrame.sourceCubeUpdate->backing,reflectionPass,
     reflectionGround.initialClearSource.front(),frame.sourceDrawFrame,sourceSubmission);
+  lease.RetainTerrainUniformSources220(mainGround.source?mainGround.source->ground:nullptr,
+   reflectionGround.source?reflectionGround.source->ground:nullptr);
   lease.Retain(originalLifetime);
+  // All six selected attachments and their lifetime have been prepared. Publish
+  // only this complete selection; later consumers use the captured bundle.
+  impl->waterReflection=waterAttachments->reflection;impl->waterReflectionDepth=waterAttachments->reflectionDepth;
+  impl->waterRefraction=waterAttachments->refraction;impl->waterRefractionDepth=waterAttachments->refractionDepth;
+  impl->preWaterColor=waterAttachments->preColor;impl->preWaterDepth=waterAttachments->preDepth;
+  if(const auto& pilot=lease.CUSSharedPreparation();pilot&&frame.sourceDrawFrame>=512){
+   static unsigned reports=0;
+   if(reports<8){++reports;const auto& c=pilot->counts;
+    LOG("[NativeSharedCUSPilot] draw=%llu submission=%llu prepare_calls=%llu candidate_draws=%llu pair_hits=%llu pair_misses=%llu admitted_pairs=%llu uncertified=%llu omitted_provider_calls=%llu omitted_caller_registration_calls=%llu scope=DrawPrepared_lease readiness_per_draw=1 argument_tables_shared=0",
+     (unsigned long long)frame.sourceDrawFrame,(unsigned long long)sourceSubmission,(unsigned long long)c.prepares,(unsigned long long)c.eligibleDraws,
+     (unsigned long long)c.hits,(unsigned long long)c.misses,(unsigned long long)c.admissions,(unsigned long long)c.uncertified,
+     (unsigned long long)c.omittedProviders,(unsigned long long)c.omittedRegistrations);
+   }
+  }
 		lease.AddAllocation(sceneColor); if(drawable)lease.Retain(drawable); cpuPhase.Mark(8); preparationDetail.Mark(10); lease.CommitResourcesWhileEncoding();
 		cpuPhase.Mark(9);preparationDetail.Mark(11);
 		WorldEncodingProbe176 encodingProbe(frame.sourceDrawFrame,!offscreenSource && !continuation && frame.simulationFrame>0);
@@ -4001,10 +4689,20 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    RuntimeLease& lease;bool began=false,retired=false;
    ~OriginalSubmissionFailure(){if(began&&!retired)lease.PoisonAfterBegin();}
   } originalSubmission{lease};
+  const auto refractionObject=frame.legacyWater&&frame.legacyWater->refraction?frame.legacyWater->refraction->copiedColor:nullptr;
+  const auto refractionOwner=refractionObject?std::dynamic_pointer_cast<const NativeLegacyRefractionBacking>(refractionObject->backing):nullptr;
+  Require(!refractionObject||bool(refractionOwner),"Refractive source Begin lost its exact copied-image owner");
 		id<MTL4CommandBuffer> command = lease.Begin("Actual engine terrain and current S3O unit poses to CAMetalLayer");
-  originalSubmission.began=true;impl->submittedOpaqueSource=frame.opaqueModelFrame;impl->activeSourceSubmission=sourceSubmission;
-  if(screen && options.screenUI)ui::GetRecorder().RecordTargetSubmission(options.screenUI->targetPasses,sourceSubmission,options.screenUI->postprocess);
+  originalSubmission.began=true;
+  if(refractionOwner)refractionOwner->MarkBegun(sourceSubmission);
+  if(options.beginReceipt)options.beginReceipt->MarkBegun(sourceSubmission);
+  impl->submittedOpaqueSource=frame.opaqueModelFrame;impl->activeSourceSubmission=sourceSubmission;
+  if(screen && options.screenUI)targetSubmissionBegan(sourceSubmission);
   if(options.submissionBegan)options.submissionBegan(sourceSubmission,options.screenUI?options.screenUI->postprocess.get():nullptr);
+  // This encode-work wall interval excludes Begin/notice callbacks and the
+  // later resource-commit/GPU waits. Driver/mutex stalls inside Encode remain
+  // possible: it is not a CPU-on-core utilization claim.
+  NativeCPUPhaseScope encodeWorkTrace(6,frame.simulationFrame);encodeWorkTrace.Draw(frame.sourceDrawFrame);
   const auto requireLogicalCopySource=[&]{
    Require(logicalCopyMapping.has_value(),"Logical copy lost its prepared source mapping");
    logicalCopyMapping->RequireSource(frame.sourceDrawFrame,mainAttachments->Generation(),
@@ -4032,10 +4730,10 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   };
 
 
-		impl->EncodePendingTextureMipmaps(command,sourceSubmission);
+		impl->EncodePendingTextureMipmaps(lease,command,sourceSubmission);
 		for(const auto& packet:sensorPreview)packet->EncodeDependencies(command);
 		for(const auto& image:originalLifetime->terrainImages)image.requireReadable();
-		impl->particlesGPU.EncodeAtlasImages(command,sourceSubmission);
+		impl->particlesGPU.EncodeAtlasImages(lease,command,sourceSubmission);
 		namedImageMipmaps->EncodeDependencies(command);
 		encodingProbe.Select(Family176::Effects);
 		if(groundDecals)groundDecals->EncodeDependencies(command);
@@ -4114,17 +4812,17 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    originalShadow->EndEncoding(command,shadowEncoder);shadowEncoder=nil;
   }
 		encodingProbe.Select(Family176::Other);
-		if(impl->reflectionWorldInfo)impl->reflectionWorldInfo->EncodeDependencies(command);
+		if(reflectionWorldInfo)reflectionWorldInfo->EncodeDependencies(command,sourceSubmission);
 		environment->EncodeDependencies(command);
 		if (standardShade) standardShade->EncodeDependencies(command);
-		if (!impl->normalsReady) {
+		if (!normalResource->Completed()) {
 			id<MTL4ComputeCommandEncoder> normals = [command computeCommandEncoder]; Require(normals != nil,"Cannot encode original terrain normal producer");
-			[arguments setAddress:impl->heights.gpuAddress atIndex:0]; [arguments setTexture:impl->terrainNormals.gpuResourceID atIndex:0];
-			[normals setComputePipelineState:impl->normalPipeline]; [normals setArgumentTable:arguments];
-			[normals dispatchThreads:MTLSizeMake(impl->terrainNormals.width,impl->terrainNormals.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+			[arguments setAddress:normalResource->cornerBuffer.gpuAddress atIndex:0]; [arguments setTexture:normalResource->texture.gpuResourceID atIndex:0];
+			[normals setComputePipelineState:normalPipeline]; [normals setArgumentTable:arguments];
+			[normals dispatchThreads:MTLSizeMake(normalResource->texture.width,normalResource->texture.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
 			[normals barrierAfterStages:MTLStageDispatch beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice]; [normals endEncoding];
 		}
-		*impl->normalsEncoded=true;
+		normalEpoch->DidEncode();
 		if (screen != nullptr) screen->EncodeDependencies(command);
 		encodingProbe.Select(Family176::Effects);
 		if (particles) particles->EncodeDependencies(command);
@@ -4134,7 +4832,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   encodingProbe.Select(Family176::Shadow);
   if(shadowColor){shadowColor->EncodeDependencies(command);shadowLua.Dependencies(command);}
   encodingProbe.Select(Family176::Other);
-  if(worldInfo)worldInfo->EncodeDependencies(command);
+  if(worldInfo)worldInfo->EncodeDependencies(command,sourceSubmission);
   encodingProbe.Select(Family176::Effects);
   if(grass)grass->EncodeDependencies(command);
   if(resourceSpots)resourceSpots->EncodeDependencies(command);
@@ -4161,8 +4859,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		if(shadowEnabled && (frame.shadow->generationBits&2u)){
 			[shadowEncoder setRenderPipelineState:impl->shadowTerrainPipeline];
 			[shadowEncoder setDepthBias:frame.shadow->terrainDepthBias slopeScale:frame.shadow->terrainSlopeBias clamp:0];
-			[arguments setAddress:impl->heights.gpuAddress atIndex:0];[arguments setAddress:uniformBuffer.gpuAddress+shadowTerrainOffset atIndex:1];
-			for(const auto& batch:impl->map.batches)if(batch.count){
+			[arguments setAddress:normalResource->cornerBuffer.gpuAddress atIndex:0];[arguments setAddress:uniformBuffer.gpuAddress+shadowTerrainOffset atIndex:1];
+			for(const auto& batch:terrainMap->batches)if(batch.count){
 				[arguments setAddress:batch.instances.gpuAddress atIndex:2];[shadowEncoder setArgumentTable:arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
 				[shadowEncoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:96 instanceCount:batch.count];++result.shadowTerrainDraws;
 			}
@@ -4225,6 +4923,13 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    id<MTL4RenderCommandEncoder> __strong& live;bool borrowed=false;
    ~BorrowedSceneFailure217(){if(borrowed&&live){[live endEncoding];live=nil;}}
   } borrowedScene217{encoder};
+  // Only the new Grass encoder is guarded; no ownership change for old passes.
+  // After partial encoding, close and let the existing lease poison/quarantine
+  // path retain all owners. Never replay/fall back after ending A.
+  struct GrassSplitFailureS01 {
+   id<MTL4RenderCommandEncoder> __strong& live;bool armed=false;
+   ~GrassSplitFailureS01(){if(armed&&live){[live endEncoding];live=nil;}}
+  } grassSplitFailureS01{encoder};
 #ifdef RECOIL_METAL4_LIVE_SCENE
   static bool reportedInitialLoad=false;
   if(!reportedInitialLoad){LOG("[NativeTBDR] initial_load_discard_mask=%u sourceDrawFrame=%llu",initialDiscard,
@@ -4257,8 +4962,12 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   const auto preserveModelPassState160=[&](
    id<MTL4RenderCommandEncoder> selectedEncoder,MTL4RenderPassDescriptor* selectedPass,
    MTLStages priorProducerStages,MTLStages priorQueueStages,bool reuseConsumer196){
-   // Keep every producer: intervening draws may publish new writes to later
-   // encoders. Keep the intra-encoder barrier below for current-pass hazards.
+   // The intervention admits only zero-draw forward/alpha phases or the
+   // MRT CPU-lifecycle proof. No GPU producer/consumer is added at this
+   // boundary, so keep the encoder WITHOUT an unsupported in-pass fragment
+   // wait. The next nonempty phase still takes the original full boundary.
+   if(!EmptyModelPassFusionInterventionEnabled()){
+   // Keep every producer on the historical broad-continuation path.
    [selectedEncoder barrierAfterStages:priorProducerStages beforeQueueStages:priorQueueStages visibilityOptions:MTL4VisibilityOptionDevice];
    if(!reuseConsumer196){coveredConsumerEncoder196=nil;coveredConsumerQueueStages196=0;}
    else if(coveredConsumerEncoder196!=selectedEncoder){
@@ -4272,6 +4981,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     if(reuseConsumer196)coveredConsumerQueueStages196|=priorQueueStages;
    }
    [selectedEncoder barrierAfterEncoderStages:MTLStageVertex|MTLStageFragment beforeEncoderStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+   }
    // The removed new encoder formerly reset these dynamic states. Keep that
    // local reset, including empty/culled phases; the next real draw binds its
    // own pipeline, depth state and argument table as in the original path.
@@ -4369,15 +5079,72 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    if(mainGround.mapMRT)++result.mapGBufferDepthPasses;
    result.terrainDraws=uint32_t(mainGround.terrain->EncodedDrawCount());
   }
+  static const bool combined220=[](){const char* v=std::getenv("BAR_NATIVE_COMBINED_OVERLAP220");return v&&std::strcmp(v,"1")==0;}();
+  const auto localDraws220=[](const auto& draws){return std::all_of(draws.begin(),draws.end(),[](const auto& d){
+   return d.kind==LuaDrawKind::ReclaimField||d.kind==LuaDrawKind::ResourceSpots||d.kind==LuaDrawKind::MapEdge||d.kind==LuaDrawKind::UnitPrimitive;
+  });};
+  bool scopedPair220=combined220&&mainAttachments->Samples()==1&&mainGround.source->groundInvoked&&
+   !terrainCopyCoordinates&&terrainSnapshot->SingleImage()&&!terrainSnapshot->SamplesImage()&&
+   (!modelGBuffer||!modelGBuffer->RequiresEncode())&&localDraws220(preDecalDraws)&&localDraws220(preUnitDraws)&&
+   opaqueModels&&opaqueModels->CanScopeFirstPair220()&&opaquePostDeferredDraws.size()>=2&&opaquePostDeferredDraws[0].empty();
+  if(scopedPair220){originalLifetime->combinedFence220=[lease.Device() newFence];if(!originalLifetime->combinedFence220)scopedPair220=false;}
+  const auto classifyGrassPrefixS01=[](const LuaDraw& draw){
+   switch(draw.kind){
+    case LuaDrawKind::Grass:return GrassBoundaryDrawS01::Grass;
+    // Fixed vertex/fragment programs only: sampled/constant inputs and scene
+    // attachment outputs, no shader storage write/atomic/indirect dispatch.
+    case LuaDrawKind::ResourceSpots:case LuaDrawKind::Commands:case LuaDrawKind::UnitPrimitive:
+     return GrassBoundaryDrawS01::AttachmentOnly;
+    default:return GrassBoundaryDrawS01::Unknown;
+   }
+  };
+  const size_t firstGrassS01=GrassSuffixS01(preUnitDraws,classifyGrassPrefixS01);
+  const std::array<id<MTLTexture>,3> grassAttachmentsS01{
+   mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil()};
+  const GrassOpaqueEndS01 grassEndS01{bool(modelGBuffer),bool(opaqueModels),
+   opaqueModels?opaqueModels->PhaseCount():0,
+   opaqueModels&&opaqueModels->PhaseCount()&&opaqueModels->IsDeferredPhase(0),pass165Enabled};
+  const uint32_t grassEndRejectS01=GrassOpaqueEndRejectionsS01(grassEndS01);
+  // Reason bits are exactly the admission predicates, not a second, looser
+  // diagnostic gate. The producer/storage checks remain in PreparedGrass.
+  uint32_t grassPlanRejectS01=grassBoundaryEnabledS01?0u:1u;
+  if(grassBoundaryEnabledS01){
+   if(!grass)grassPlanRejectS01|=2;
+   if(!groundDecals)grassPlanRejectS01|=4;
+   if(firstGrassS01==NoGrassBoundaryS01)grassPlanRejectS01|=8;
+   if(grassEndRejectS01)grassPlanRejectS01|=16;
+   if(!mainGround.source->groundInvoked||terrainCopyCoordinates||!terrainSnapshot->SingleImage()||terrainSnapshot->SamplesImage())grassPlanRejectS01|=32;
+   if(scopedPair220)grassPlanRejectS01|=64;
+   if(offscreenSource||continuation)grassPlanRejectS01|=128;
+   if(borrowedScene217.borrowed||!loadedMainPass165())grassPlanRejectS01|=256;
+   if(!std::all_of(preDecalDraws.begin(),preDecalDraws.end(),[](const auto& draw){return draw.kind==LuaDrawKind::GameDecal;}))grassPlanRejectS01|=512;
+  }
+  const bool grassPlanS01=grassPlanRejectS01==0;
+  // Capture BEFORE the existing snapshot. The only subsequent A work admitted
+  // above is GameDecal, GroundDecal, fixed GroundFlashes/Sky and this prefix.
+  // All external writes stay in the exact three non-aliased main attachments.
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  static const bool grassProbeS01=[](){const char* v=std::getenv("BAR_NATIVE_GRASS_BOUNDARY_S01_PROBE");return v&&std::strcmp(v,"1")==0;}();
+  static unsigned grassProbeMaskS01=0;
+  const unsigned grassProbeBitS01=grassProbeS01&&grassBoundaryEnabledS01?GrassDiagnosticSampleS01(frame.simulationFrame,grass&&grass->DrawCount()!=0):0;
+  if(grassProbeBitS01&&!(grassProbeMaskS01&grassProbeBitS01)&&grass)grass->EnableBoundaryDiagnosticsS01();
+#endif
+  const bool grassCheckpointS01=grassPlanS01&&grass->CaptureBoundaryCheckpointS01(sourceSubmission,grassAttachmentsS01);
+  bool grassSplitS01=false;
 		[encoder endEncoding];
   if(mainGround.source->groundInvoked){
-   terrainSnapshot->Encode(command);
+   terrainSnapshot->EncodeScopedVertex220(command,scopedPair220,originalLifetime->combinedFence220);
+   if(groundDecals)groundDecals->EncodeWorldPositions(command);
    // Resample the immutable terrain-only snapshot now, never a later main
    // depth resolve after units, below-water objects, or water have written.
    if(terrainCopyCoordinates)encodeLogicalDepth(terrainSnapshot->SingleImage(),particleTerrainDepth,terrainCopyCoordinates);
   }
 		pass.colorAttachments[0].loadAction=MTLLoadActionLoad;pass.depthAttachment.loadAction=MTLLoadActionLoad;pass.stencilAttachment.loadAction=MTLLoadActionLoad;
-		encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot restore original world attachments after terrain-depth producer");setupViewport();
+		encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot restore original world attachments after terrain-depth producer");
+  // Preserve the whole callback pass, including inherited non-snapshot reads.
+  if(scopedPair220)[encoder waitForFence:originalLifetime->combinedFence220 beforeEncoderStages:MTLStageVertex];
+  setupViewport();
+  id<MTL4RenderCommandEncoder> const grassPrefixEncoderS01=encoder;
 		auto encodeLuaDraws = [&](const std::vector<LuaDraw>& draws, bool preUnit, bool preDecals=false) {
 			WorldEncodingProbe176::Scope effectScope(encodingProbe,Family176::Effects);
    // Only the fixed main-world providers are admitted. Prepared packet indices
@@ -4425,7 +5192,31 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    bool probeThis217=false;
    uint64_t probeNext217=0;id<MTL4RenderCommandEncoder> __unsafe_unretained probeEncoder217=nil;
 #endif
+   static const bool distortionPassMerge=[] {
+    const char* value=std::getenv("BAR_NATIVE_DISTORTION_PASS_MERGE");
+    return value&&std::strcmp(value,"1")==0;
+   }();
+   size_t mergedDistortionRemaining=0;
 			for (const auto& draw: draws) {
+    if(mergedDistortionRemaining){--mergedDistortionRemaining;continue;}
+    if(grassCheckpointS01&&!grassSplitS01&& &draws==&preUnitDraws&&
+     &draw==&preUnitDraws[firstGrassS01]&&encoder==grassPrefixEncoderS01&&
+     !borrowedScene217.borrowed&&loadedMainPass165()&&
+     grass->CanSplitBoundaryS01(sourceSubmission,grassAttachmentsS01)){
+     // Preserve attachment load/blend/depth/stencil order. Earlier producer
+     // F|Dispatch|Blit -> snapshot Blit -> all subsequent Vertex remains intact.
+     // Do not route this through the generic F|Blit -> V|F resume below.
+     [encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+     [encoder endEncoding];encoder=nil;
+     encoder=[command renderCommandEncoderWithDescriptor:pass];
+     grassSplitFailureS01.armed=true;
+     Require(encoder!=nil,"Cannot open preserved Grass S01 attachments");
+     [encoder barrierAfterQueueStages:MTLStageFragment beforeStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+     // Every Grass draw below rebinds raster, PSO, depth and argument table.
+     // Model consumer coverage belongs to a particular encoder identity.
+     coveredConsumerEncoder196=nil;coveredConsumerQueueStages196=0;
+     grassSplitS01=true;
+    }
     const bool commandLevel=(draw.kind==LuaDrawKind::Blockout&&blockout->IsDepthPass(draw.index))||draw.kind==LuaDrawKind::ScreenTarget||draw.kind==LuaDrawKind::Bloom||draw.kind==LuaDrawKind::Distortion||draw.kind==LuaDrawKind::SourceCopy||draw.kind==LuaDrawKind::VolumetricCloud||draw.kind==LuaDrawKind::SensorPreviewTarget;
     if(!commandLevel&&encoder==nil){encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot resume actual scene for ordered Lua draw");[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];}
     if(!commandLevel)setupViewport();
@@ -4464,6 +5255,24 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
      case LuaDrawKind::Distortion:
       Require(distortions!=nullptr,"Original Distortion has no paired source operation consumer");
       if(encoder){[encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;}
+      if(distortionPassMerge&& &draws==&laterWorldDraws&&!offscreenSource&&!continuation){
+       const size_t ordinal=size_t(&draw-draws.data());
+       const auto adjacent=[&](size_t offset){
+        const auto& next=draws[ordinal+offset];
+        return next.kind==LuaDrawKind::Distortion&&next.index==draw.index+offset&&
+         next.sequence>=draw.sequence&&next.sequence-draw.sequence==offset&&
+         next.index<distortions->DrawCount()&&distortions->SequenceAt(next.index)==next.sequence;
+       };
+       const size_t remaining=draws.size()-ordinal;
+       if(remaining>=2&&adjacent(0)&&adjacent(1)&&distortions->AccumulationCount(draw.index,2)){
+        size_t contiguous=2;
+        while(contiguous<remaining&&adjacent(contiguous))++contiguous;
+        if(const size_t consumed=distortions->TryEncodeAccumulation(draw.index,contiguous,command)){
+         mergedDistortionRemaining=consumed-1;
+         break;
+        }
+       }
+      }
       distortions->EncodeDraw(draw.index,command);break;
      case LuaDrawKind::Bloom:
       Require(bloom!=nullptr,"Original Bloom command has no prepared producer");
@@ -4590,6 +5399,26 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		setupViewport();environment->EncodeSky(encoder,false);if(environmentFrame.drawSky&&environmentFrame.sky->kind!=NativeSkyKind::OriginalNull)++result.skyDraws;
 
 		encodeLuaDraws(preUnitDraws,true);
+  if(grassSplitS01)Require(!modelGBuffer&&opaqueModels&&opaqueModels->PhaseCount()&&
+   opaqueModels->IsDeferredPhase(0)&&!pass165Enabled,"Grass S01 lost its existing first opaque MRT boundary");
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  static bool grassReportedS01=false,grassFallbackReportedS01=false;
+  if(grassBoundaryEnabledS01&&frame.sourceDrawFrame>=300&&
+   ((grassSplitS01&&!grassReportedS01)||(!grassSplitS01&&!grassFallbackReportedS01))){
+   LOG("[NativeGrassBoundaryS01] source_frame=%llu submission=%llu plan=%u checkpoint=%u split=%u grass_draws=%zu preserved_order=1 producer_waits_unchanged=1",
+    static_cast<unsigned long long>(frame.sourceDrawFrame),static_cast<unsigned long long>(sourceSubmission),
+    unsigned(grassPlanS01),unsigned(grassCheckpointS01),unsigned(grassSplitS01),grass?grass->DrawCount():0);
+   if(grassSplitS01)grassReportedS01=true;else grassFallbackReportedS01=true;
+  }
+  if(grassProbeBitS01&&!(grassProbeMaskS01&grassProbeBitS01)){
+   grassProbeMaskS01|=grassProbeBitS01;
+   const auto read=grass?grass->BoundaryDiagnosticS01():GrassReadDiagnosticS01{};
+   LOG("[NativeGrassBoundaryS01ROI] simulation=%llu source_frame=%llu submission=%llu plan=%u checkpoint=%u split=%u plan_reject_bits=%u end_reject_bits=%u read_reject_bits=%u read_draw=%zu read_slot=%u grass_draws=%zu grass_visible=%zu model_depth=%u opaque=%u opaque_phases=%zu first_deferred=%u pass165=%u",
+    static_cast<unsigned long long>(frame.simulationFrame),static_cast<unsigned long long>(frame.sourceDrawFrame),static_cast<unsigned long long>(sourceSubmission),
+    unsigned(grassPlanS01),unsigned(grassCheckpointS01),unsigned(grassSplitS01),grassPlanRejectS01,grassEndRejectS01,read.reasonBits,read.drawIndex,read.slot,
+    grass?grass->DrawCount():0,grass?grass->VisibleDrawCountS01():0,unsigned(grassEndS01.modelDepth),unsigned(grassEndS01.opaque),grassEndS01.phases,unsigned(grassEndS01.firstDeferred),unsigned(grassEndS01.pass165));
+  }
+#endif
 		encodingProbe.Select(Family176::Model);
 		if(modelGBuffer&&modelGBuffer->RequiresEncode()){
 			[encoder endEncoding];modelGBuffer->Encode(command);result.modelGBufferDepthPasses=uint32_t(std::count_if(frame.shieldDepthFrame->modelPlan.phases.begin(),frame.shieldDepthFrame->modelPlan.phases.end(),[](const auto& phase){return phase.clearBefore;}));result.modelGBufferDepthPieces=uint32_t(modelGBuffer->PieceCount());
@@ -4617,15 +5446,26 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				else if(piece.projectile) ++result.projectilePiecesDrawn; else ++result.piecesDrawn;
 			}
 		};
+  static const bool forwardBoundary220=[](){const char* v=std::getenv("BAR_NATIVE_FORWARD_BOUNDARY220");return v&&std::strcmp(v,"1")==0;}();
+  // A lookahead uses the actual next phase and is consumed exactly once at
+  // that phase. It cannot cross a PostDeferred draw or an intervening phase.
+  std::optional<bool> nextMRTKeep220;
 		bool previousMRTKept165=false;
 		if(opaqueModels)for(size_t n=0;n<opaqueModels->PhaseCount();++n){
 			if(opaqueModels->IsDeferredPhase(n)){
-				const bool keep=keepMRTBoundary165(n);
-				if(!keep&&encoder){[encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;}
+    const bool keep=nextMRTKeep220.has_value()?*nextMRTKeep220:keepMRTBoundary165(n);
+    nextMRTKeep220.reset();
+				if(!keep&&encoder){[encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;
+     // This is the existing phase0 close certified before A. nextMRTKeep220
+     // was empty, and the same local !pass165Enabled forced keep=false.
+     // No GPU draw/dependency call occurs between the Grass suffix and here.
+     if(grassSplitS01&&n==0)grassSplitFailureS01.armed=false;
+    }
+    if(grassSplitS01&&n==0)Require(!keep&&!encoder&&!grassSplitFailureS01.armed,"Grass S01 first MRT close did not consume its encoder");
 				// Always execute the actual phase once. In the proven readonly case
 				// this retains prior-readability checks, empty consumer transitions,
 				// the distinct producer publication and the source ordinal advance.
-				opaqueModels->EncodeMRTPhase(n,command);
+				if(scopedPair220&&n==0)opaqueModels->EncodeFirstMRTScoped220(command);else opaqueModels->EncodeMRTPhase(n,command);
 				if(keep){
 					preserveModelPassState160(encoder,pass,MTLStageVertex|MTLStageFragment,MTLStageFragment|MTLStageBlit,false);
 					++passCounters165.kept;
@@ -4640,9 +5480,36 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 					if(encoder){[encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;}
 					opaqueModels->EncodeForwardDependencies(n,command);
 					encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder,"Cannot resume actual original forward scene attachments");
-					[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+     [encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:(scopedPair220&&n==1?MTLStageFragment:(MTLStageVertex|MTLStageFragment)) visibilityOptions:MTL4VisibilityOptionDevice];
 				}
 				opaqueModels->EncodeForwardPhase(n,encoder);
+    if(scopedPair220&&n==1){
+     // ForwardBoundary220 begin: exercised with the actual phase-transition
+     // code in the CPU fixture. Do not add an encoder or move a source draw.
+     bool isolatedForward220=false;
+     if(forwardBoundary220&&opaquePostDeferredDraws[n].empty()&&
+        n+1<opaqueModels->PhaseCount()&&opaqueModels->IsDeferredPhase(n+1)){
+      nextMRTKeep220=keepMRTBoundary165(n+1);
+      isolatedForward220=!*nextMRTKeep220;
+     }
+     // Preserve snapshot visibility for all future encoders in both modes.
+     [encoder barrierAfterStages:MTLStageBlit beforeQueueStages:MTLStageVertex visibilityOptions:MTL4VisibilityOptionDevice];
+     if(isolatedForward220){
+      // A queue consumer can be moved earlier within its encoder by Metal.
+      // Publish to future encoders instead, then take the exact boundary the
+      // next MRT phase already required. No unknown work remains in this
+      // encoder. The second publication and end are moved from that boundary.
+      [encoder barrierAfterStages:MTLStageFragment|MTLStageDispatch|MTLStageBlit beforeQueueStages:MTLStageVertex visibilityOptions:MTL4VisibilityOptionDevice];
+      [encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+      [encoder endEncoding];encoder=nil;
+     }else{
+      [encoder barrierAfterQueueStages:MTLStageFragment|MTLStageDispatch|MTLStageBlit beforeStages:MTLStageVertex visibilityOptions:MTL4VisibilityOptionDevice];
+     }
+     // ForwardBoundary220 end
+     static const bool receipts220=[](){const char* v=std::getenv("BAR_NATIVE_COMBINED_OVERLAP220_COUNTERS");return v&&std::strcmp(v,"1")==0;}();
+     if(receipts220){static std::atomic<unsigned> seen220{0};const unsigned bit220=frame.simulationFrame==450?1u:frame.simulationFrame==1200?2u:frame.simulationFrame==2250?4u:0u;if(bit220&&!(seen220.fetch_or(bit220,std::memory_order_relaxed)&bit220))
+      LOG("[NativeCombinedOverlap220] sim=%llu source_frame=%llu submission=%llu snapshot=%llu first_pair=1 local_vertex_restored=1 future_vertex_restored=1 existing_forward_boundary=%u",(unsigned long long)frame.simulationFrame,(unsigned long long)frame.sourceDrawFrame,(unsigned long long)sourceSubmission,(unsigned long long)terrainSnapshot->SingleImage().gpuResourceID._impl,unsigned(isolatedForward220));}
+    }
 			}
 			if(!opaquePostDeferredDraws[n].empty()){
 				if(!encoder){encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder,"Cannot resume actual PostDeferred scene attachments");[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];}
@@ -4843,14 +5710,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    [copy barrierAfterQueueStages:MTLStageFragment beforeStages:MTLStageBlit|MTLStageDispatch visibilityOptions:MTL4VisibilityOptionDevice];
    if(frame.bumpWater->settings.refraction==1){
     [arguments setAddress:(logicalCopyMapping->unitScale?waterCopyOrigin:logicalCopyCoordinates).gpuAddress atIndex:0];[arguments setTexture:mainAttachments->ReadColor().gpuResourceID atIndex:0];
-    [arguments setTexture:impl->preWaterColor.gpuResourceID atIndex:1];[copy setComputePipelineState:logicalCopyMapping->unitScale?impl->waterColorCopyPipeline:impl->logicalColorCopyPipeline];[copy setArgumentTable:arguments];
-    [copy dispatchThreads:MTLSizeMake(impl->preWaterColor.width,impl->preWaterColor.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    [arguments setTexture:waterAttachments->preColor.gpuResourceID atIndex:1];[copy setComputePipelineState:logicalCopyMapping->unitScale?impl->waterColorCopyPipeline:impl->logicalColorCopyPipeline];[copy setArgumentTable:arguments];
+    [copy dispatchThreads:MTLSizeMake(waterAttachments->preColor.width,waterAttachments->preColor.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
    }
    if(frame.bumpWater->settings.depthCopy&&logicalCopyMapping->unitScale)[copy copyFromTexture:mainAttachments->ReadDepth() sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(crop[0],crop[1],0)
-    sourceSize:MTLSizeMake(crop[2],crop[3],1) toTexture:impl->preWaterDepth destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0,0,0)];
+    sourceSize:MTLSizeMake(crop[2],crop[3],1) toTexture:waterAttachments->preDepth destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0,0,0)];
    [copy barrierAfterStages:MTLStageBlit|MTLStageDispatch beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];[copy endEncoding];
    if(frame.bumpWater->settings.depthCopy&&!logicalCopyMapping->unitScale)
-    encodeLogicalDepth(mainAttachments->ReadDepth(),impl->preWaterDepth,logicalCopyCoordinates);
+    encodeLogicalDepth(mainAttachments->ReadDepth(),waterAttachments->preDepth,logicalCopyCoordinates);
    }
    encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot resume actual loaded main world for water");
    }
@@ -4987,6 +5854,11 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			if(!options.readback->readColor)mainAttachments->EncodeResolve(command,MainReadImages::Color);
 			*mainReadReady=true;readback->Encode(command);
 		}else mainAttachments->EncodePresentationResolve(command);
+		if (screenshot) screenshot->Encode(command);
+        if(groundDecals && groundDecals->WantsDiagnosticReadback())
+            groundDecals->EncodeDiagnosticReadback(command,
+                drawable.texture,mainAttachments->Depth(),mainAttachments->Stencil());
+  encodeWorkTrace.Mark(0);encodeWorkTrace.Finish();
 		encodingProbe.Finish(frame.sourceDrawFrame,frame.simulationFrame);
 		cpuPhase.Mark(10);preparationDetail.Mark(36);
 		lease.FinishResourceCommit();
@@ -5008,14 +5880,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    }
   }
 #endif
-  auto complete=[owner=impl.get(), result, sourceSubmission, offscreenSource, passCounters160, passCounters165, passCounters166,
+  auto complete=[owner=impl.get(), result, screenshot, sourceSubmission, offscreenSource, passCounters160, passCounters165, passCounters166,
 #ifdef RECOIL_METAL4_LIVE_SCENE
    mrt174Eligible,mrt174Expected,mrt174Simulation=frame.simulationFrame,
 #endif
-   completeTextureMips=impl->TakeTextureMipCompletion(sourceSubmission),
-   completeAtlasMips=impl->particlesGPU.TakeAtlasCompletion(sourceSubmission),
+   completeTextureMips=impl->TakeTextureMipCompletion(lease,sourceSubmission),
+   completeAtlasMips=impl->particlesGPU.TakeAtlasCompletion(lease,sourceSubmission),
    hasDrawable=drawable!=nil, sourceDrawFrame=frame.sourceDrawFrame,
-   completedShield=frame.shieldDepthFrame,reflectionWorldInfo=impl->reflectionWorldInfo,
+   reflectionWorldInfo,
    postprocessSerial=options.screenUI&&options.screenUI->postprocess?options.screenUI->postprocess->serial:0,
    submissionCompleted=options.submissionCompleted,isReadback=bool(options.readback),readback,
    originalShadow=std::move(originalShadow),
@@ -5064,7 +5936,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    separateLineOwners=std::move(separateLineOwners),
    blockout=std::move(blockout),
    namedImageMipmaps=std::move(namedImageMipmaps),
-   normalBacking=std::move(normalBacking)](const FrameMetrics& metrics) mutable {
+   normalResource,normalEpoch](const FrameMetrics& metrics) mutable {
+   NativeRendererAccessGate::Scope completionAccess(&owner->access);
    result.metrics=metrics;
   std::vector<std::exception_ptr> retirementFailures;
   const auto retire=[&](const auto& completion){try{completion();}catch(...){retirementFailures.push_back(std::current_exception());}};
@@ -5081,7 +5954,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   if(reflectionWorldInfo)retire([&]{reflectionWorldInfo->DidComplete();});
   if(pbrBRDF)retire([&]{pbrBRDF->DidComplete(sourceSubmission);});
   if(pbrEnvironment)retire([&]{pbrEnvironment->DidComplete(sourceSubmission);});
-  retire([&]{owner->pbrSource.PruneCompleted();});
+  // PBR completion updates atomics only; the main capture owner compacts declarations.
   if(modelGBuffer)retire([&]{modelGBuffer->DidComplete();});
   if(shadowColor)retire([&]{shadowColor->DidComplete();});
   if(shadowColor)retire([&]{shadowLua.Complete();});
@@ -5131,8 +6004,9 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   for(const auto& lines:separateLineOwners)if(lines)retire([&]{lines->CompleteLineDependencies();});
   if(blockout)retire([&]{blockout->DidComplete();});
   retire([&]{namedImageMipmaps->DidComplete();});
-  retire([&]{owner->normalsReady=true;std::dynamic_pointer_cast<const Impl::MapImage>(normalBacking->Resource())->completed=true;});
+  retire([&]{Require(normalEpoch->Encoded(),"Original normal retirement precedes its exact producer epoch");normalResource->completed.store(true,std::memory_order_release);});
   if(readback)retire([&]{readback->DidComplete();});
+  if (screenshot) retire([&]{screenshot->Complete();});
   if(submissionCompleted)retire([&]{submissionCompleted(sourceSubmission);});
   if(isReadback)retire([&]{ui::GetRecorder().RetireTargetSubmission(sourceSubmission);});
   if(!retirementFailures.empty()){
@@ -5141,7 +6015,6 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    for(const auto& failure:retirementFailures)try{std::rethrow_exception(failure);}catch(const std::exception& error){message+="\n";message+=error.what();}catch(...){message+="\nUnknown original retirement failure";}
    throw std::runtime_error(message);
   }
-  if(owner->shieldPending==completedShield)owner->shieldPending.reset();
   if(owner->activeSourceSubmission==sourceSubmission){owner->submittedOpaqueSource.reset();owner->activeSourceSubmission=0;}
 		result.capabilities.gpuTimestamps = result.metrics->gpuExecutionMs.has_value();
 		result.presented=!offscreenSource && hasDrawable;
@@ -5208,7 +6081,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    preparationDetail.Mark(38);
    originalSubmission.retired=true; // Ownership transferred, NOT GPU-completed.
    // Capture transaction slots are reusable; GPU owners remain in the ticket.
-   impl->shieldPending.reset();impl->submittedOpaqueSource.reset();impl->activeSourceSubmission=0;
+   impl->submittedOpaqueSource.reset();impl->activeSourceSubmission=0;
    result.presented=true;result.sourceFrameCompleted=false;result.screenTargetsCompleted=false;
    result.sourceDrawFrame=frame.sourceDrawFrame;result.metrics.reset();
    return result;

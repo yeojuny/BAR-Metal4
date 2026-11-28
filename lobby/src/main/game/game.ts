@@ -24,6 +24,7 @@ import { Replay } from "@main/replays/replay";
 import { getPackagedNativeRuntime } from "./packaged-runtime";
 import { requireNativeVersion, type NativeRuntime } from "./native-runtime";
 import { engineProcessSlot } from "./engine-process-slot";
+import { logEngineOutput } from "./engine-output";
 import { authorizeExperimentalOfflineScene, stopExperimentalSceneProcess, waitForExperimentalScene } from "./experimental-scene";
 
 interface GameLaunchSettings {
@@ -52,6 +53,7 @@ export interface MultiplayerLaunchSettings {
 export class GameAPI {
     public onGameLaunched = new Signal<void>();
     public onGameClosed: Signal<number | null> = new Signal();
+    public onNativeGameForeground = new Signal<void>();
     public readonly startScriptName = "script.txt";
 
     protected gameProcess: ChildProcess | null = null;
@@ -194,15 +196,19 @@ export class GameAPI {
                 this.experimentalGameProcess = child;
                 const spawnedChild = child;
                 // The close handler retains both slots even after a spawn error.
-                spawnedChild.once("close", (code) => {
+                spawnedChild.once("close", (code, signal) => {
+                    if (code !== null && code !== 0) log.error(`Game process exited with code: ${code}`);
+                    else if (signal && !(spawnedChild.killed && (signal === "SIGTERM" || signal === "SIGKILL"))) log.error(`Game process exited on signal: ${signal}`);
                     releaseOwnership();
                     if (this.gameProcess === spawnedChild) this.gameProcess = null;
                     if (this.experimentalGameProcess === spawnedChild) this.experimentalGameProcess = null;
                     this.onGameClosed.dispatch(code);
                 });
-                child.stdout?.on("data", (data) => engineLogger.info(`${data}`));
-                child.stderr?.on("data", (data) => engineLogger.error(`${data}`));
-                await waitForExperimentalScene(child, () => this.onGameLaunched.dispatch());
+                if (child.stdout) logEngineOutput(child.stdout, "stdout", engineLogger);
+                if (child.stderr) logEngineOutput(child.stderr, "stderr", engineLogger);
+                await waitForExperimentalScene(child, () => this.onGameLaunched.dispatch(), {
+                    onForeground: () => this.onNativeGameForeground.dispatch(),
+                });
                 return;
             } catch (error) {
                 if (child?.pid && this.experimentalGameProcess === child) {
@@ -229,8 +235,9 @@ export class GameAPI {
                     if (nativeRuntime && isGameRunning) this.onGameClosed.dispatch(null);
                 });
                 if (!this.gameProcess.stdout || !this.gameProcess.stderr) throw new Error("failed to access game process stream");
+                logEngineOutput(this.gameProcess.stdout, "stdout", engineLogger);
+                logEngineOutput(this.gameProcess.stderr, "stderr", engineLogger);
                 this.gameProcess.stdout.on("data", (data) => {
-                    engineLogger.info(`${data}`);
                     // Check if the game has started
                     // This is a heuristic based on the log output, as the engine does not provide a specific event for game launch
                     //TODO replace this with some ipc event from the engine when it is available
@@ -247,9 +254,6 @@ export class GameAPI {
                         isGameRunning = false;
                         this.onGameClosed.dispatch(null);
                     }
-                });
-                this.gameProcess.stderr.on("data", (data) => {
-                    engineLogger.error(`${data}`);
                 });
                 this.gameProcess.addListener("error", (err) => {
                     log.error(err);

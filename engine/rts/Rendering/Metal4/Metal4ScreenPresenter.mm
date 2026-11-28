@@ -3,6 +3,7 @@
 #include "Metal4ScreenNative.h"
 #include "Metal4MainAttachments.h"
 #include "Metal4WindowSurfaceNative.h"
+#include "Metal4DrawableScreenshot.h"
 #include "Rendering/GlobalRendering.h"
 
 // Keep the platform-only clear owner in the same feedback lifetime graph.
@@ -91,6 +92,7 @@ Metal4ScreenPresentationResult Metal4ScreenPresenter::Draw(const ScreenFrameView
 		}
 		// Includes the hidden target-only path; no mip is initialized merely
 		// by preparation or by a failed drawable acquisition.
+		auto screenshot = DrawableScreenshot::Prepare(impl->gpu, lease, drawable, globalRendering->drawFrame);
 		auto namedImageMipmaps=impl->gpu.PrepareMipmaps(lease);
 		lease.CommitResources();
 		auto command = lease.Begin("Original Lua loading-screen commands and target producers");
@@ -117,7 +119,9 @@ Metal4ScreenPresentationResult Metal4ScreenPresenter::Draw(const ScreenFrameView
 			if(presentationMargins)presentationMargins->Encode(encoder);
 			[encoder endEncoding];
 		}
+		if (screenshot) screenshot->Encode(command);
 		lease.SubmitAndWait(start, impl->submissions++, drawable);
+		if (screenshot) screenshot->Complete();
 		prepared->DidComplete();
 		namedImageMipmaps->DidComplete();
 		result.presented = drawable != nil;

@@ -31,6 +31,7 @@
 #include "System/SpringApp.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/Backend/NativeCPUPhaseTrace.h"
+#include "Rendering/Backend/NativeRenderProcessShutdown.h"
 #endif
 #ifndef HEADLESS
 #include "aGui/Gui.h"
@@ -1076,6 +1077,9 @@ void SpringApp::Kill(bool fromRun)
 
 	// block any (main-thread) exceptions thrown here from causing another Kill
 	killedCount += 1;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	rendering::BeginNativeRenderProcessShutdown();
+#endif
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
 	ThreadPool::SetThreadCount(0);
@@ -1196,6 +1200,11 @@ bool SpringApp::MainEventHandler(const SDL_Event& event)
 		case SDL_EVENT_WINDOW_FOCUS_LOST:
 		case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED: {
+#ifdef RECOIL_METAL4_LIVE_SCENE
+   // Scene ignores foreign-window events; do not mutate our native window
+   // afterward through the engine geometry handler either.
+   if(!globalRendering->GetWindow() || event.window.windowID!=SDL_GetWindowID(globalRendering->GetWindow()))break;
+#endif
 			switch (event.type) {
 #else
 		case SDL_WINDOWEVENT: {

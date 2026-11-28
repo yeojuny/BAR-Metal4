@@ -2,7 +2,7 @@
 
 This packet is for investigating where the measured throughput gap arises. It includes the stock comparisons, the failed locked-display diagnostic controls, the unlocked collector OFF/ON runs, both command-buffer traces, and the follow-up CPU, wait, GPU-stage and resource-lineage studies. The test was on one Mac on November 5, 2026 Pacific. It predates the separate local Native 233 benchmark.
 
-[Comparison report](original/README.md) · [Feedback-wait analysis](FEEDBACK-ANALYSIS.md) · [Data inventory and hashes](DATA-MANIFEST.json) · [Independent review questions](REVIEW.md)
+[Korean comparison report](original/README.md) · [Korean feedback-wait analysis](FEEDBACK-ANALYSIS-KO.md) · [Data inventory and hashes](DATA-MANIFEST.json) · [Independent review questions](REVIEW.md)
 
 ## What ran
 
@@ -28,7 +28,7 @@ The stock run set also measured MoltenVK's Metal 4 mode at 99.24 FPS. That route
 | Native stage timings | At the sim1200 anchor, median main command start → pre-water **2.669 ms**. Pre-water → postprocess/UI end **2.271 ms**. Opaque MRT marker span **0.500 ms**. | These are medians from a small set of same-owner marker observations. They are neither exclusive costs nor matched with MVK. MVK issued all five markers in eight owners, but zero owners yielded a complete valid timestamp sequence. Zero query results were invalid, not zero-time passes. |
 | Separate MVK replay exploration | Selected replay encoders reported sums of vertex+fragment stages of **1.2055 ms** for a forward CUS candidate, **1.0382 ms** for five-color CUS MRT and **0.1832 ms** for combined CAS+UI. | Replay timing and stage sums are not live frame duration. The matching Native profile failed, so this cannot attribute the live gap or isolate CAS. |
 
-[Command interval aggregate](original/gpu-intervals.json) · [Host submission split](analysis/submission-overlap.json) · [Native feedback method](FEEDBACK-ANALYSIS.md) · [CPU samples](analysis/cpu-sampling.json) · [Native CPU phase medians](analysis/native-cpu-phases.json) · [GPU marker coverage](analysis/gpu-stage-matching.json) · [Replay timings](analysis/replay-profile.json)
+[Command interval aggregate](original/gpu-intervals.json) · [Host submission split](analysis/submission-overlap.json) · [Native feedback method](FEEDBACK-ANALYSIS-KO.md) · [CPU samples](analysis/cpu-sampling.json) · [Native CPU phase medians](analysis/native-cpu-phases.json) · [GPU marker coverage](analysis/gpu-stage-matching.json) · [Replay timings](analysis/replay-profile.json)
 
 ## Open boundaries and tests that constrain the next step
 
@@ -45,4 +45,4 @@ The stock run set also measured MoltenVK's Metal 4 mode at 99.24 FPS. That route
 - [MVK3 Budget192 trace](original/gpu/mvk3-budget192.csv.gz) contains 348,047 records. [Native Budget192 trace](original/gpu/native-budget192.csv.gz) contains 25,552. Both are lossless snapshots with numeric rows and zero dropped records in the headers. For command-buffer unions, merge positive-duration intervals. MVK work is kind 1, its presentation is kind 11, and Native main is kind 10. The Native prior-wait reanalysis links kind 21 with kind 10 of the previous 20→21→10→23 group. Do not subtract sums of overlapping spans or mix the two clock origins.
 - The [original SHA-256 list](original/SHA256SUMS) and [publication data inventory](DATA-MANIFEST.json) record both compressed and uncompressed trace hashes. Additional JSON files contain selected analysis fields. Live stack dumps and GPU capture bundles are represented here by their verified findings and limitations.
 
-The current Native investigation is available separately. Its 233–242 evidence uses different scenes and binaries. [Native diagnostic packet](https://github.com/yeojuny/BAR-Metal4/blob/db4725a7490ff6dcc8d130646f76e28ebb9b7eae/docs/research/native233/diagnostic/README.md)
+The current Native investigation is available separately. Its 233–242 evidence uses different scenes and binaries. [Native diagnostic packet](../native233/diagnostic/README.md)

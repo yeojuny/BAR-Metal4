@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "NativeVolumetricCloudData.h"
+#include "NativeGameFrameLimit.h"
 #include "Rendering/Backend/NativePostprocessRecorder.h"
 #include <functional>
 #include <map>
@@ -26,12 +27,20 @@ public:
 	void Append(NativeVolumetricCloudDraw draw);
 	void AbortFrame() noexcept;
 	void RetireCompletedFrame(std::uint64_t sourceDrawFrame);
+ bool HasSubmittedCapacity(std::uint64_t identity) const noexcept;
+ void ValidateSubmittedCapacity(std::uint64_t identity) const;
+ void ValidateHeldFrame(std::uint64_t identity) const;
+ void TransferPreparedFrame(std::uint64_t identity) noexcept;
+ void ValidateRestoreHeldFrame(std::uint64_t identity) const;
+ void RestoreHeldFrame(std::uint64_t identity) noexcept;
+ void QuarantineHeldFrame(std::uint64_t identity) noexcept;
  void HoldSubmittedFrame(std::uint64_t sourceDrawFrame);
 	void Reset() noexcept;
 private:
+ bool admissionFailed=false;
 	std::shared_ptr<NativeVolumetricCloudFrame> recording;
 	std::shared_ptr<const NativeVolumetricCloudFrame> pending;
- std::shared_ptr<const NativeVolumetricCloudFrame> submittedFrame;
+ NativeCompletedFrameLedger<std::shared_ptr<const NativeVolumetricCloudFrame>,3,true> submittedFrames{GameFrameReceiptCapacity()};
 };
 class NativeVolumetricCloudContext {
 public:

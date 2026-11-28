@@ -2518,9 +2518,13 @@ public:
 		if (args.size() == 0) {
 			TakeScreenshot("", 80);
 		} else {
-			int quality = args.size() > 1 ? StringToInt(args[1]) : 80;
-			LOG_L(L_WARNING, "/%s: quality = %d", GetCommand().c_str(), quality);
-			quality = std::clamp(quality, 1, 99);
+			const int requestedQuality = args.size() > 1 ? StringToInt(args[1]) : 80;
+			const int quality = std::clamp(requestedQuality, 1, 99);
+			if (quality != requestedQuality) {
+				LOG_L(L_WARNING, "/%s: quality %s is outside the range 1-99, using %d", GetCommand().c_str(), args[1].c_str(), quality);
+			} else {
+				LOG_L(L_INFO, "/%s: quality = %d", GetCommand().c_str(), quality);
+			}
 			TakeScreenshot(args[0], quality);
 		}
 		return true;

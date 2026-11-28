@@ -1,0 +1,47 @@
+{
+  "status": "v1.11.7 native/content cohort",
+  "content_sdp": "711691d27b577726d52997e6c8666ba4",
+  "content_sdp_sha256": "c1822dcf8df397ee18949a28aea3706b697ebe946f499e51e7669ecdb3a4858b",
+  "upstream_barb": "f4a6ca3ae096631894e194cfa9b4e8e53f4fb78c",
+  "source_parent": "273c9d6cfa646b0ede75205060c70070e2fef892",
+  "source_member": "engine/AI/Skirmish/BARb/src/circuit/module/MilitaryManager.cpp",
+  "source_original_sha256": "6618ea497da8c6a9f261e07397597a9d792adf87e1d1332724118063655ea36e",
+  "source_candidate_sha256": "b888fad795ff725507a662ffb259ea77e9ae117628de5e8b2f79d719c4c68b6c",
+  "standalone_cmake_sha256": "2acd0ac1d64ad11af899d840372074592c8d0f3c72605d38730c88fd5e87b52c",
+  "standalone_generated_tree_sha256": "07f119640c65fb704e20a4599fd687620d9b3efdb33a1fa8b3fb8b2fc821bfb4",
+  "generated_tree_hash_definition": "SHA256 of concatenated sorted relative UTF-8 filepath + NUL + 32-byte SHA256 of each file",
+  "build": {
+    "configuration": "RelWithDebInfo",
+    "generator": "Ninja",
+    "cmake": "cmake version 4.5.1",
+    "ninja": "1.13.2",
+    "xcode": [
+      "Xcode 27.2",
+      "Build version 27B52"
+    ],
+    "compiler": [
+      "Apple clang version 21.0.0 (clang-2100.4.1.1)",
+      "Target: arm64-apple-darwin27.3.0"
+    ],
+    "sdk": "27.2",
+    "architecture": "arm64",
+    "mach_o_minimum_os": "27.2",
+    "dependency_install_names": [
+      "/usr/lib/libc++.1.dylib",
+      "/usr/lib/libSystem.B.dylib"
+    ]
+  },
+  "native_library": {
+    "engine_data_relative_path": "AI/Skirmish/BARb/stable/libSkirmishAI.dylib",
+    "sha256": "579e88320100f93471be8e2f265bdffdd5c7b1fc4f71596556437d9d3a10783a",
+    "bytes": 7567968,
+    "signature": "ad hoc (linker-signed)",
+    "kind": "Mach-O 64-bit bundle arm64",
+    "compatible_diagnostic_engine_sha256": "06f0017ea0efb6f9cff152653260aa06b577811f56c7fc9254cc1a1d63587e9f"
+  },
+  "verification": "Final source build succeeded using copied standalone CMake and symlinked engine rts, BARb and archived generated wrappers. The compiled hash identifies the uninstrumented final artifact; source rebuilds are not claimed bit-identical across toolchains.",
+  "source_provenance": {
+    "historical_ai26": "6799c39be28d732bf01862ea007ace6b8b260ea6",
+    "scope": "Restore per-side selection and typed index/base guards; preserve holes for unresolved or invalid UnitDef names, avoid repeated missing-side noise, validate base timing conversion."
+  }
+}

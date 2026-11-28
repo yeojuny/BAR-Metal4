@@ -5,11 +5,15 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <map>
+#include <utility>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <vector>
 
 namespace rendering {
+namespace sharedpilot {struct MaterialContent;}
 struct ScreenTexture;
 struct NativeCUSUniformPublication;
 struct NativeCASRaster;
@@ -100,6 +104,9 @@ struct NativeSepiaUniforms {
 	std::array<std::int32_t,2> viewPos{};
 	std::array<std::array<float,3>,3> rows{};
 	float gamma=0;
+	// Appended so existing old-path aggregate payload callers stay compatible.
+	std::shared_ptr<const sharedpilot::MaterialContent> material;
+	bool sharedPath=false;
 };
 enum class NativePostprocessOperationKind : std::uint8_t { CopyColor, CopyDepth, DOF, CAS, Sepia };
 enum class NativePostprocessStage : std::uint8_t { PreDecals, PreUnit, World, Screen };
@@ -157,6 +164,33 @@ struct NativePostprocessConsumer {
 	std::uint32_t screenCommandOffset = 0;
 	std::uint64_t commandSequence = 0;
 };
+// Immutable ordered index tied to the exact retained source-frame ownership.
+// Source frames must be frozen before construction; no readiness is cached here.
+class NativePostprocessPlan {
+public:
+ NativePostprocessPlan(const NativePostprocessPlan&)=delete;
+ NativePostprocessPlan& operator=(const NativePostprocessPlan&)=delete;
+ const NativePostprocessFrame& Frame() const noexcept { return *root; }
+ const std::shared_ptr<const NativePostprocessFrame>& Root() const noexcept { return root; }
+ const std::vector<NativePostprocessCommandRef>& Order() const noexcept { return order; }
+ bool MatchesRoot(const std::shared_ptr<const NativePostprocessFrame>& other) const noexcept {
+  return root.get()==other.get()&&!root.owner_before(other)&&!other.owner_before(root);
+ }
+private:
+ explicit NativePostprocessPlan(std::shared_ptr<const NativePostprocessFrame>);
+ std::shared_ptr<const NativePostprocessFrame> root;
+ std::vector<NativePostprocessCommandRef> order;
+ std::map<std::pair<std::uint64_t,std::uint64_t>,NativePostprocessCommandRef> producers;
+ friend std::shared_ptr<const NativePostprocessPlan> BuildNativePostprocessPlan(std::shared_ptr<const NativePostprocessFrame>);
+ friend void ValidateNativePostprocessConsumer(const NativePostprocessPlan&,const NativePostprocessVersion&,
+  const std::optional<NativePostprocessConsumer>&,bool (*)(const NativePostprocessVersion&,void*),void*);
+};
+std::shared_ptr<const NativePostprocessPlan> BuildNativePostprocessPlan(std::shared_ptr<const NativePostprocessFrame>);
+void ValidateNativePostprocessFrame(const NativePostprocessPlan&,
+ bool (*isRetired)(const NativePostprocessVersion&,void*),void* state);
+void ValidateNativePostprocessConsumer(const NativePostprocessPlan&,const NativePostprocessVersion&,
+ const std::optional<NativePostprocessConsumer>&,bool (*isRetired)(const NativePostprocessVersion&,void*),void* state);
+
 void ValidateNativeExternalImageProducer(const NativeExternalImageProducer& producer);
 std::vector<NativePostprocessCommandRef> OrderNativePostprocessCommands(const NativePostprocessFrame& frame);
 void ValidateNativePostprocessImage(const NativePostprocessImage& image);
@@ -175,8 +209,13 @@ void ValidateNativePostprocessConsumer(const NativePostprocessFrame& frame,
 	bool (*isRetired)(const NativePostprocessVersion&, void*), void* state);
 
 inline std::atomic<bool> nativeSepiaConsumerAvailable{false};
+inline std::shared_ptr<const void> nativeSepiaCompiledOwner;
+inline std::shared_ptr<const void> NativeSepiaCompiledOwner() noexcept {return std::atomic_load_explicit(&nativeSepiaCompiledOwner,std::memory_order_acquire);}
 inline bool IsNativeSepiaConsumerAvailable() noexcept {return nativeSepiaConsumerAvailable.load(std::memory_order_acquire);}
-inline void SetNativeSepiaConsumerAvailable(bool value) noexcept {nativeSepiaConsumerAvailable.store(value,std::memory_order_release);}
+inline void SetNativeSepiaConsumerAvailable(bool value,std::shared_ptr<const void> compiledOwner={}) {
+ if(value){if(!compiledOwner)throw std::runtime_error("Sepia availability requires actual compiled library ownership");std::atomic_store_explicit(&nativeSepiaCompiledOwner,std::move(compiledOwner),std::memory_order_release);nativeSepiaConsumerAvailable.store(true,std::memory_order_release);}
+ else{nativeSepiaConsumerAvailable.store(false,std::memory_order_release);std::atomic_store_explicit(&nativeSepiaCompiledOwner,std::shared_ptr<const void>{},std::memory_order_release);}
+}
 inline std::atomic<bool> nativeCASConsumerAvailable{false};
 inline bool IsNativeCASConsumerAvailable() noexcept {return nativeCASConsumerAvailable.load(std::memory_order_acquire);}
 inline void SetNativeCASConsumerAvailable(bool value) noexcept {nativeCASConsumerAvailable.store(value,std::memory_order_release);}

@@ -1,3 +1,4 @@
+#include "NativeOwnedScreenFrame.h"
 #include "NativeFontRecycle169.h"
 #include "System/Log/ILog.h"
 #include "NativeIndexedWorldGeometry.h"
@@ -13,6 +14,9 @@
 #include "NativeHealthBarsData.h"
 #include "NativePanelShaderData.h"
 #include "NativeUIRecorder.h"
+#include "NativeUITargetPassJournal.h"
+#include "NativeCompletedFrameLedger.h"
+#include "NativeGameFrameLimit.h"
 #include "NativeLegacyWaterTextureEnvironment.h"
 #include "NativeLegacyWaterTexGen.h"
 #include "NativeLegacyWaterLighting.h"
@@ -172,6 +176,7 @@ static std::array<float,4> Transform(const NativeUIMatrix& m, std::array<float,4
 }
 
 struct NativeUIRecorder::Impl {
+ bool admissionFailed=false;
 	NativeUIRecorder* owner = nullptr;
 	struct State {
 		ScreenDrawListState draw;
@@ -227,25 +232,32 @@ struct NativeUIRecorder::Impl {
 	};
 	std::vector<SamplerUndo> samplerUndo;
 	ScreenDrawList output;
+	NativeOwnedScreenFrame sealedOutput;
 	ScreenDrawList* activeOutput = &output;
-	std::vector<ScreenRenderTargetPass> passes;
+	NativeUITargetPassJournal targetJournal;
 	std::function<bool(const std::shared_ptr<const NativePostprocessVersion>&)> sourceDependency;
 	struct TargetChange {std::shared_ptr<NativeUITextureBinding> binding;std::shared_ptr<const ScreenTexture> previous,published;bool sourceDependent;NativeUITexturePublication texturePublication;std::uint64_t actualSubmission=0;};
 	std::vector<TargetChange> targetChanges;
- struct SubmittedFrame {std::uint64_t sourceDrawFrame;std::vector<ScreenRenderTargetPass> passes;std::vector<TargetChange> changes;};
- std::optional<SubmittedFrame> submittedFrame;
+ struct SubmittedFrame {
+  NativeUITargetPassJournal targetJournal;std::vector<TargetChange> changes;
+  SubmittedFrame(NativeUITargetPassJournal&& journal,std::vector<TargetChange>&& publications) noexcept:
+   targetJournal(std::move(journal)),changes(std::move(publications)) {}
+ };
+ // Same bound as SceneBridge deferred receipt retention. This does not enable
+ // additional GPU overlap or make recorder access safe across threads.
+ NativeCompletedFrameLedger<SubmittedFrame,3> submittedFrames{GameFrameReceiptCapacity()};
 	bool DependsOnSource(const std::shared_ptr<const ScreenTexture>& image) const {
 		if(!image)return false;
 		if(image->sourceTexture)return image->sourceDependent;
 		if(image->postprocessVersion){Require(bool(sourceDependency),"Copied-image target requires the actual source-frame ownership query");return sourceDependency(image->postprocessVersion);}
-		for(const auto& pass:passes)if(pass.destination==image || pass.depthDestination==image)return pass.sourceDependent || pass.sourceStage!=NativePostprocessStage::Screen;
+		for(const auto& pass:targetJournal.Passes())if(pass.destination==image || pass.depthDestination==image)return pass.sourceDependent || pass.sourceStage!=NativePostprocessStage::Screen;
 		return false;
 	}
 	void RollbackSourceTargets() noexcept {
 		for(auto i=targetChanges.rbegin();i!=targetChanges.rend();++i)if(i->sourceDependent && !i->actualSubmission && i->binding->current==i->published){if(textureObserver)textureObserver->CancelPublication(i->texturePublication);i->binding->current=i->previous;}
 		std::erase_if(targetChanges,[](const auto& change){return change.sourceDependent && !change.actualSubmission;});
-		std::erase_if(passes,[this](const auto& pass){
-			if(pass.actualSubmission || (!pass.sourceDependent && pass.sourceStage==NativePostprocessStage::Screen))return false;
+		targetJournal.EraseIf([this](const auto& pass,const auto& receipt){
+			if(receipt.actualSubmission || (!pass.sourceDependent && pass.sourceStage==NativePostprocessStage::Screen))return false;
 			return std::none_of(targetChanges.begin(),targetChanges.end(),[&](const auto& change){return (change.published==pass.destination || change.published==pass.depthDestination) && change.actualSubmission;});
 		});
 	}
@@ -484,7 +496,7 @@ struct NativeUIRecorder::Impl {
 			screenRaster=!worldStage && (unsigned(mode)>unsigned(NativeDrawPrimitive::Quads) || state.world.frontPolygonMode!=NativePolygonMode::Fill || state.world.backPolygonMode!=NativePolygonMode::Fill);
 			if(worldStage || screenRaster) {if(worldStage)Require(GetWorldDrawRecorder().IsActive(),"Native world frame not begun by host");worldSurface=(HasRawShadowSource()?DrawState():ResolveDrawState()).draw;worldVertices.clear();rawShadowVertices.clear();
     worldGPUTransform=false;screenTransform.affineTexture=false;sourceGPUline=false;
-    if((mode==NativeDrawPrimitive::Lines||mode==NativeDrawPrimitive::LineStrip||mode==NativeDrawPrimitive::LineLoop)&&!HasRawShadowSource()&&OriginalNativeSourceProgramBinding().Current().kind==NativeSourceProgramBinding::Kind::Unbound&&sourceLine133::Material(worldSurface)&&state.world.lineWidth<=64){
+    if((mode==NativeDrawPrimitive::Lines||mode==NativeDrawPrimitive::LineStrip||mode==NativeDrawPrimitive::LineLoop)&&!HasRawShadowSource()&&OriginalNativeSourceProgramBinding().CurrentKind()==NativeSourceProgramBinding::Kind::Unbound&&sourceLine133::Material(worldSurface)&&state.world.lineWidth<=64){
      const auto& texture=state.matrices[2].back();
      if(state.textureMatrixIdentity||(texture[3]==0&&texture[7]==0&&texture[15]==1)){sourceLineTransform=CaptureSourceLineTransform();sourceGPUline=true;}
     }
@@ -492,7 +504,7 @@ struct NativeUIRecorder::Impl {
      // These two source stages have no inherited water plane. Reject other
      // stages before any inverse-projection work or source-owner snapshot.
      auto world=state.world;world.inheritedClipPlane.reset();
-     if(WorldFillGPUState(worldStageId,worldSurface,world)&&OriginalNativeSourceProgramBinding().Current().kind==NativeSourceProgramBinding::Kind::Unbound){
+     if(WorldFillGPUState(worldStageId,worldSurface,world)&&OriginalNativeSourceProgramBinding().CurrentKind()==NativeSourceProgramBinding::Kind::Unbound){
       worldGPUHeader={state.matrices[0].back(),state.matrices[1].back(),{float(worldZeroToOne),0,0,0}};
       worldGPUTransform=WorldFontMatricesSafe(worldGPUHeader);
       if(worldGPUTransform){
@@ -521,7 +533,7 @@ struct NativeUIRecorder::Impl {
 		Require(primitive,"Native UI End without Begin");
 		if (CanDraw()) {
 			if(primitiveMode==NativeDrawPrimitive::Points || state.world.frontPolygonMode==NativePolygonMode::Point || state.world.backPolygonMode==NativePolygonMode::Point)
-				Require(OriginalNativeSourceProgramBinding().Current().kind==NativeSourceProgramBinding::Kind::Unbound,"Generic point draw has an active shader; its original point-size/vertex-output contract is unsupported");
+				Require(OriginalNativeSourceProgramBinding().CurrentKind()==NativeSourceProgramBinding::Kind::Unbound,"Generic point draw has an active shader; its original point-size/vertex-output contract is unsupported");
    if(sourceGPUline){
     auto input=std::make_shared<NativeSourceLineInput133>();input->sourceKind=worldStage?0:1;input->vertices=std::move(worldVertices);input->transforms.push_back(sourceLineTransform);sourceLine133::Topology(*input,primitiveMode,state.world);
     if(!input->segments.empty()){
@@ -741,12 +753,14 @@ NativeUIRecorder& GetRecorder() { static NativeUIRecorder recorder; return recor
 
 void NativeUIRecorder::BeginFrame(std::uint32_t w, std::uint32_t h,std::optional<NativeUIFrameRasterMapping> mapping)
 {
+	Require(!impl->admissionFailed,"Native UI admission is quarantined after Begin failure");
 	Require(std::none_of(impl->targetChanges.begin(),impl->targetChanges.end(),[](const auto& change){return change.actualSubmission!=0;}),
 		"Native UI target publications from an actual submission require real retirement or poisoned-context teardown");
 	Require(w > 0 && h > 0 && !impl->frame && !impl->genesis && impl->compiling.empty() && impl->targets.empty() && impl->originalTextureScopes.empty() && impl->pipMiniMapOutputs.empty(), "Native UI invalid frame begin");
 	impl->RollbackSourceTargets();
 	const auto raster=mapping.value_or(NativeUIFrameRasterMapping{w,h,w,h,{0,0,w,h}});
 	Require(raster.windowLogicalWidth && raster.windowLogicalHeight && raster.renderWidth && raster.renderHeight && raster.renderWidth<=16384 && raster.renderHeight<=16384,"Native UI actual raster mapping is invalid");
+	impl->sealedOutput.Recycle(impl->output);
 	impl->rasterMapping=raster;
 	impl->width = w; impl->height = h; impl->activeOutput = &impl->output; impl->output.ClearGeometry(); impl->ResetScreen(); impl->frame = true;
 }
@@ -761,13 +775,13 @@ ScreenFrameView NativeUIRecorder::EndFrame()
 {
 	Require(impl->frame && !impl->primitive && impl->compiling.empty() && impl->targets.empty() && !impl->typedTargetDepth && impl->miniMapStages.empty() && impl->pipMiniMapOutputs.empty() && !impl->worldStage && impl->originalTextureScopes.empty(), "Native UI unbalanced frame end");
 	EndScreenStage(); if(impl->genesisSource)EndGenesisStage();else EndResourceStage(); impl->frame = false;
-	return {&impl->output, impl->width, impl->height, {}, impl->passes};
+	return impl->sealedOutput.Seal(impl->output,impl->targetJournal.Passes(),impl->width,impl->height);
 }
 void NativeUIRecorder::RetireCompletedFrame(bool sourceFrameCompleted)
 {
 	Require(!impl->frame && impl->targets.empty() && impl->compiling.empty(),"Native UI producer retirement requires a closed, GPU-completed frame");
-	if(sourceFrameCompleted){impl->passes.clear();impl->targetChanges.clear();}
-	else {std::erase_if(impl->passes,[](const auto& pass){return !pass.sourceDependent && pass.sourceStage==NativePostprocessStage::Screen;});std::erase_if(impl->targetChanges,[](const auto& change){return !change.sourceDependent;});}
+	if(sourceFrameCompleted){impl->targetJournal.Clear();impl->targetChanges.clear();}
+	else {impl->targetJournal.EraseIf([](const auto& pass,const auto&){return !pass.sourceDependent && pass.sourceStage==NativePostprocessStage::Screen;});std::erase_if(impl->targetChanges,[](const auto& change){return !change.sourceDependent;});}
 }
 // One mandatory startup receipt, after a CPU source frame has successfully
 // submitted (not GPU completion). Counters are cumulative since cache creation, not
@@ -790,28 +804,54 @@ static void LogFontRecycle169(std::uint64_t sourceDrawFrame)
   unsigned(sample.locked),sample.heldSlots,sample.heldBytes,sample.highWater);
 }
 
-void NativeUIRecorder::HoldSubmittedFrame(std::uint64_t sourceDrawFrame)
+bool NativeUIRecorder::HasSubmittedCapacity(std::uint64_t identity) const noexcept {return impl->submittedFrames.CanHold(identity);}
+void NativeUIRecorder::ValidateSubmittedCapacity(std::uint64_t sourceDrawFrame) const
 {
- Require(sourceDrawFrame && !impl->frame && !impl->submittedFrame && impl->targets.empty() && impl->compiling.empty(),
-  "Native UI submitted frame ownership is repeated or still recording");
- // Called only after successful final submission. Move, never copy or retire,
- // the old publications so BeginFrame/abort can affect only the next frame.
- impl->submittedFrame.emplace(Impl::SubmittedFrame{sourceDrawFrame,std::move(impl->passes),std::move(impl->targetChanges)});
- impl->passes.clear();impl->targetChanges.clear();
- LogFontRecycle169(sourceDrawFrame);
+ Require(!impl->admissionFailed && impl->submittedFrames.CanHold(sourceDrawFrame) && !impl->frame && impl->targets.empty() && impl->compiling.empty(),"Native UI submitted frame ownership is repeated or still recording");
+}
+void NativeUIRecorder::ValidateHeldFrame(std::uint64_t identity) const
+{
+ Require(impl->submittedFrames.Contains(identity),"Native UI submitted frame ownership is repeated or still recording");
+}
+void NativeUIRecorder::TransferPreparedFrame(std::uint64_t identity) noexcept
+{
+ if(impl->admissionFailed || impl->frame || !impl->targets.empty() || !impl->compiling.empty() ||
+    !impl->submittedFrames.TryHold(identity,std::move(impl->targetJournal),std::move(impl->targetChanges)))std::terminate();
+ impl->targetJournal.Clear();impl->targetChanges.clear();
+}
+void NativeUIRecorder::ReportSubmittedFrame(std::uint64_t identity) {LogFontRecycle169(identity);}
+void NativeUIRecorder::HoldSubmittedFrame(std::uint64_t identity)
+{
+ ValidateSubmittedCapacity(identity);TransferPreparedFrame(identity);LogFontRecycle169(identity);
+}
+void NativeUIRecorder::ValidateRestoreHeldFrame(std::uint64_t identity) const
+{
+ Require(!impl->admissionFailed && !impl->frame && impl->targets.empty() && impl->compiling.empty() &&
+  impl->targetJournal.Passes().empty() && impl->targetChanges.empty() && impl->submittedFrames.Contains(identity),"Native UI held restore differs from empty pending owner");
+}
+void NativeUIRecorder::RestoreHeldFrame(std::uint64_t identity) noexcept
+{
+ if(impl->admissionFailed || impl->frame || !impl->targets.empty() || !impl->compiling.empty() || !impl->targetJournal.Passes().empty() || !impl->targetChanges.empty())std::terminate();
+ auto held=impl->submittedFrames.Take(identity);if(!held)std::terminate();
+ impl->targetJournal=std::move(held->targetJournal);impl->targetChanges=std::move(held->changes);
+}
+void NativeUIRecorder::QuarantineHeldFrame(std::uint64_t identity) noexcept
+{
+ if(!impl->submittedFrames.Contains(identity))std::terminate();impl->admissionFailed=true;
 }
 void NativeUIRecorder::RetireSubmittedFrame(std::uint64_t sourceDrawFrame)
 {
- Require(impl->submittedFrame && impl->submittedFrame->sourceDrawFrame==sourceDrawFrame,
+ // Retires only the exact completed owner, never the current frame or another
+ // outstanding frame. Unknown/duplicate notices retain the original error.
+ Require(impl->submittedFrames.Retire(sourceDrawFrame),
   "Native UI completion does not identify its submitted frame");
- impl->submittedFrame.reset(); // Never clear the current frame's transactions.
 }
 void NativeUIRecorder::SetSourceDependencyQuery(std::function<bool(const std::shared_ptr<const NativePostprocessVersion>&)> query){impl->sourceDependency=std::move(query);}
 void NativeUIRecorder::CommitTargetBinding(std::shared_ptr<NativeUITextureBinding> binding,std::shared_ptr<const ScreenTexture> previous,std::shared_ptr<const ScreenTexture> published)
 {
 	Require(binding && binding->current==previous,"Native target binding was replaced during its callback");
-	auto found=std::find_if(impl->passes.rbegin(),impl->passes.rend(),[&](const auto& pass){return pass.destination==published || pass.depthDestination==published;});
-	Require(found!=impl->passes.rend(),"Native target publication has no completed original callback producer");
+	auto found=std::find_if(impl->targetJournal.Passes().rbegin(),impl->targetJournal.Passes().rend(),[&](const auto& pass){return pass.destination==published || pass.depthDestination==published;});
+	Require(found!=impl->targetJournal.Passes().rend(),"Native target publication has no completed original callback producer");
 	impl->targetChanges.push_back({binding,previous,published,found->sourceDependent || found->sourceStage!=NativePostprocessStage::Screen});binding->current=std::move(published);
 	try {if(impl->textureObserver)impl->targetChanges.back().texturePublication=impl->textureObserver->Publish(binding);}
 	catch(...) {binding->current=std::move(previous);impl->targetChanges.pop_back();throw;}
@@ -841,26 +881,24 @@ void NativeUIRecorder::CommitTargetPair(std::shared_ptr<NativeUITextureBinding> 
   // The callback ended, but neither attachment publication was accepted.
   // Remove only that never-submitted paired producer; successful nested
   // callbacks retain their own independent publications and producer passes.
-  std::erase_if(impl->passes,[&](const auto& pass){return pass.destination==nextColor && pass.depthDestination==nextDepth;});
+  impl->targetJournal.EraseIf([&](const auto& pass,const auto&){return pass.destination==nextColor && pass.depthDestination==nextDepth;});
   throw;
  }
 }
 void NativeUIRecorder::RecordTargetSubmission(std::span<const ScreenRenderTargetPass> passes,std::uint64_t actualSubmission,
-	std::shared_ptr<const NativePostprocessFrame> actualSourceFrame) noexcept
+	std::shared_ptr<const NativePostprocessFrame> actualSourceFrame,std::optional<std::uint64_t> heldSourceDraw) noexcept
 {
  if(!actualSubmission)std::terminate(); // Actual common submission identities are nonzero.
  // Every match in this call writes the same identity. Visit each owned row
  // once and stop after its first match, including all rows that alias it.
  // This runs after Begin: keep it allocation-free and noexcept.
- for(auto& owned:impl->passes) {
-  if(owned.actualSubmission==actualSubmission)continue;
-  for(const auto& pass:passes)if(owned.destination==pass.destination) {
-   if(owned.actualSubmission)std::terminate();
-   owned.actualSubmission=actualSubmission;
-   break;
-  }
+ auto* journal=&impl->targetJournal;auto* changes=&impl->targetChanges;
+ if(heldSourceDraw){
+  auto* held=impl->submittedFrames.Find(*heldSourceDraw);if(!held)std::terminate();
+  journal=&held->targetJournal;changes=&held->changes;
  }
- for(auto& change:impl->targetChanges) {
+ journal->Record(passes,actualSubmission);
+ for(auto& change:*changes) {
   if(change.actualSubmission==actualSubmission)continue;
   for(const auto& pass:passes)
    if(change.published==pass.destination || change.published==pass.depthDestination) {
@@ -882,7 +920,7 @@ void NativeUIRecorder::RetireTargetSubmission(std::uint64_t actualSubmission)
 {
 	Require(actualSubmission && impl->compiling.empty() && !impl->primitive,
 		"Native target prefix retirement requires its actual completed submission");
-	std::erase_if(impl->passes,[&](const auto& pass){return pass.actualSubmission==actualSubmission;});
+	impl->targetJournal.EraseIf([&](const auto&,const auto& receipt){return receipt.actualSubmission==actualSubmission;});
 	std::erase_if(impl->targetChanges,[&](const auto& change){return change.actualSubmission==actualSubmission;});
 }
 NativeUIReadbackPrefix NativeUIRecorder::CaptureReadbackPrefix()
@@ -899,7 +937,8 @@ NativeUIReadbackPrefix NativeUIRecorder::CaptureReadbackPrefix()
 	prefix.coordinateHeight=impl->targets.empty()?impl->height:impl->targets.front().height;
 	// Allocate all prefix/continuation storage before changing any live target.
 	prefix.root=std::make_shared<const ScreenDrawList>(impl->output);
-	prefix.targets=impl->passes;
+	prefix.targets=impl->targetJournal.Passes();
+ prefix.targetReceipts=impl->targetJournal.Receipts();
 	if(!impl->targets.empty()) {
 		auto& target=impl->targets.back();
 		Require(target.colorBinding && (!target.depthDestination || target.depthBinding),
@@ -916,13 +955,14 @@ NativeUIReadbackPrefix NativeUIRecorder::CaptureReadbackPrefix()
 		auto geometry=std::make_shared<ScreenDrawList>();
 		auto pass=impl->MakeTargetPass(target);
 		prefix.targets.push_back(pass);
-		impl->passes.push_back(std::move(pass));
+  prefix.targetReceipts.push_back({pass.destination,pass.depthDestination,0});
+		impl->targetJournal.Append(std::move(pass));
 		try {
 			if(target.depthBinding)CommitTargetPair(target.colorBinding,target.publishedColor,target.destination,
 				target.depthBinding,target.publishedDepth,target.depthDestination);
 			else CommitTargetBinding(target.colorBinding,target.publishedColor,target.destination);
 		} catch(...) {
-			std::erase_if(impl->passes,[&](const auto& p){return p.destination==target.destination;});
+			impl->targetJournal.EraseIf([&](const auto& p,const auto&){return p.destination==target.destination;});
 			throw;
 		}
 		prefix.readColor=target.destination;prefix.readDepth=target.depthDestination;
@@ -1642,13 +1682,13 @@ void NativeUIRecorder::EndTarget()
 	for (unsigned mode=0;target.identities && mode<2;++mode)
 		Require(impl->state.matrices[mode].size()==target.before.matrices[mode].size()+1,"Native UI unbalanced target matrix stack");
 	auto pass=impl->MakeTargetPass(target);
-	impl->passes.push_back(std::move(pass));
+	impl->targetJournal.Append(std::move(pass));
 	try {
 		if(target.depthBinding)CommitTargetPair(target.colorBinding,target.publishedColor,target.destination,
 			target.depthBinding,target.publishedDepth,target.depthDestination);
 		else if(target.colorBinding)CommitTargetBinding(target.colorBinding,target.publishedColor,target.destination);
 	} catch(...) {
-		std::erase_if(impl->passes,[&](const auto& p){return p.destination==target.destination;});
+		impl->targetJournal.EraseIf([&](const auto& p,const auto&){return p.destination==target.destination;});
 		throw; // Keep this target open for the caller's matching AbortTarget.
 	}
 	for (unsigned mode=0;target.identities && mode<2;++mode) impl->state.matrices[mode]=target.before.matrices[mode];

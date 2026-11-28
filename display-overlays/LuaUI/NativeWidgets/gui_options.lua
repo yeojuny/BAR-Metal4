@@ -235,7 +235,7 @@ local nativeDisplayOptions
 if type(Spring.GetNativeDisplayGeometry) == "function" then
 	-- The engine verifies this wrapper; pin all RAW executable helpers it loads.
 	local helperSHA512 = {
-		native_display_options = "e16ea98d3e894cbc0175ffd166c464d9e08659dc8e2fbb43b6c586bb572fff33c5a1708b34ed766b725349e6cf537992faa704bc8b57c02015c994e7d4174a7e",
+		native_display_options = "5be2737ccc8822dc0d7b9a95226aaa72c38f40232c1dafd57d7a738068424f450dbe57c02f2e6e924e10b3a1efe1a803e890809499b67f6f3c6fa91488fcf866",
 		native_display_patch = "eed306c90d740ff701f7b829c88863c287845e51a3b9f8f453cd4edce49aff26cc6affe737f5309c004df50cfa032f25dc8b2318f6f0481e2558eb196e47fba8",
 	}
 	local function include(name)

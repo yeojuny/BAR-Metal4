@@ -6,5 +6,8 @@
 #include <string>
 
 void TakeScreenshot(std::string type, unsigned quality);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+void FinishMetal4Screenshots();
+#endif
 
 #endif

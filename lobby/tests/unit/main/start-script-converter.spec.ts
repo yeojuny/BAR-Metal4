@@ -60,6 +60,29 @@ function decodeModoption(script: string, pattern: RegExp): unknown {
 
 const SET = /mapmetadata_startboxes_set\s*=\s*([^;\s}]+)/;
 const OVERRIDE = /mapmetadata_startbox_override\s*=\s*([^;\s}]+)/;
+const SUGGESTIONS = /mapmetadata_startpos\s*=\s*([^;\s}]+)/;
+
+describe("recommended start positions", () => {
+    const positions = {
+        positions: { P1: { x: 200, y: 140 } },
+        team: [{ playersPerTeam: 1, teamCount: 1, sides: [{ starts: [{ spawnPoint: "P1" }] }] }],
+    };
+
+    it("passes the map's suggested positions to the game widget", async () => {
+        const battle = twoTeamBattle({ startPosType: StartPosType.Fixed });
+        battle.battleOptions.map!.startPos = positions;
+        expect(decodeModoption(await startScriptConverter.generateScriptStr(battle), SUGGESTIONS)).toEqual(positions);
+    });
+
+    it("keeps an explicit suggestion and omits incomplete map metadata", async () => {
+        const battle = twoTeamBattle({ startPosType: StartPosType.Fixed });
+        battle.battleOptions.map!.startPos = { positions: positions.positions };
+        expect(await startScriptConverter.generateScriptStr(battle)).not.toMatch(SUGGESTIONS);
+        battle.battleOptions.map!.startPos = positions;
+        battle.battleOptions.gameMode.options.mapmetadata_startpos = "custom";
+        expect((await startScriptConverter.generateScriptStr(battle)).match(SUGGESTIONS)?.[1]).toBe("custom");
+    });
+});
 
 describe("start script replay-parser compatibility", () => {
     it("keeps a no-bot game readable by the replay script parser", async () => {

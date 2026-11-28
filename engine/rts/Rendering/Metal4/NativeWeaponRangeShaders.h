@@ -434,6 +434,37 @@ vertex RangeVarying OriginalWeaponRangeFill(uint vertexIndex [[vertex_id]],uint 
  RangeVarying out;out.position=value.position;out.color=provoking.color;
  out.lineA=out.lineB=float3(0);return out;
 }
+// Oversized PiP fill uses an actual full-attachment viewport with the
+// original virtual viewport composed into clip coordinates. The original
+// x/y clip planes remain explicit; no sample or scissor is moved/clamped.
+struct RangeRebasedVarying {
+ float4 position [[position]];
+ float4 color [[flat]];
+ float3 lineA [[flat]],lineB [[flat]];
+ float clipDistances [[clip_distance]] [4];
+};
+inline RangeRebasedVarying RangeRebaseViewport(RangeVarying value,constant RangeUniform& u) {
+ RangeRebasedVarying out;
+ const float4 p=value.position;
+ out.clipDistances[0]=p.x+p.w;out.clipDistances[1]=p.w-p.x;
+ out.clipDistances[2]=p.y+p.w;out.clipDistances[3]=p.w-p.y;
+ const float2 scale=u.viewport.zw/u.outputViewport.zw;
+ const float2 center=(u.viewport.xy+u.viewport.zw*.5f-u.outputViewport.xy)/u.outputViewport.zw;
+ const float2 offset=float2(center.x*2.f-1.f,1.f-center.y*2.f);
+ out.position=float4(p.xy*scale+p.w*offset,p.z,p.w);
+ out.color=value.color;out.lineA=value.lineA;out.lineB=value.lineB;return out;
+}
+vertex RangeRebasedVarying OriginalWeaponRangeFillRebased(uint vertexIndex [[vertex_id]],uint instance [[instance_id]],
+ const device float4* vertices [[buffer(0)]],const device RangeInstance* rows [[buffer(1)]],
+ const device float4* positions [[buffer(2)]],constant RangeUniform& u [[buffer(3)]],
+ texture2d<float> height [[texture(0)]],sampler hs [[sampler(0)]]) {
+ const uint triangle=vertexIndex/3,corner=vertexIndex%3,index=corner==0?0:triangle+corner;
+ const float4 model=u.values1.w>0.5f?float4(0):positions[instance];
+ const auto value=OriginalRangeVertex(vertices[index],rows[instance],model,instance,u,height,hs);
+ const auto provoking=OriginalRangeVertex(vertices[triangle+2],rows[instance],model,instance,u,height,hs);
+ RangeVarying out;out.position=value.position;out.color=provoking.color;
+ out.lineA=out.lineB=float3(0);return RangeRebaseViewport(out,u);
+}
 vertex RangeVarying OriginalWeaponRangeLine(uint vertexIndex [[vertex_id]],uint instance [[instance_id]],
  const device float4* vertices [[buffer(0)]],const device RangeInstance* rows [[buffer(1)]],
  const device float4* positions [[buffer(2)]],constant RangeUniform& u [[buffer(3)]],
@@ -478,7 +509,25 @@ inline bool RangeDiamond(int2 a,int2 b,int2 pixel) {
  }
  return FractionCompare(leave,enter)>0&&FractionCompare(leave,zero)>=0&&FractionCompare(enter,one)<=0&&FractionCompare(leave,one)<0;
 }
-inline long FloorDivide(long n,long d) {return n>=0?n/d:-((-n+d-1)/d);}
+inline long FloorDivide(long n,long d) {
+#if RECOIL_RANGE_DIVISION233
+ // Guard integer operands directly: no dependence on projected coordinates.
+ // Floating arithmetic estimates only. The exact residual corrections prove
+ // q*d <= n < (q+1)*d, including negative inputs and exact edges.
+ if(d>0 && d<(1L<<34)){
+  const long bound=d<<18;
+  if(n>-bound && n<bound){
+   long q=long(floor(float(n)/float(d)));long r=n-q*d;
+   while(r<0){--q;r+=d;}
+   while(r>=d){++q;r-=d;}
+   return q;
+  }
+ }
+ return n>=0?n/d:-((-n+d-1)/d);
+#else
+ return n>=0?n/d:-((-n+d-1)/d);
+#endif
+}
 inline bool RangeLineCovered(float3 originalA,float3 originalB,float2 fragmentPosition,float width,thread float& depth) {
  const int2 a=int2(floor(originalA.xy*256.0f+0.5f)),b=int2(floor(originalB.xy*256.0f+0.5f));
  const int2 delta=b-a;if(all(delta==0))return false;const bool xMajor=abs(delta.x)>=abs(delta.y);
@@ -498,6 +547,51 @@ inline bool RangeLineCovered(float3 originalA,float3 originalB,float2 fragmentPo
  const float t=xMajor?(fragmentPosition.x-originalA.x)/d.x:(fragmentPosition.y-originalA.y)/d.y;
  depth=originalA.z+(originalB.z-originalA.z)*t;return depth>=0.0f&&depth<=1.0f;
 }
+#if defined(RECOIL_WEAPON_RANGE_EXACT_INTERIOR) && !RECOIL_RANGE_DIVISION233
+inline bool RangeLineCoveredAA0(float3 originalA,float3 originalB,float2 fragmentPosition,float width,thread float& depth) {
+ // Called by the single-sample fragment. Preserve the original outside the proved integer bounds.
+ if(!all(isfinite(originalA))||!all(isfinite(originalB))||
+  !all(isfinite(fragmentPosition))||!isfinite(width)||width<=0.f||width>64.f||
+  any(abs(originalA.xy)>16384.f)||any(abs(originalB.xy)>16384.f)||
+  any(abs(fragmentPosition)>32768.f))
+  return RangeLineCovered(originalA,originalB,fragmentPosition,width,depth);
+ const int2 a=int2(floor(originalA.xy*256.0f+0.5f)),b=int2(floor(originalB.xy*256.0f+0.5f));
+ const int2 delta=b-a;if(all(delta==0))return false;const bool xMajor=abs(delta.x)>=abs(delta.y);
+ const int2 pixel=int2(floor(fragmentPosition));const int major=xMajor?pixel.x:pixel.y;
+ const long ma=xMajor?a.x:a.y,mi=xMajor?a.y:a.x,dm=xMajor?delta.x:delta.y,di=xMajor?delta.y:delta.x;
+ const long crossing=long(major)*256+128;
+ long numerator=mi*dm+(crossing-ma)*di,denominator=dm*256;
+ if(denominator<0){denominator=-denominator;numerator=-numerator;}
+ long quotient=numerator/denominator;
+ long remainder=numerator-quotient*denominator;
+ if(remainder<0){--quotient;remainder+=denominator;}
+ const int center=int(quotient);
+ const int count=max(1,int(floor(width+0.5f)));
+ // The same rational crossing gives both the unit diamond and the wide-line
+ // band. Keep the original negative epsilon on exact integer and half ties.
+ const int bias=(count&1)?-int(remainder==0):int(2*remainder>denominator);
+ const int lower=center-count/2+bias;
+ const int actual=xMajor?pixel.y:pixel.x;if(actual<lower||actual>=lower+count)return false;
+ const long mb=ma+dm,first=dm>0?ma:mb,last=dm>0?mb:ma;
+ // A nonintegral minor crossing at the major pixel center lies strictly
+ // inside the diamond at floor(crossingMinor). Endpoints more than half a
+ // pixel away on the major axis guarantee entry and exit before the end.
+ // Keep the exact predicate for endpoints, tangencies and subpixel segments.
+ bool covered=remainder!=0&&crossing>first+128&&crossing<last-128;
+ if(!covered){
+  for(int minor=center-1;minor<=center+1;++minor)
+   if(RangeDiamond(a,b,xMajor?int2(major,minor):int2(minor,major))){covered=true;break;}
+ }
+ if(!covered)return false;
+ const float2 d=originalB.xy-originalA.xy;
+ const float t=xMajor?(fragmentPosition.x-originalA.x)/d.x:(fragmentPosition.y-originalA.y)/d.y;
+ depth=originalA.z+(originalB.z-originalA.z)*t;return depth>=0.0f&&depth<=1.0f;
+}
+#else
+inline bool RangeLineCoveredAA0(float3 originalA,float3 originalB,float2 fragmentPosition,float width,thread float& depth) {
+ return RangeLineCovered(originalA,originalB,fragmentPosition,width,depth);
+}
+#endif
 inline bool RangeAlpha(float a,float reference,uint packed) {
  if(!(packed&256))return true;
  switch(packed&255){case 0:return false;case 1:return a<reference;case 2:return a==reference;case 3:return a<=reference;case 4:return a>reference;case 5:return a!=reference;case 6:return a>=reference;default:return true;}
@@ -511,7 +605,7 @@ struct RangeFragment {float4 color [[color(0)]];float depth [[depth(any)]];};
 fragment RangeFragment OriginalWeaponRangeLineFragment(RangeVarying input [[stage_in]],constant RangeUniform& u [[buffer(3)]] RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
 	RECOIL_SAMPLE_FIX_POSITION(input.position,get_sample_position(recoilOriginalSampleID));
  const float2 p=input.position.xy;float depth=input.position.z;
- if(!RangeLineCovered(input.lineA,input.lineB,float2(p.x,-p.y),u.raster.y,depth))discard_fragment();
+ if(!RangeLineCoveredAA0(input.lineA,input.lineB,float2(p.x,-p.y),u.raster.y,depth))discard_fragment();
  if(!RangeAlpha(input.color.a,u.raster.z,u.renderOptions.y))discard_fragment();
  return {input.color,depth};
 }
@@ -542,12 +636,15 @@ fragment float4 OriginalWeaponRangeMaskedFillFragment(RangeVarying input [[stage
 fragment RangeFragment OriginalWeaponRangeMaskedLineFragment(RangeVarying input [[stage_in]],constant RangeUniform& u [[buffer(3)]],texture2d<float> mask [[texture(1)]] RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
 	RECOIL_SAMPLE_FIX_POSITION(input.position,get_sample_position(recoilOriginalSampleID));
  const float2 p=input.position.xy;float depth=input.position.z;
- if(!RangeLineCovered(input.lineA,input.lineB,float2(p.x,-p.y),u.raster.y,depth))discard_fragment();
+ if(!RangeLineCoveredAA0(input.lineA,input.lineB,float2(p.x,-p.y),u.raster.y,depth))discard_fragment();
  const auto color=MaskedRangeColor(input.color,p,u,mask);
  if(!RangeAlpha(color.a,u.raster.z,u.renderOptions.y))discard_fragment();return {color,depth};
 }
 vertex RangeVarying OriginalWeaponRangeComposite(uint vertexIndex [[vertex_id]],const device float4* vertices [[buffer(0)]],constant RangeUniform& u [[buffer(3)]]) {
  RangeVarying out;out.position=float4(vertices[vertexIndex].xy,u.options.y?0.5f:0.0f,1.0f);out.color=float4(0);out.lineA=out.lineB=float3(0);return out;
+}
+vertex RangeRebasedVarying OriginalWeaponRangeCompositeRebased(uint vertexIndex [[vertex_id]],const device float4* vertices [[buffer(0)]],constant RangeUniform& u [[buffer(3)]]) {
+ RangeVarying out;out.position=float4(vertices[vertexIndex].xy,u.options.y?0.5f:0.0f,1.0f);out.color=float4(0);out.lineA=out.lineB=float3(0);return RangeRebaseViewport(out,u);
 }
 fragment float4 OriginalWeaponRangeCompositeFragment(RangeVarying input [[stage_in]],constant RangeUniform& u [[buffer(3)]],texture2d<float> mask [[texture(1)]] RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
 	RECOIL_SAMPLE_FIX_POSITION(input.position,get_sample_position(recoilOriginalSampleID));

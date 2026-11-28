@@ -1,16 +1,34 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
+#include "Rendering/Backend/NativeCPUPhaseTrace.h"
+#include <exception>
+#include "Metal4SceneBeginRetirement.h"
+#include "Rendering/Backend/NativeSourceFrameCredits.h"
 
 #include "Metal4WindowSurface.h"
+#include "Rendering/Backend/NativeCUSCPUReadScope.h"
+#include "Rendering/Backend/NativeSourceContextSnapshot.h"
+#include "Rendering/Backend/NativeShadowFallbackSnapshot.h"
+#include "Metal4MRTFrontier209.h"
+#include "Rendering/Backend/NativePresentationPolicy.h"
+#include "Rendering/Backend/NativeFrameBeginReceipt.h"
+#include "Rendering/Backend/NativeEnvironmentStageReceipt.h"
+#include "Rendering/Backend/NativePBRDeclarationBatch.h"
 #include "Rendering/Backend/NativeMissileThrusterData.h"
 #include "Rendering/Backend/NativeMainSamplingData.h"
 #include "Rendering/Backend/RenderTypes.h"
 #include "Rendering/Backend/WorldFrameData.h"
 #include "Rendering/Backend/ScreenDrawList.h"
+#include "Rendering/Backend/NativeOwnedScreenFrame.h"
+#include "Rendering/Backend/NativeUITextureObserver.h"
+#include <stdexcept>
 #include <memory>
+#include <optional>
 #include <functional>
 
 namespace rendering {
+namespace metal4 { struct ShadowTerrainPreparation; }
+class NativeShieldCaptureJournal;
 namespace ui { struct NativeUIReadbackPrefix; }
 struct NativeGeometryTextureRequest;
 struct NativeBlockoutTarget;
@@ -48,6 +66,8 @@ Metal4WindowSurface AttachMetal4RendererSurface(SDL_Window* window, const Metal4
 // forbids normal renderer/surface/window teardown and requires process restart.
 // A shader/setup error or completed GPU error can still detach safely.
 bool Metal4RendererCanSafelyDetachSurface();
+bool Metal4RendererReclaimOldestForSceneCapacity();
+void Metal4RendererReportPendingGameStats();
 
 enum class Metal4PresentationStatus {
 	Presented, Detached, CloseRequested, Hidden, Minimized, ZeroExtent, DrawableUnavailable, OffscreenSourceCompleted,
@@ -61,6 +81,16 @@ struct Metal4WorldRenderOptions {
 	static constexpr bool DefaultShaderValidation = true;
 #endif
 	bool shaderValidation = DefaultShaderValidation;
+ NativeSourceFrameCredits::Lease sourceCredit;
+ bool allowBeginReady=false;
+ std::shared_ptr<const Metal4SceneBeginRetirement> beginPreparationRetirement;
+ bool allowPrepareReady=false; // Default-off normal-frame capture-prefix experiment.
+ std::shared_ptr<const metal4::ShadowTerrainPreparation> preparedShadowTerrain; // Exact request owner, never ambient latest state.
+ std::shared_ptr<const NativeCUSCPUReadScope::Packet> cpuReadPacket; // Joined-call immutable rows; main retains final owner.
+ std::optional<std::uint64_t> heldSourceDraw; // Exact admitted UI owner, never latest-pending inference.
+ std::shared_ptr<NativeFrameBeginReceipt> beginReceipt; // Owned ordinary-frame Begin evidence; no source callback.
+ NativeEnvironmentStageReceipt environmentStage; // Exact pre-PreUnit source receipt.
+ std::optional<NativePBRDeclarationReceipt> pbrDeclarations; // nullopt: legacy caller; engaged null: captured empty.
 	const ScreenFrameView* screenUI = nullptr; // Same drawable/encoder, before one present.
 	// Non-null only for an explicit synchronous SaveImage cut after the world
 	// callins. The common first batch retains main attachments for its suffix.
@@ -77,6 +107,31 @@ struct Metal4WorldRenderOptions {
 	std::array<std::uint32_t,2> sourceLogicalExtent{};
 };
 
+// Owned normal-frame descriptors. This does not make referenced GPU/source
+// services concurrent; the existing synchronous dispatch contract remains.
+class Metal4WorldSubmission {
+ std::shared_ptr<const WorldFrame> frame;
+ std::optional<ScreenFrameView> screen;
+ Metal4WorldRenderOptions options;
+public:
+ Metal4WorldSubmission(std::shared_ptr<const WorldFrame> frame,const Metal4WorldRenderOptions& source):frame(std::move(frame)),options(source) {
+  if(this->frame)this->frame->deferredMainParticles.RequireComplete();
+  if(!this->frame||options.readback||!options.pbrDeclarations.has_value())
+   throw std::logic_error("Owned world submission lacks its frame/PBR receipt or contains borrowed readback");
+  if(source.screenUI){
+   screen=*source.screenUI;
+   if(!screen->storage||screen->drawList!=&screen->storage->root||
+    screen->targetPasses.data()!=screen->storage->targets.data()||screen->targetPasses.size()!=screen->storage->targets.size())
+    throw std::logic_error("Owned world submission has borrowed screen execution storage");
+   options.screenUI=&*screen;
+  }
+ }
+ const WorldFrame& Frame()const noexcept{return *frame;}
+ const Metal4WorldRenderOptions& Options()const noexcept{return options;}
+ Metal4WorldSubmission(const Metal4WorldSubmission&)=delete;
+ Metal4WorldSubmission& operator=(const Metal4WorldSubmission&)=delete;
+};
+
 struct Metal4MaintenanceResult {
 	bool submitted = false;
 	bool screenTargetsCompleted = false;
@@ -86,6 +141,7 @@ struct Metal4MaintenanceResult {
 struct Metal4WorldPresentationResult {
 	Metal4PresentationStatus status = Metal4PresentationStatus::DrawableUnavailable;
 	bool presented = false;
+ bool queued=false; // CPU Begin-ready only; no presentation/completion claim.
 	bool sourceFrameCompleted = false;
  uint64_t dynamicWaterGeneration=0,dynamicWaterSequence=0,dynamicWaterSourceDrawFrame=0;
 	bool screenTargetsCompleted = false;
@@ -181,15 +237,19 @@ public:
 	// Logical camera viewport and requested render pixels remain independent:
 	// camera's actual subview maps proportionally to the explicit target.
 	Metal4WorldPresentationResult Draw(const WorldFrame& frame, const Metal4WorldRenderOptions& options = {});
+ // Main only, before acquiring renderer or runtime locks. Does not claim GPU retirement.
+ void FinishCPUWork(metal4::NativeCPUFinishReason reason=metal4::NativeCPUFinishReason::Control) const;
+ // Owned input is required for worker dispatch; this entry still joins.
+ Metal4WorldPresentationResult DrawOwned(std::shared_ptr<const Metal4WorldSubmission>,std::function<void()> previousRetired = {},std::function<void(const Metal4WorldPresentationResult*,std::exception_ptr)> cpuSettled = {});
  // Prepare independent immutable shared-buffer inputs while the preceding
  // GPU frame runs. The returned owner must outlive this frame's Draw call.
- std::shared_ptr<const void> PrepareIndependentResources(const WorldFrame& frame);
+ std::shared_ptr<const metal4::ShadowTerrainPreparation> PrepareIndependentResources(const WorldFrame& frame);
  // Callback consumes N's receipts only after its real completion. This entry
  // retains one GPU submission and does not alter shader/pass ordering.
  Metal4WorldPresentationResult DrawPreparingWhilePending(const WorldFrame&,const Metal4WorldRenderOptions&,std::function<void()> previousRetired);
-	// Pin completed producer images at the original pre-unit IBL stage. Later
-	// Lua mode switches must not retroactively change an earlier reflection.
-	void CaptureEnvironmentInputs(std::shared_ptr<const NativeWorldEnvironmentFrame> frame, bool shaderValidation = Metal4WorldRenderOptions::DefaultShaderValidation);
+	// Validate and retain a capture-owned receipt at the original pre-unit IBL
+	// stage. Does not mutate render state; later Lua changes cannot replace it.
+	NativeEnvironmentStageReceipt CaptureEnvironmentInputs(std::shared_ptr<const NativeWorldEnvironmentFrame> frame, bool shaderValidation = Metal4WorldRenderOptions::DefaultShaderValidation) const;
 	// Execute only this frame's original cached-panel producers, using the same
 	// persistent UI resource cache as Draw. No drawable, world capture, readback
 	// or presentation is required. Each target keeps its own extent/load/store.
@@ -207,9 +267,10 @@ public:
 		const ui::NativeUIReadbackPrefix&,ScreenScissor rectangle,bool shaderValidation);
 	Metal4MaintenanceResult SubmitMaintenance(const ScreenFrameView* frame,
 		std::shared_ptr<const NativeWorldInfoFrame> worldInfo, bool shaderValidation = Metal4WorldRenderOptions::DefaultShaderValidation,
-		std::shared_ptr<const NativeUnitStencilFrame> unitStencilFrame = {});
-	bool HasScreenContinuation() const noexcept;
-	void AbortScreenContinuation() noexcept;
+		std::shared_ptr<const NativeUnitStencilFrame> unitStencilFrame = {}, std::optional<NativePBRDeclarationReceipt> pbrDeclarations = std::nullopt);
+	bool HasScreenContinuation() const;
+	bool AbortScreenContinuation() noexcept;
+ bool CanAbortUnsubmittedSource() const noexcept;
 	void ClearWaterResources();
 	void ClearBasicWaterResources();
 	void ClearLegacyWaterResources();
@@ -217,20 +278,23 @@ public:
 	bool CanInitializeWater() const;
 	// Local PSOs only; never call Session source.Ready from a provider.ready callback.
 	bool DeferredPostprocessConsumersInitialized() const noexcept;
-	void ClearStaticResources(); // Only between completed Draw calls.
+	void ClearStaticResources(const NativeEnvironmentStageReceipt& environment,
+  NativeShieldCaptureJournal* shield); // Only between completed Draw calls.
 	// Actual compiled family owner; the Session publishes this only after its source services attach.
 	std::shared_ptr<const void> Sensor31657CircleConsumerLifetime() const;
 	std::uint32_t SensorPreviewMaximumDimension() const;
 	std::shared_ptr<const NativeSensorPreviewProgramConsumer> CompileOriginalSensorPreviewProgram(const NativeSensorPreviewProgramSource&);
 	bool CheckShieldGeometryAllocation(const NativeGeometryTextureRequest&,NativeTextureRegistry&,uint64_t sourceDrawFrame);
-	void BeginShieldMapPublication(NativeTextureContext&,uint64_t,const WorldCamera&,const NativeMapDepthSelection&);
-	std::shared_ptr<const NativeShieldDepthFrame> PublishShieldModelDepth(const WorldFrame&,const NativeModelDepthSelection&);
+	std::shared_ptr<const NativeShieldDepthFrame> BeginShieldMapPublication(NativeShieldCaptureJournal&,NativeTextureContext&,uint64_t,const WorldCamera&,const NativeMapDepthSelection&);
+	std::shared_ptr<const NativeShieldDepthFrame> PublishShieldModelDepth(NativeShieldCaptureJournal&,const WorldFrame&,const NativeModelDepthSelection&);
 	// Borrow the actual original named model depth; opaque source owns writes
 	// and cancellation. Map depth keeps its independent existing producer.
-	std::shared_ptr<const NativeShieldDepthFrame> BorrowActualMRTModelDepth(const WorldFrame&);
-	void AbortShieldPublications(std::shared_ptr<const NativeOpaqueModelFrame> unsubmittedOpaque = {},
+	std::shared_ptr<const NativeShieldDepthFrame> BorrowActualMRTModelDepth(NativeShieldCaptureJournal&,const WorldFrame&);
+	bool AbortShieldPublications(std::shared_ptr<const NativeOpaqueModelFrame> unsubmittedOpaque = {},
   std::shared_ptr<const NativeOriginalShadowFrame> unsubmittedShadow = {},
-  std::shared_ptr<const NativeTerrainSceneSourceFrame> unsubmittedGround = {}) noexcept;
+  std::shared_ptr<const NativeTerrainSceneSourceFrame> unsubmittedGround = {},
+  const NativeEnvironmentStageReceipt& environment = {},
+  NativeShieldCaptureJournal* shield = nullptr) noexcept;
 	void ConnectShieldTextureContext(bool connected);
 	void ConnectPBRSourceContext(bool connected);
 	std::shared_ptr<const void> AllocateCoverageTarget(const std::shared_ptr<const ScreenTexture>& color,
@@ -247,8 +311,9 @@ public:
 	std::shared_ptr<const NativeDistortionProgramConsumer> CompileOriginalDistortionProgram(const NativeDistortionProgramSource&);
 	NativeTerrainProgramLink CompileOriginalTerrainProgram(const NativeTerrainProgramRequest&);
 	void ClearOriginalModelSources();
-	bool HasPendingPBRSource() const;
-	bool HasPendingEnvironmentSource() const;
+	NativePBRDeclarationReceipt CapturePBRSource();
+	bool HasPendingPBRSource(const NativePBRDeclarationReceipt&) const;
+	bool HasPendingEnvironmentSource(const NativeEnvironmentStageReceipt&,const NativePBRDeclarationReceipt&) const;
 	// Enable only after the selected original deferred normal/depth producers
 	// are genuinely connected to the shared logical names and this draw sequence.
 	void ConnectSSAODeferredSources(bool connected);
@@ -256,8 +321,11 @@ public:
 
 
 private:
- Metal4WorldPresentationResult DrawPrepared(const WorldFrame&,const Metal4WorldRenderOptions&,std::function<void()> previousRetired);
-	Metal4WorldPresentationResult ContinueScreen(const WorldFrame&,const Metal4WorldRenderOptions&);
+ enum class WaterReset { Bump, Basic, Dynamic, Legacy };
+ void ClearWaterFamily(WaterReset);
+ Metal4WorldPresentationResult DrawDispatch(const WorldFrame&,const Metal4WorldRenderOptions&,std::function<void()> previousRetired,std::shared_ptr<const Metal4WorldSubmission> owned = {},std::function<void(const Metal4WorldPresentationResult*,std::exception_ptr)> cpuSettled = {});
+ Metal4WorldPresentationResult DrawPrepared(const WorldFrame&,const Metal4WorldRenderOptions&,const NativePresentationPolicy&,std::function<void()> previousRetired,std::function<void(std::uint64_t)> targetSubmissionBegan,ui::NativeUICapturedBindingResolver,std::optional<metal4::MRTFrontier209>,std::optional<NativeSourceContextSnapshot>,std::optional<NativeShadowFallbackSnapshot>);
+	Metal4WorldPresentationResult ContinueScreen(const WorldFrame&,const Metal4WorldRenderOptions&,const NativePresentationPolicy&,ui::NativeUICapturedBindingResolver);
 	struct Impl;
 	std::unique_ptr<Impl> impl;
 };

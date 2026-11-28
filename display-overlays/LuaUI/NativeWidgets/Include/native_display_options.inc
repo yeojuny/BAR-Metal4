@@ -29,9 +29,35 @@ function M.configure(options, modes, displays, selectedDisplay, category)
 		options = { BAR.I18N("ui.resolutionswitcher.fullscreen"), BAR.I18N("ui.resolutionswitcher.window"), BAR.I18N("ui.resolutionswitcher.borderless") },
 		value = activeMode,
 	}
+	local retinaOption = {
+		id = "native_automatic_retina", parent = "resolution", group = "gfx", category = category,
+		name = "Retina for Automatic", type = "bool",
+		value = Spring.GetConfigInt("NativeAutomaticRetina", 0) == 1,
+		onchange = function(option, value)
+			-- Mouse clicks pass a boolean; WG.options.applyOptionValue passes a number.
+			option.value = value == true or value == 1
+			Spring.SetConfigInt("NativeAutomaticRetina", option.value and 1 or 0)
+		end,
+	}
 	local function modeIndex(kind)
 		for index, mode in ipairs(modes) do
 			if mode.display == selectedDisplay and mode.type == kind then return index end
+		end
+	end
+	local function refreshRetina()
+		retinaOption.value = Spring.GetConfigInt("NativeAutomaticRetina", 0) == 1
+		if activeMode == 2 then
+			retinaOption.description = "Windowed mode uses the selected window size. Your Retina preference is saved for Automatic in fullscreen and borderless modes."
+		elseif activeMode == 1 and resolution.value ~= 1 then
+			retinaOption.description = "This preset sets the render resolution. Choose Automatic to use your saved Retina preference."
+		else
+			retinaOption.description = "Render at the display's backing pixel resolution in Automatic fullscreen or borderless mode. Turning this off uses the logical window size within the render limit."
+			-- Geometry describes only the current window. A display change can arrive on the next refresh.
+			local geometry = selectedDisplay == appliedDisplay and selectedMode() == activeMode and Spring.GetNativeDisplayGeometry()
+			if #choices > 0 and geometry and ((geometry.backingWidth or 0) > 4096 or (geometry.backingHeight or 0) > 4096) then
+				resolution.options[1] = "Automatic (Retina unavailable)"
+				retinaOption.description = string.format("This display's %.0f × %.0f backing size exceeds the 4096 px limit. Automatic fits the logical window within the render limit and keeps your preference for other displays.", geometry.backingWidth, geometry.backingHeight)
+			end
 		end
 	end
 	local function refresh()
@@ -80,6 +106,7 @@ function M.configure(options, modes, displays, selectedDisplay, category)
 		end
 		-- Empty native enumeration must never create a selectable invalid value.
 		if #choices == 0 then resolution.options = { "Unavailable" }; resolution.value = 1 end
+		refreshRetina()
 	end
 	local function applyChoice(force)
 		local choice = choices[resolution.value]
@@ -119,6 +146,7 @@ function M.configure(options, modes, displays, selectedDisplay, category)
 	resolution.onchange = function(_, value)
 		resolution.value = value
 		applyChoice(false)
+		refreshRetina()
 	end
 	modeOption.onchange = function(_, value)
 		activeMode = value
@@ -135,7 +163,8 @@ function M.configure(options, modes, displays, selectedDisplay, category)
 	end
 	refresh()
 	table.insert(options, resolutionAt, modeOption)
-	table.insert(options, resolutionAt + 2, {
+	table.insert(options, resolutionAt + 2, retinaOption)
+	table.insert(options, resolutionAt + 3, {
 		id = "native_resolution_overlay", group = "gfx", category = category,
 		name = "Resolution diagnostics", type = "bool", configInt = "NativeResolutionOverlay",
 		value = Spring.GetConfigInt("NativeResolutionOverlay", 0) > 0,

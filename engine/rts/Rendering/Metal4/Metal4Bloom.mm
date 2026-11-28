@@ -1,16 +1,28 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4Bloom.h"
+#include "System/Log/ILog.h"
+#include <cstdlib>
+#include <atomic>
+#include <filesystem>
+#include <fstream>
+#include "Metal4InterventionMath.h"
 #include "Metal4TransientUpload177.h"
 #include "NativeBloomShaders.h"
 #include "Metal4DeferredColorNative.h"
 #include "Rendering/Metal4/Metal4NativeEffectState.h"
 #import <simd/simd.h>
 #include <cstring>
+#include <string_view>
+#include <tuple>
 #include <sstream>
 #include <iomanip>
 #include <map>
 #include <set>
 #include <algorithm>
+#include <bit>
+#include <locale>
+#include <optional>
+#include "Metal4CPURecoveryCensus.h"
 namespace rendering::metal4 {
 namespace {
 struct Uniform {simd_float4 source,bright,temporal,alphaConfig;simd_uint4 flip,swizzle[4],depthMode;};static_assert(sizeof(Uniform)==160);
@@ -52,7 +64,22 @@ BloomRead158 PrepareBloomRead158(RuntimeLease& lease,std::shared_ptr<ImageState>
  if(!p.completed&&p.submissionIdentity&&p.submissionIdentity!=submission){
   Require(submission&&p.encoded,"Bloom predecessor lacks a current consumer or complete encode attempt");
   auto ordered=read;ordered.predecessor=p.submissionIdentity;
-  if(lease.OrderAfterPreviousSubmission(read.version.get(),[ordered]{ordered.RequirePreviousComplete();}))
+  const auto event=lease.PendingEventForSource(ordered.predecessor);
+  const auto texture=ordered.image->texture;
+  const auto& logical=*ordered.version->image;
+  // Local Bloom versions hold their private root until every consumer retires.
+  // Imported or ambiguous storage retains the CPU completion boundary.
+  if(event&&submission==lease.SourceSubmission()&&texture&&texture.device==lease.Device()&&
+     texture.storageMode==MTLStorageModePrivate&&texture.textureType==MTLTextureType2D&&
+     texture.width==logical.width&&texture.height==logical.height&&texture.sampleCount==1&&
+     texture.arrayLength==1&&texture.mipmapLevelCount==1&&!texture.parentTexture&&
+     !texture.iosurface&&!texture.buffer&&!texture.heap&&
+     lease.OrderGPUReadAfterSubmission(read.version.get(),ordered.predecessor,event,[ordered,texture]{
+      Require(ordered.image->texture==texture,"Ordered Bloom read lost its physical allocation");
+      ordered.RequirePreviousComplete();
+     },NativePriorRead::Bloom))
+   return ordered;
+  if(lease.OrderAfterPreviousSubmission(read.version.get(),[ordered]{ordered.RequirePreviousComplete();},NativePriorRead::Bloom))
    return ordered;
   // A single recording slot still retires N at StageResources before Begin.
   // No early wait is added here; unregistered reads retain the strict check.
@@ -100,16 +127,112 @@ void ValidateDepthInput(const NativeCUSTextureBinding& binding,ResolvedBloomImag
 MTLPixelFormat ColorFormat(NativeBloomFormat format){switch(format){case NativeBloomFormat::RG11B10Float:return MTLPixelFormatRG11B10Float;case NativeBloomFormat::RGBA16Float:return MTLPixelFormatRGBA16Float;}throw std::runtime_error("Unknown original31657 Bloom HDR format");}
 bool DepthFormat(MTLPixelFormat f){return f==MTLPixelFormatDepth32Float||f==MTLPixelFormatDepth16Unorm||f==MTLPixelFormatDepth32Float_Stencil8;}
 id<MTLBuffer>Upload(RuntimeLease&l,const void*p,size_t n){Require(n&&n<=l.Device().maxBufferLength,"Bloom immutable buffer exceeds device capacity");auto b=[l.Device()newBufferWithBytes:p length:n options:MTLResourceStorageModeShared];Require(b!=nil,"Cannot allocate actual Bloom uniforms/vertices");l.AddAllocation(b);return b;}
-std::string Defines(const NativeBloomDefines&d,unsigned depthMask,bool combine){std::ostringstream s;s<<std::setprecision(9)<<"#define DEPTH_MASK "<<depthMask<<"\n";if(combine)s<<"#define BLOOM_COMBINE 1\n";for(auto&[k,v]:d)s<<"#define "<<k<<' '<<v<<"\n";return s.str();}
+std::string Defines(const NativeBloomDefines& d,unsigned depthMask,bool combine,const std::locale* locale=nullptr)
+{
+ std::ostringstream s;
+ if (locale) s.imbue(*locale);
+ s << std::setprecision(9) << "#define DEPTH_MASK " << depthMask << "\n";
+ if (combine) s << "#define BLOOM_COMBINE 1\n";
+ for (const auto& [key,value]: d) s << "#define " << key << ' ' << value << "\n";
+ return s.str();
+}
+
+bool ReuseBloomPrepareDefinitions()
+{
+ static const bool enabled=[] {
+  const char* value=std::getenv("BAR_NATIVE_BLOOM_PREPARE_DEFINE_REUSE");
+  return value && std::strcmp(value,"1")==0;
+ }();
+ return enabled;
+}
+
+unsigned BloomPipelineKeyMode()
+{
+ static const unsigned mode=[] {
+  const char* value=std::getenv("BAR_NATIVE_TRIAL_BLOOM_PIPELINE_KEY_VIEW");
+  if (value && std::strcmp(value,"2")==0) return 2u;
+  return value && std::strcmp(value,"1")==0 ? 1u : 0u;
+ }();
+ return mode;
+}
+
+void RecordBloomProfileLookup(bool reused)
+{
+ if (!cpuRecovery::Enabled()) return;
+ struct Totals {
+  std::atomic<unsigned long long> built{0}, saved{0};
+  ~Totals() {
+   const auto b=built.load(std::memory_order_relaxed), s=saved.load(std::memory_order_relaxed);
+   std::fprintf(stderr,"[P07ProfileCensus] mode=%u requests=%llu built=%llu saved=%llu\n",
+    BloomPipelineKeyMode(),b+s,b,s);
+  }
+ };
+ static Totals counts;
+ (reused ? counts.saved : counts.built).fetch_add(1,std::memory_order_relaxed);
+}
+
+struct BloomPrepareDefinitions {
+ struct Entry { unsigned depthMask=0; bool combine=false; std::string text; };
+ const NativeBloomDefines* previous=nullptr;
+ std::locale locale;
+ std::array<Entry,4> variants;
+ std::size_t used=0;
+
+ const std::string& Text(const NativeBloomDefines& input,unsigned depthMask,bool combine,std::string& scratch)
+ {
+  const std::locale current;
+  const auto equalEntry=[](const auto& a,const auto& b) {
+   return a.first==b.first && std::bit_cast<std::uint32_t>(a.second)==std::bit_cast<std::uint32_t>(b.second);
+  };
+  if (current!=locale || !previous ||
+      (previous!=&input && !std::equal(previous->begin(),previous->end(),input.begin(),input.end(),equalEntry))) {
+   previous=&input;
+   locale=current;
+   used=0;
+  }
+  for (std::size_t i=0;i<used;++i) {
+   const auto& entry=variants[i];
+   if (entry.depthMask==depthMask && entry.combine==combine) {
+    [[maybe_unused]] static const bool reported=[&] {
+     LOG("[NativeBloomPrepareDefineReuse] reused=1 depth_mask=%u combine=%u",depthMask,unsigned(combine));
+     return true;
+    }();
+    return entry.text;
+   }
+  }
+  scratch=Defines(input,depthMask,combine,&current);
+  if (used==variants.size()) return scratch;
+  auto& entry=variants[used++];
+  entry={depthMask,combine,std::move(scratch)};
+  return entry.text;
+ }
+};
 NativeBloomDefines DefaultDefines(){return {{"VSX",64},{"VSY",48},{"HSX",32},{"HSY",24},{"IHSX",1.f/32},{"IHSY",1.f/24},{"PADX",0},{"PADY",0},{"DOWNSCALE",2},{"MIPCOUNT",5}};}
-const char*Entry(NativeBloomProgram p){switch(p){case NativeBloomProgram::Bright:return "BloomBright";case NativeBloomProgram::Downsample:return "BloomDownsample";case NativeBloomProgram::Upsample:return "BloomUpsample";case NativeBloomProgram::FinalUpsample:return "BloomFinalUpsample";case NativeBloomProgram::Combine:return "BloomCombine";}throw std::runtime_error("Unknown Bloom program");}
+enum class DownsampleSwizzle : uint8_t { Unused, Generic, IdentityRGBA };
+
+DownsampleSwizzle SelectDownsampleSwizzle(NativeBloomProgram program, bool clear, bool noop,
+	unsigned depthMask, const simd_uint4& swizzle)
+{
+	if (program != NativeBloomProgram::Downsample || clear || noop) return DownsampleSwizzle::Unused;
+	const bool identityRGBA = !(depthMask & 1u) &&
+		swizzle[0] == 0x1903 && swizzle[1] == 0x1904 && swizzle[2] == 0x1905 && swizzle[3] == 0x1906;
+	if (!identityRGBA) return DownsampleSwizzle::Generic;
+
+	static const bool enabled = [] {
+		const char* value = std::getenv("BAR_NATIVE_BLOOM_DOWNSAMPLE_IDENTITY_RGBA");
+		return value && std::strcmp(value, "1") == 0;
+	}();
+	return enabled ? DownsampleSwizzle::IdentityRGBA : DownsampleSwizzle::Generic;
+}
+
+const char*Entry(NativeBloomProgram p,bool identityRGBA){switch(p){case NativeBloomProgram::Bright:return "BloomBright";case NativeBloomProgram::Downsample:return identityRGBA?"BloomDownsampleIdentityRGBA":"BloomDownsample";case NativeBloomProgram::Upsample:return "BloomUpsample";case NativeBloomProgram::FinalUpsample:return "BloomFinalUpsample";case NativeBloomProgram::Combine:return "BloomCombine";}throw std::runtime_error("Unknown Bloom program");}
 std::vector<unsigned>InputUnits(const NativeBloomDraw&d){switch(d.program){case NativeBloomProgram::Bright:return{0,1,2,3};case NativeBloomProgram::FinalUpsample:return{0,1,2};default:return{0};}}
 uint64_t BlendKey(const ScreenBlendState&b,const std::array<bool,4>&m){return uint64_t(b.enabled)|uint64_t(b.sourceColor)<<1|uint64_t(b.destinationColor)<<5|uint64_t(b.sourceAlpha)<<9|uint64_t(b.destinationAlpha)<<13|uint64_t(m[0])<<17|uint64_t(m[1])<<18|uint64_t(m[2])<<19|uint64_t(m[3])<<20|uint64_t(b.colorEquation)<<21|uint64_t(b.alphaEquation)<<24;}
 MTLBlendOperation Equation(ScreenBlendEquation e){switch(e){case ScreenBlendEquation::Add:return MTLBlendOperationAdd;case ScreenBlendEquation::Subtract:return MTLBlendOperationSubtract;case ScreenBlendEquation::ReverseSubtract:return MTLBlendOperationReverseSubtract;case ScreenBlendEquation::Minimum:return MTLBlendOperationMin;case ScreenBlendEquation::Maximum:return MTLBlendOperationMax;}throw std::runtime_error("Unknown Bloom blend equation");}
 }
 struct PreparedBloom::Impl {
  __strong M4TransientUploadLifetime177* uploads177=nil;
- struct Draw {uint64_t sequence;__strong id<MTL4ArgumentTable>arguments;__strong id<MTLRenderPipelineState>pipeline;__strong id<MTLDepthStencilState>depth;__strong id<MTLTexture>color,z,stencil;std::shared_ptr<ImageState>output,previous;std::vector<ResolvedBloomImage>inputs;std::vector<BloomRead158>localInputs;BloomRead158 previousRead;NativeWorldDrawState world;effectstate::Raster raster;uint64_t submission=0;mutable bool encoded=false;bool noop=false,clear=false,copyPrevious=true;std::array<float,4>clearColor{};};
+ struct Draw {uint64_t sequence;__strong id<MTL4ArgumentTable>arguments;__strong id<MTLRenderPipelineState>pipeline;__strong id<MTLDepthStencilState>depth;__strong id<MTLTexture>color,z,stencil;std::shared_ptr<ImageState>output,previous;std::vector<ResolvedBloomImage>inputs;std::vector<BloomRead158>localInputs;BloomRead158 previousRead;NativeWorldDrawState world;effectstate::Raster raster;uint64_t submission=0;mutable bool encoded=false;bool noop=false,clear=false,copyPrevious=true;DownsampleSwizzle downsampleSwizzle=DownsampleSwizzle::Unused;std::array<float,4>clearColor{};};
  std::vector<Draw>draws;std::shared_ptr<const NativeBloomFrame>owner;
 };
 PreparedBloom::PreparedBloom():impl(std::make_unique<Impl>()){}PreparedBloom::~PreparedBloom()=default;size_t PreparedBloom::DrawCount()const{return impl->draws.size();}uint64_t PreparedBloom::SequenceAt(size_t i)const{return impl->draws.at(i).sequence;}
@@ -127,6 +250,14 @@ void PreparedBloom::EncodeDraw(size_t index,id<MTL4CommandBuffer>command)const{
  if(d.z){p.depthAttachment.texture=d.z;p.depthAttachment.loadAction=MTLLoadActionLoad;p.depthAttachment.storeAction=MTLStoreActionStore;}
  if(d.stencil){p.stencilAttachment.texture=d.stencil;p.stencilAttachment.loadAction=MTLLoadActionLoad;p.stencilAttachment.storeAction=MTLStoreActionStore;}
  auto e=[command renderCommandEncoderWithDescriptor:p];Require(e!=nil,"Cannot encode actual Bloom render operation");[e barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];effectstate::RasterState(e,d.world,d.raster);[e setCullMode:d.world.cullEnabled?(d.world.cull==NativeWorldCull::Front?MTLCullModeFront:d.world.cull==NativeWorldCull::Back?MTLCullModeBack:MTLCullModeNone):MTLCullModeNone];[e setRenderPipelineState:d.pipeline];[e setDepthStencilState:d.depth];[e setArgumentTable:d.arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];[e barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[e endEncoding];d.encoded=true;if(d.output){d.output->producer->submissionIdentity=d.submission;d.output->producer->encoded=true;}
+ if (d.downsampleSwizzle != DownsampleSwizzle::Unused) {
+  [[maybe_unused]] static const bool reported = [&] {
+   LOG("[NativeBloomDownsampleSwizzle] route=%s sequence=%llu",
+    d.downsampleSwizzle == DownsampleSwizzle::IdentityRGBA ? "identity_rgba" : "generic",
+    static_cast<unsigned long long>(d.sequence));
+   return true;
+  }();
+ }
 }
 bool PreparedBloom::CanEncodeSceneDraw(size_t index,MTL4RenderPassDescriptor* __unsafe_unretained p)const{
  return InspectSceneDraw(index,p)==SceneDrawRejection::Eligible;
@@ -234,11 +365,70 @@ struct BloomGPU::Impl {
   const bool aliased=std::any_of(images.begin(),images.end(),[&](const auto& other){return other.first!=i->first&&other.second->texture==image->texture;});
   if(!aliased&&std::find(freeImages.begin(),freeImages.end(),image->texture)==freeImages.end())freeImages.push_back(image->texture);i=images.erase(i);
  }}
- struct ProgramKey {std::string definitions;unsigned program;MTLPixelFormat color,depth,stencil;uint64_t blend;bool clear,validation;unsigned samples;bool coverage;auto operator<=>(const ProgramKey&)const=default;};
- std::map<std::string,id<MTLLibrary>>libraries;std::map<ProgramKey,id<MTLRenderPipelineState>>pipelines;
+ using ProgramState=std::tuple<unsigned,MTLPixelFormat,MTLPixelFormat,MTLPixelFormat,uint64_t,bool,bool,unsigned,bool,bool>;
+ template<typename Text> struct ProgramKey {Text definitions;ProgramState state;};
+ struct CompareProgramKeys {
+  using is_transparent=void;
+  template<typename X,typename Y> bool operator()(const ProgramKey<X>& a,const ProgramKey<Y>& b)const {
+   return std::tuple<std::string_view,const ProgramState&>{a.definitions,a.state}<std::tuple<std::string_view,const ProgramState&>{b.definitions,b.state};
+  }
+ };
+ using OwnedProgramKey=ProgramKey<std::string>;
+ using PipelineMap=std::map<OwnedProgramKey,id<MTLRenderPipelineState>,CompareProgramKeys>;
+ std::map<std::string,id<MTLLibrary>>libraries;
+ PipelineMap pipelines;
+ struct RecentProfile {
+  const PipelineMap::value_type* node=nullptr;
+  std::size_t baseSize=0;
+  unsigned profile=0;
+
+  bool Matches(const std::string& base,unsigned wantedProfile,const ProgramState& wantedState)const {
+   return node && profile==wantedProfile && baseSize==base.size() &&
+    node->first.state==wantedState && node->first.definitions.compare(0,baseSize,base)==0;
+  }
+ };
+ // Nodes own the complete key and pipeline. This map only inserts, and node
+ // addresses survive insertions. Clear these hints first if erasure is added.
+ std::array<RecentProfile,static_cast<std::size_t>(NativeBloomProgram::Combine)+1> recentProfiles{};
  std::shared_ptr<ImageState>Image(RuntimeLease&l,std::shared_ptr<const NativeBloomImageVersion>v){Require(v&&v->image&&v->generation,"Missing actual Bloom image version");if(v->Resource()){auto image=std::dynamic_pointer_cast<const ImageState>(v->Resource());Require(image&&image->texture.device==l.Device()&&image->owner.lock()==v,"Original Bloom image resource belongs to another device/version");return std::const_pointer_cast<ImageState>(image);}ImageKey k{v->image->identity,v->generation};if(auto i=images.find(k);i!=images.end()){Require(i->second->owner.lock()==v,"Bloom image identity/generation reused by unrelated owner");return i->second;}auto r=std::make_shared<ImageState>();r->owner=v;r->producer=v->producer;auto&im=*v->image;Require(im.width&&im.height&&im.width<=l.Capabilities().maxTextureDimension2D&&im.height<=l.Capabilities().maxTextureDimension2D,"Bloom original FBO exceeds actual device limits");auto d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:ColorFormat(im.format) width:im.width height:im.height mipmapped:NO];d.storageMode=MTLStorageModePrivate;d.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;auto reusable=std::find_if(freeImages.begin(),freeImages.end(),[&](id<MTLTexture> texture){return texture.width==im.width&&texture.height==im.height&&texture.pixelFormat==ColorFormat(im.format);});if(reusable!=freeImages.end()){r->texture=*reusable;freeImages.erase(reusable);}else r->texture=[l.Device()newTextureWithDescriptor:d];Require(r->texture!=nil,"Cannot allocate actual Bloom FBO texture");const auto key=std::pair{im.sampling.minFilter,im.sampling.magFilter};if(auto cached=samplers.find(key);cached!=samplers.end())r->sampler=cached->second;else{auto s=[MTLSamplerDescriptor new];s.supportArgumentBuffers=YES;s.minFilter=im.sampling.minFilter==0x2600?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;s.magFilter=im.sampling.magFilter==0x2600?MTLSamplerMinMagFilterNearest:MTLSamplerMinMagFilterLinear;s.mipFilter=MTLSamplerMipFilterNotMipmapped;s.sAddressMode=s.tAddressMode=MTLSamplerAddressModeClampToEdge;r->sampler=[l.Device()newSamplerStateWithDescriptor:s];Require(r->sampler!=nil,"Cannot allocate actual Bloom sampler");samplers.emplace(key,r->sampler);}v->Fulfill(r);images.emplace(k,r);return r;}
- id<MTLRenderPipelineState>Pipeline(RuntimeLease&l,const NativeBloomDraw&draw,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned depthMask,bool validation,double&ms,unsigned samples){auto d=draw.defines.empty()?DefaultDefines():draw.defines;std::string defs=Defines(d,depthMask,draw.program==NativeBloomProgram::Combine);ProgramKey key{defs,unsigned(draw.program),color,depth,stencil,BlendKey(draw.surface.blend,draw.world.colorWrite),draw.clear,validation,l.SampleShadingKey(samples),!draw.clear&&draw.world.alphaToCoverage};if(auto p=pipelines.find(key);p!=pipelines.end())return p->second;auto start=Clock::now();NSError*error=nil;id<MTLLibrary>library=nil;if(auto i=libraries.find(defs);i!=libraries.end())library=i->second;else{auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Exact31657 complete Bloom program family";descriptor.source=String(defs+bloom::SHADER);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;library=l.NewLibrary(descriptor,&error);Require(library!=nil,"Cannot compile exact original Bloom shaders: "+Error(error));libraries.emplace(defs,library);}
- auto p=[MTL4RenderPipelineDescriptor new];p.rasterSampleCount=samples;p.alphaToCoverageState=key.coverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;auto v=[MTL4LibraryFunctionDescriptor new],f=[MTL4LibraryFunctionDescriptor new];v.library=f.library=library;v.name=@"BloomVertex";f.name=String(Entry(draw.program));p.vertexFunctionDescriptor=v;p.fragmentFunctionDescriptor=f;p.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;auto a=p.colorAttachments[0];a.pixelFormat=color;auto b=draw.surface.blend;if(draw.clear)b.enabled=false;a.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;a.sourceRGBBlendFactor=effectstate::Factor(b.sourceColor);a.destinationRGBBlendFactor=effectstate::Factor(b.destinationColor);a.sourceAlphaBlendFactor=effectstate::Factor(b.sourceAlpha);a.destinationAlphaBlendFactor=effectstate::Factor(b.destinationAlpha);a.rgbBlendOperation=Equation(b.colorEquation);a.alphaBlendOperation=Equation(b.alphaEquation);auto m=draw.world.colorWrite;a.writeMask=MTLColorWriteMask((m[0]?MTLColorWriteMaskRed:0)|(m[1]?MTLColorWriteMaskGreen:0)|(m[2]?MTLColorWriteMaskBlue:0)|(m[3]?MTLColorWriteMaskAlpha:0));auto options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);p.options=options;auto pipeline=l.NewRenderPipeline(p,&error);Require(pipeline!=nil,"Cannot compile exact Bloom actual attachment pipeline: "+Error(error));pipelines.emplace(key,pipeline);ms+=Milliseconds(start);return pipeline;}
+ id<MTLRenderPipelineState>Pipeline(RuntimeLease&l,const NativeBloomDraw&draw,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned depthMask,bool validation,double&ms,unsigned samples,bool identityRGBA=false,BloomPrepareDefinitions* reuse=nullptr,unsigned directProfile=0){
+ const bool combine=draw.program==NativeBloomProgram::Combine;
+ std::string scratch;
+ if (!reuse || draw.defines.empty()) {
+  auto original=draw.defines.empty()?DefaultDefines():draw.defines;
+  scratch=Defines(original,depthMask,combine);
+ }
+ const std::string& baseDefs=reuse && !draw.defines.empty()?reuse->Text(draw.defines,depthMask,combine,scratch):scratch;
+ const unsigned keyMode=BloomPipelineKeyMode();
+ const bool borrowDefinitions=keyMode!=0;
+ const bool coverage=!draw.clear&&draw.world.alphaToCoverage;
+ const ProgramState state{unsigned(draw.program),color,depth,stencil,BlendKey(draw.surface.blend,draw.world.colorWrite),draw.clear,validation,l.SampleShadingKey(samples),coverage,identityRGBA};
+ const auto programIndex=static_cast<std::size_t>(draw.program);
+ RecentProfile* recent=nullptr;
+ if (keyMode==2 && directProfile && programIndex<recentProfiles.size()) {
+  recent=&recentProfiles[programIndex];
+  if (recent->Matches(baseDefs,directProfile,state)) {
+   RecordBloomProfileLookup(true);
+   cpuRecovery::Record(cpuRecovery::P07,false,true,true);
+   return recent->node->second;
+  }
+ }
+ std::string profiled;
+ if (directProfile) {
+  profiled=baseDefs+"#define NATIVE_BLOOM_IDENTITY_MASK "+std::to_string(directProfile&15u)+"\n#define NATIVE_BLOOM_FLIP_MASK "+std::to_string(directProfile>>4)+"\n";
+  RecordBloomProfileLookup(false);
+ }
+ const std::string& defs=directProfile?profiled:baseDefs;
+ if(borrowDefinitions)if(auto p=pipelines.find(ProgramKey<std::string_view>{defs,state});p!=pipelines.end()){
+  if(recent)*recent={&*p,baseDefs.size(),directProfile};
+  cpuRecovery::Record(cpuRecovery::P07,false,true,true);return p->second;
+ }
+ OwnedProgramKey key{defs,state};
+ if(!borrowDefinitions)if(auto p=pipelines.find(key);p!=pipelines.end()){cpuRecovery::Record(cpuRecovery::P07,true,false,true);return p->second;}
+ cpuRecovery::Record(cpuRecovery::P07,true,false,false);auto start=Clock::now();NSError*error=nil;id<MTLLibrary>library=nil;if(auto i=libraries.find(defs);i!=libraries.end())library=i->second;else{auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Exact31657 complete Bloom program family";descriptor.source=String(defs+bloom::SHADER);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);descriptor.options=options;library=l.NewLibrary(descriptor,&error);Require(library!=nil,"Cannot compile exact original Bloom shaders: "+Error(error));libraries.emplace(defs,library);}
+ auto p=[MTL4RenderPipelineDescriptor new];p.rasterSampleCount=samples;p.alphaToCoverageState=coverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;auto v=[MTL4LibraryFunctionDescriptor new],f=[MTL4LibraryFunctionDescriptor new];v.library=f.library=library;v.name=@"BloomVertex";f.name=String(Entry(draw.program,identityRGBA));p.vertexFunctionDescriptor=v;p.fragmentFunctionDescriptor=f;p.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;auto a=p.colorAttachments[0];a.pixelFormat=color;auto b=draw.surface.blend;if(draw.clear)b.enabled=false;a.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;a.sourceRGBBlendFactor=effectstate::Factor(b.sourceColor);a.destinationRGBBlendFactor=effectstate::Factor(b.destinationColor);a.sourceAlphaBlendFactor=effectstate::Factor(b.sourceAlpha);a.destinationAlphaBlendFactor=effectstate::Factor(b.destinationAlpha);a.rgbBlendOperation=Equation(b.colorEquation);a.alphaBlendOperation=Equation(b.alphaEquation);auto m=draw.world.colorWrite;a.writeMask=MTLColorWriteMask((m[0]?MTLColorWriteMaskRed:0)|(m[1]?MTLColorWriteMaskGreen:0)|(m[2]?MTLColorWriteMaskBlue:0)|(m[3]?MTLColorWriteMaskAlpha:0));auto options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);p.options=options;auto pipeline=l.NewRenderPipeline(p,&error);Require(pipeline!=nil,"Cannot compile exact Bloom actual attachment pipeline: "+Error(error));const auto inserted=pipelines.emplace(key,pipeline);
+ if(recent)*recent={&*inserted.first,baseDefs.size(),directProfile};
+ ms+=Milliseconds(start);return pipeline;}
 };
 BloomGPU::BloomGPU():impl(std::make_unique<Impl>()){}BloomGPU::~BloomGPU()=default;
 void BloomGPU::Initialize(RuntimeLease&l,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,bool validation,double&ms,unsigned samples){NativeBloomDraw d;d.defines=DefaultDefines();for(auto hdr:{MTLPixelFormatRG11B10Float,MTLPixelFormatRGBA16Float})for(auto p:{NativeBloomProgram::Bright,NativeBloomProgram::Downsample,NativeBloomProgram::Upsample,NativeBloomProgram::FinalUpsample,NativeBloomProgram::Combine}){d.program=p;impl->Pipeline(l,d,p==NativeBloomProgram::Combine?color:hdr,p==NativeBloomProgram::Combine?depth:MTLPixelFormatInvalid,p==NativeBloomProgram::Combine?stencil:MTLPixelFormatInvalid,p==NativeBloomProgram::Bright?12u:0u,validation,ms,p==NativeBloomProgram::Combine?samples:1);}impl->initialized=true;}
@@ -257,6 +447,8 @@ std::unique_ptr<PreparedBloom>BloomGPU::Prepare(RuntimeLease&l,std::shared_ptr<c
   return UploadTransient177(l,impl->uploads177,result->impl->uploads177,bytes,length,
    [&]{return Upload(l,bytes,length);});
  };
+ std::optional<BloomPrepareDefinitions> definitions;
+ if (ReuseBloomPrepareDefinitions()) definitions.emplace();
 uint64_t prior=0;
  for(auto&draw:frame->draws){ValidateNativeBloomDraw(draw);Require(draw.sequence>prior,"Bloom source operations out of order");prior=draw.sequence;PreparedBloom::Impl::Draw d{};d.sequence=draw.sequence;d.submission=submission;d.world=draw.world;Require(d.world.frontPolygonMode==NativePolygonMode::Fill&&d.world.backPolygonMode==NativePolygonMode::Fill,"Original Bloom non-fill raster consumer is not yet connected");d.clear=draw.clear;d.clearColor=draw.clearColor;d.color=sceneColor;d.z=sceneDepth;d.stencil=sceneStencil;
   if(draw.output){d.output=impl->Image(l,draw.output);RequireBloomWritable158(*d.output);d.color=d.output->texture;d.z=d.stencil=nil;d.world.depthTest=d.world.depthWrite=d.world.stencilTest=false;if(draw.previous)d.previous=impl->Image(l,draw.previous);}
@@ -299,7 +491,22 @@ uint64_t prior=0;
    if(unit==0&&(draw.program==NativeBloomProgram::Downsample||draw.program==NativeBloomProgram::Upsample)){Require(image.texture.width&&image.texture.height,"Bloom source textureSize is empty");u.source.x=1.f/float(image.texture.width);u.source.y=1.f/float(image.texture.height);u.source.w=draw.program==NativeBloomProgram::Downsample&&image.texture.width==draw.defines.at("HSX")&&image.texture.height==draw.defines.at("HSY")?1.f:0.f;}
    if(DepthFormat(image.texture.pixelFormat))depthMask|=1u<<unit;if(image.flipV)u.flip.x|=1u<<unit;[d.arguments setTexture:image.texture.gpuResourceID atIndex:unit];[d.arguments setSamplerState:image.sampler.gpuResourceID atIndex:unit];l.AddAllocation(image.texture);l.Retain(image.sampler);d.inputs.push_back(std::move(image));}
   if(!draw.clear&&!d.noop&&draw.program==NativeBloomProgram::Bright)ValidateNativeDeferredModelEpochs(modelEpochs);
-  auto vertices=draw.clear?MakeNativeBloomTexRect(-1,-1,1,1,0,0,1,1):draw.vertices;auto vb=upload177(vertices.data(),sizeof(vertices)),ub=upload177(&u,sizeof(u));[d.arguments setAddress:ub.gpuAddress atIndex:0];[d.arguments setAddress:vb.gpuAddress atIndex:1];d.pipeline=impl->Pipeline(l,draw,d.color.pixelFormat,d.z?d.z.pixelFormat:MTLPixelFormatInvalid,d.stencil?d.stencil.pixelFormat:MTLPixelFormatInvalid,depthMask,validation,ms,unsigned(d.color.sampleCount));d.depth=effectstate::Depth(l,d.world,d.stencil?d.stencil.pixelFormat:MTLPixelFormatInvalid);l.Retain(d.arguments);l.Retain(d.pipeline);l.AddAllocation(d.color);if(d.z)l.AddAllocation(d.z);if(d.stencil)l.AddAllocation(d.stencil);if(d.previous)l.AddAllocation(d.previous->texture);result->impl->draws.push_back(std::move(d));
+  d.downsampleSwizzle=SelectDownsampleSwizzle(draw.program,draw.clear,d.noop,depthMask,u.swizzle[0]);
+  const bool combineDirect=draw.program==NativeBloomProgram::Combine;
+  const bool upDirect=draw.program==NativeBloomProgram::Upsample||draw.program==NativeBloomProgram::FinalUpsample;
+  unsigned directMask=0;
+  if((combineDirect||upDirect)&&!d.clear&&!d.noop&&d.color.sampleCount==1&&!InterventionFastMathEnabled()){
+   for(unsigned unit:InputUnits(draw)){
+    const auto sw=u.swizzle[unit];
+    if(draw.inputs[unit].local&&!(depthMask&(1u<<unit))&&sw.x==0x1903u&&sw.y==0x1904u&&sw.z==0x1905u&&sw.w==0x1906u)directMask|=1u<<unit;
+   }
+  }
+  const unsigned directProfile=directMask|((u.flip.x&directMask)<<4);
+  static const unsigned selected=[](){const char* v=std::getenv("BAR_NATIVE_BLOOM_COLOR_VARIANT");if(!v||!*v)return 3u;return v&&std::strcmp(v,"1")==0?1u:v&&std::strcmp(v,"2")==0?2u:v&&std::strcmp(v,"3")==0?3u:0u;}();
+  const unsigned active=directProfile&&((combineDirect&&(selected&1u))||(upDirect&&(selected&2u)))?directProfile:0u;
+  if(active){static std::atomic<unsigned> reported{0};unsigned bit=1u<<unsigned(draw.program);if(!(reported.fetch_or(bit)&bit))LOG("[BloomColorVariant] active program=%u profile=%u",unsigned(draw.program),active);}
+
+  auto vertices=draw.clear?MakeNativeBloomTexRect(-1,-1,1,1,0,0,1,1):draw.vertices;auto vb=upload177(vertices.data(),sizeof(vertices)),ub=upload177(&u,sizeof(u));[d.arguments setAddress:ub.gpuAddress atIndex:0];[d.arguments setAddress:vb.gpuAddress atIndex:1];d.pipeline=impl->Pipeline(l,draw,d.color.pixelFormat,d.z?d.z.pixelFormat:MTLPixelFormatInvalid,d.stencil?d.stencil.pixelFormat:MTLPixelFormatInvalid,depthMask,validation,ms,unsigned(d.color.sampleCount),d.downsampleSwizzle==DownsampleSwizzle::IdentityRGBA,definitions?&*definitions:nullptr,active);d.depth=effectstate::Depth(l,d.world,d.stencil?d.stencil.pixelFormat:MTLPixelFormatInvalid);l.Retain(d.arguments);l.Retain(d.pipeline);l.AddAllocation(d.color);if(d.z)l.AddAllocation(d.z);if(d.stencil)l.AddAllocation(d.stencil);if(d.previous)l.AddAllocation(d.previous->texture);result->impl->draws.push_back(std::move(d));
  }return result;
 }
 }

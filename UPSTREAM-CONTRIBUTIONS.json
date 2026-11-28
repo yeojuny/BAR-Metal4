@@ -2,6 +2,117 @@
   "policy": "Credit actual additional work. Verbatim extraction of existing yeojuny code remains credited to yeojuny; independently authored or further corrected/redesigned portions by tomjn require his contribution credit. Preserve original authorship/provenance; do not invent emails.",
   "contributions": [
     {
+      "id": "raptor-portrait-references-v117",
+      "status": "v1.11.7 source references to original game assets",
+      "files": [
+        "units/other/raptors/structures/raptor_turret_burrow_t2_v1.lua",
+        "units/other/raptors/structures/raptor_worm_green.lua"
+      ],
+      "contributor": "LathanStanley (official portrait ledger)",
+      "sources": [
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/blob/c6f1387e7f47c0743bb66a96d70d0652f8ff1b0e/unitpics/LICENSE_MANIFEST.md",
+        "https://github.com/beyond-all-reason/Beyond-All-Reason/tree/a61703336e586233f242376ec3b7855d00855ff5/units/other/raptors/Structures"
+      ],
+      "scope": "Use the original Basic T2 portrait for Burrow and the dark-green Meteor portrait for the matching worm silhouette. The release delta contains two game definitions referencing the original DDS files."
+    },
+    {
+      "id": "bar-9814-v1162-factory-candidates",
+      "contributor": "yeojuny",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9814",
+      "commit": "5b33589f62a2f0249a4fc7deeb35c7c09cc6acfc",
+      "status": "upstream draft; local content backport",
+      "files": [
+        "luarules/configs/barb/stable/config/hard/behaviour.json",
+        "luarules/configs/barb/stable/config/hard/factory.json",
+        "luarules/configs/barb/stable/config/hard/factory_scav_units.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/behaviour.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/factory.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json",
+        "luarules/configs/barb/stable/script/hard/init.as",
+        "luarules/configs/barb/stable/script/hard_aggressive/init.as"
+      ],
+      "scope": "Cortex amphibious and aircraft candidates, matching behaviour, and the Scav-player aircraft override for Hard and Hard Aggressive. The separately merged #10154 shipyard policy remains in place."
+    },
+    {
+      "id": "bar-9812-v1162-legion-naval-candidates",
+      "contributor": "yeojuny",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9812",
+      "commit": "18959790d17a1e165982d1886e3388c6d8c5fb95",
+      "status": "upstream open draft; local selective backport, not the full PR",
+      "files": [
+        "luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json",
+        "luarules/configs/barb/stable/config/hard/build_chain_leg.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json",
+        "luarules/configs/barb/stable/script/hard/init.as",
+        "luarules/configs/barb/stable/script/hard_aggressive/init.as"
+      ],
+      "scope": "Exact shared Legion naval-balance overlay blob d6382357a31, option-specific activation for Hard and Hard Aggressive, and torpedo UnitDef spelling correction. The native per-faction sequence and inherited trailing invalid index correction are separate local work. No full-PR migration or Easy/Medium change is claimed."
+    },
+    {
+      "id": "bar-6501-v1162-legion-chain-history",
+      "contributor": "Felnious",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/6501",
+      "commit": "cfcdaec04e9ddb92e5fcf8c66feb6809cfd1bd2e",
+      "status": "merged historical baseline; original authored data provenance, not a new backport",
+      "files": [
+        "luarules/configs/barb/stable/config/hard/build_chain_leg.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json"
+      ],
+      "scope": "Preserve the eight resolvable original Legion naval defensive array positions and reuse their strategy. The three invalid trailing index-33 entries have no corresponding authored unit; the local fix does not invent one."
+    },
+    {
+      "id": "yeojuny-ai26-v1162-gameplay04-water-reader",
+      "contributor": "yeojuny",
+      "commit": "6799c39be28d732bf01862ea007ace6b8b260ea6",
+      "status": "local native/content pair adaptation; not a merged upstream fix",
+      "files": [
+        "engine/AI/Skirmish/BARb/src/circuit/module/MilitaryManager.cpp",
+        "luarules/configs/barb/stable/config/hard/build_chain_leg.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json"
+      ],
+      "scope": "Adapt the earlier AI26 per-side water sequence and typed index/base guards, preserve numeric defender indices across missing or malformed UnitDefs, retain shared legacy water arrays for other factions, and add bounded base timing conversion. Pair the native BARb reader with the exact official-logfix04 content; do not deploy the game-only change with the old library."
+    },
+    {
+      "id": "bar-9938-v1162-game-data",
+      "contributor": "Damgam",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9938",
+      "commit": "5689b56d80391520a87960ccce6fddac19896666",
+      "files": [
+        "language/en/units.json",
+        "units/other/hats/commander_cosmetics.lua"
+      ],
+      "scope": "Use the merged generic cosmetic English name and description for eight commander items with missing translations. Existing named items and gameplay attributes retain their original values."
+    },
+    {
+      "id": "bar-9997-v1162-game-data",
+      "contributor": "efrec",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/9997",
+      "commit": "a45c2328d037422fe5a697818c7904bfffe547ab",
+      "files": [
+        "luaui/widgets/cmd_context_build.lua"
+      ],
+      "scope": "Legion contextual build pair legvp/legamphlab, from the merged November QA fix."
+    },
+    {
+      "id": "bar-10154-v1162-game-data",
+      "contributor": "kosh271",
+      "pullRequest": "https://github.com/beyond-all-reason/Beyond-All-Reason/pull/10154",
+      "commit": "bf287a77d24750438a7bacea1dc89837511f934c",
+      "files": [
+        "luarules/configs/barb/stable/config/behaviour.json",
+        "luarules/configs/barb/stable/config/easy/behaviour.json",
+        "luarules/configs/barb/stable/config/easy/factory.json",
+        "luarules/configs/barb/stable/config/factory.json",
+        "luarules/configs/barb/stable/config/hard/behaviour.json",
+        "luarules/configs/barb/stable/config/hard/factory.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/behaviour.json",
+        "luarules/configs/barb/stable/config/hard_aggressive/factory.json",
+        "luarules/configs/barb/stable/config/medium/behaviour.json",
+        "luarules/configs/barb/stable/config/medium/factory.json"
+      ],
+      "scope": "BARb naval factory and matching behaviour configuration in the five profiles available on the v1.11.62 game base."
+    },
+    {
       "id": "tomjn-recoil-3695-binding-index-178",
       "contributor": "tomjn",
       "pullRequest": "https://github.com/beyond-all-reason/RecoilEngine/pull/3695",
@@ -27,8 +138,8 @@
       "files": [
         "rts/System/Threading/ThreadPool.cpp"
       ],
-      "scope": "Sync pool worker-entry USER_INITIATED hint. yeojuny adapted benbreen\u2019s worker-entry idea for Small and preserved already-high QoS. Native candidate adds explicit opt-in, startup latching and bounded requested-class read-back.",
-      "requiredPublicCredit": "macOS synchronous worker QoS is adapted from benbreen\u2019s Apple Silicon Recoil work via yeojuny\u2019s protected Small r57 adaptation."
+      "scope": "Sync pool worker-entry USER_INITIATED hint. yeojuny adapted benbreen’s worker-entry idea for Small and preserved already-high QoS. Native candidate adds explicit opt-in, startup latching and bounded requested-class read-back.",
+      "requiredPublicCredit": "macOS synchronous worker QoS is adapted from benbreen’s Apple Silicon Recoil work via yeojuny’s protected Small r57 adaptation."
     },
     {
       "id": "tomjn-recoil-3035-darwin-affinity-qos",

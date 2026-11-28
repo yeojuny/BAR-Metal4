@@ -88,8 +88,8 @@ void NativeWaterGroundSourceCapture::BeginDeferred(bool clearOnly,bool combined)
  frame->deferredEntered=true;frame->deferredClearOnly=clearOnly;frame->combined=combined;
  if(combined&&clearOnly)throw std::logic_error("Combined ground requires an actual selected mesh program");
  frame->deferred=NativeGroundSourceSpan{NextNativeWorldDrawSequence(),0};
- mapPhase=std::make_shared<NativeCUSDeferredPhase>(BeginNativeMapDeferredPhase(registry,
-  OriginalNativeTextureContext().Geometry(NativeGeometryTextureRole::Map),frame->sourceDrawFrame,*frame->sourceView));
+ mapPhase=OwnNativeCUSDeferredPhase([&]{return BeginNativeMapDeferredPhase(registry,
+  OriginalNativeTextureContext().Geometry(NativeGeometryTextureRole::Map),frame->sourceDrawFrame,*frame->sourceView);});
  if(combined&&!mapPhase->combinedColor.Changed())throw std::logic_error("Combined ground has no original optional color publication");
  mapPhase->clearOnly=clearOnly;frame->mapMRT=mapPhase;inDeferred=true;square.reset();
  const auto& m=mapPhase->depth.backing->Metadata();
@@ -115,8 +115,7 @@ void NativeWaterGroundSourceCapture::FinishDeferredCallbacks(std::shared_ptr<con
 {
  RequireActive();if(!mapPhase)return;
  if(inDeferred||!whole||whole->sourceDrawFrame!=frame->sourceDrawFrame)throw std::logic_error("Original map callback finalization lost its actual completed source");
- auto slice=std::make_shared<NativeCUSSourceFrame>();slice->sourceDrawFrame=whole->sourceDrawFrame;slice->sourceLoads=whole->sourceLoads;
- for(const auto& draw:whole->draws)if(frame->deferred->Contains(draw.sequence))slice->draws.push_back(draw);
+ auto slice=SelectNativeCUSSourceFrame(*whole,[&](const auto& draw){return frame->deferred->Contains(draw.sequence);});
  FinishNativeMapDeferredPhase(*mapPhase,std::move(slice));
 }
 
@@ -225,13 +224,13 @@ void NativeWaterGroundSourceCapture::SubmitSquare(NativeTerrainMeshSource mesh,c
 		throw std::runtime_error("Original terrain submit targets a nested framebuffer without an actual terrain consumer");
 	if(mesh!=NativeTerrainMeshSource::Basic && mesh!=NativeTerrainMeshSource::ROAM && !composite)
 		throw std::logic_error("Original terrain submission has an unknown source mesh");
-	if(programs.TerrainOwner()!=program.consumer)
+	if(programs.TerrainOwner()!=program.Consumer())
 		throw std::runtime_error("Original ground callback changed the actual current terrain program");
-	ValidateNativeTerrainProgram(program.identity,program.consumer,frame->contextGeneration);
-	if(border!=(program.identity.selection==NativeTerrainProgramSelection::Border)||composite!=(program.identity.selection==NativeTerrainProgramSelection::Composite))
+	ValidateNativeTerrainDefinition(*program.definition,frame->contextGeneration);
+	if(border!=(program.Identity().selection==NativeTerrainProgramSelection::Border)||composite!=(program.Identity().selection==NativeTerrainProgramSelection::Composite))
 		throw std::runtime_error("Original terrain border draw has another actual program family");
 	if(!program.uniforms || program.uniforms->contextGeneration!=frame->contextGeneration ||
-		program.uniforms->originalProgramGeneration!=program.identity.originalProgramGeneration || !program.uniforms->revision)
+		program.uniforms->originalProgramGeneration!=program.Identity().originalProgramGeneration || !program.uniforms->revision)
 		throw std::runtime_error("Original terrain draw lacks its actual current program uniform publication");
 	const auto& fixed=OriginalNativeModelContext();
 	if(!fixed.clips.observed || fixed.clips.contextGeneration!=frame->contextGeneration || !fixed.fog.observed)

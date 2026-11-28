@@ -1,5 +1,14 @@
+#include "System/Log/ILog.h"
+#include "Rendering/Backend/NativeTerrainMatrixMemo.h"
+#include <cstdlib>
+#include <cstring>
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4TerrainSourceGPU.h"
+#include "Metal4TerrainOwnerRoster.h"
+#include "Metal4InterventionMath.h"
+#include "Metal4RetiredArguments.h"
+#include "Metal4SharedUploadPool.h"
+#include "Metal4InterventionPools.h"
 #include "Metal4TerrainSampling211.h"
 #include "Metal4TerrainGeometryCache.inc"
 #include "Rendering/Backend/NativePreparationTrace.h"
@@ -56,7 +65,7 @@ Definitions ParseDefinitions(const NativeTerrainProgramRequest& request)
 	return result;
 }
 enum class ImageKind { Color2D, Cube, Shadow };
-struct SamplerABI {std::string name;ImageKind kind=ImageKind::Color2D;};
+struct SamplerABI {std::string name;NativeTerrainUniformSlot slot;ImageKind kind=ImageKind::Color2D;};
 struct Profile {
 	bool border=false, deferred=false, combined=false, composite=false;
 	bool MRT() const { return deferred||combined; }
@@ -71,7 +80,9 @@ struct Profile {
 	void Int(const char* name,unsigned rows=1) {
 		NativeTerrainUniformValue v;v.rows=rows;v.values=std::vector<int32_t>(rows,0);defaults.emplace(name,std::move(v));
 	}
-	void Image(const char* name,ImageKind kind=ImageKind::Color2D) {fragment.push_back({name,kind});Int(name);}
+	void Image(NativeTerrainUniformSlot slot,ImageKind kind=ImageKind::Color2D) {
+  const char* name=NativeTerrainUniformNames[size_t(slot)];fragment.push_back({name,slot,kind});Int(name);
+ }
 };
 Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 {
@@ -94,7 +105,7 @@ Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 		if(!request.attributeBindings.empty()||(!request.outputBindings.empty()&&request.outputBindings!=std::vector<std::pair<std::string,uint32_t>>{{"fragColor",0}}))
 			throw UnsupportedSource("Original SMFComposite built-in quad/output ABI differs");
 		Profile p;p.composite=true;p.defines=ParseDefinitions(request);if(!p.defines.empty())throw UnsupportedSource("Modified original composite definitions require their actual source translation");
-		p.Image("colorTex");p.Image("depthTex");return p;
+		p.Image(NativeTerrainUniformSlot::colorTex);p.Image(NativeTerrainUniformSlot::depthTex);return p;
 	}
 	if(identity.selection==NativeTerrainProgramSelection::Border) {
 		if(request.vertexSource!=smforiginal::BORDER_VERTEX_SOURCE||request.fragmentSource!=smforiginal::BORDER_FRAGMENT_SOURCE)
@@ -107,7 +118,7 @@ Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 		if(!border.defines.empty())
 			throw UnsupportedSource("Original SMF border has modified compile definitions requiring their own exact translation");
 		border.Int("texSquare",2);border.Int("heightMapTex");border.Float("borderMinHeight",1);border.Float("mapSize",4);
-		border.Image("diffuseTex");border.Image("detailsTex");
+		border.Image(NativeTerrainUniformSlot::diffuseTex);border.Image(NativeTerrainUniformSlot::detailsTex);
 		return border;
 	}
 	if(request.vertexSource!=smforiginal::VERTEX_SOURCE||request.fragmentSource!=smforiginal::FRAGMENT_SOURCE)
@@ -155,30 +166,75 @@ Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 	if(!advanced)for(const auto& [name,value]:p.defines) {
 		if(flags.contains(name)&&name!="HAVE_INFOTEX")throw UnsupportedSource("Original standard SMF source has a nonstandard feature definition: "+name);
 	}
-	p.Int("texSquare",2);p.Int("heightMapTex");p.Float("specularTexGen",2);p.Image("diffuseTex");
-	if(advanced){p.Image("normalsTex");p.Float("normalTexGen",2);
+	p.Int("texSquare",2);p.Int("heightMapTex");p.Float("specularTexGen",2);p.Image(NativeTerrainUniformSlot::diffuseTex);
+	if(advanced){p.Image(NativeTerrainUniformSlot::normalsTex);p.Float("normalTexGen",2);
 		if(!p.deferred){p.Float("lightDir",4);p.Float("groundAmbientColor",3);p.Float("groundDiffuseColor",3);}
 		if(!p.Has("SMF_SPECULAR_LIGHTING")){p.Float("groundSpecularColor",3);if(!p.deferred)p.Float("groundSpecularExponent",1);}
 		if((!p.deferred&&p.Has("SMF_SKY_REFLECTIONS"))||p.Has("SMF_PARALLAX_MAPPING"))p.Float("cameraPos",3);
-	}else p.Image("shadingTex");
+	}else p.Image(NativeTerrainUniformSlot::shadingTex);
 	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")) {
-		p.Image("splatDetailNormalTex1");p.Image("splatDetailNormalTex2");p.Image("splatDetailNormalTex3");p.Image("splatDetailNormalTex4");p.Image("splatDistrTex");
-	}else if(p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Image("splatDetailTex");p.Image("splatDistrTex");}
-	else p.Image("detailTex");
+		p.Image(NativeTerrainUniformSlot::splatDetailNormalTex1);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex2);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex3);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex4);p.Image(NativeTerrainUniformSlot::splatDistrTex);
+	}else if(p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Image(NativeTerrainUniformSlot::splatDetailTex);p.Image(NativeTerrainUniformSlot::splatDistrTex);}
+	else p.Image(NativeTerrainUniformSlot::detailTex);
 	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")||p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Float("splatTexScales",4);p.Float("splatTexMults",4);}
-	if(!p.deferred&&p.Has("HAVE_INFOTEX")){p.Image("infoTex");p.Float("infoTexGen",2);p.Float("infoTexIntensityMul",1);}
-	if(p.Has("SMF_SPECULAR_LIGHTING"))p.Image("specularTex");
-	if(!p.deferred&&p.Has("HAVE_SHADOWS")){p.Image("shadowTex",ImageKind::Shadow);p.Image("shadowColorTex");p.Float("shadowMat",4,4);p.Float("groundShadowDensity",1);}
+	if(!p.deferred&&p.Has("HAVE_INFOTEX")){p.Image(NativeTerrainUniformSlot::infoTex);p.Float("infoTexGen",2);p.Float("infoTexIntensityMul",1);}
+	if(p.Has("SMF_SPECULAR_LIGHTING"))p.Image(NativeTerrainUniformSlot::specularTex);
+	if(!p.deferred&&p.Has("HAVE_SHADOWS")){p.Image(NativeTerrainUniformSlot::shadowTex,ImageKind::Shadow);p.Image(NativeTerrainUniformSlot::shadowColorTex);p.Float("shadowMat",4,4);p.Float("groundShadowDensity",1);}
 	if(!p.deferred&&p.Has("SMF_WATER_ABSORPTION")){p.Float("mapHeights",2);p.Float("waterMinColor",3);p.Float("waterBaseColor",3);p.Float("waterAbsorbColor",3);}
-	if(!p.deferred&&p.Has("SMF_SKY_REFLECTIONS")){p.Image("skyReflectTex",ImageKind::Cube);p.Image("skyReflectModTex");}
-	if(p.Has("SMF_BLEND_NORMALS"))p.Image("blendNormalsTex");
-	if(p.Has("SMF_LIGHT_EMISSION"))p.Image("lightEmissionTex");
-	if(p.Has("SMF_PARALLAX_MAPPING"))p.Image("parallaxHeightTex");
+	if(!p.deferred&&p.Has("SMF_SKY_REFLECTIONS")){p.Image(NativeTerrainUniformSlot::skyReflectTex,ImageKind::Cube);p.Image(NativeTerrainUniformSlot::skyReflectModTex);}
+	if(p.Has("SMF_BLEND_NORMALS"))p.Image(NativeTerrainUniformSlot::blendNormalsTex);
+	if(p.Has("SMF_LIGHT_EMISSION"))p.Image(NativeTerrainUniformSlot::lightEmissionTex);
+	if(p.Has("SMF_PARALLAX_MAPPING"))p.Image(NativeTerrainUniformSlot::parallaxHeightTex);
 	Require(p.fragment.size()<=16,"Actual SMF fragment sampler ABI exceeds Metal's per-stage sampler limit");
 	return p;
 }
+bool EnabledTerrainSplatExperiment(const char* name)
+{
+	const char* value=std::getenv(name);
+	return value!=nullptr&&std::string_view(value)=="1";
+}
+
+bool TerrainCanonicalSurfacesRequested()
+{
+	static const bool enabled=EnabledTerrainSplatExperiment("BAR_NATIVE_SMF_FORWARD_CANONICAL_SURFACES");
+	return enabled;
+}
+
+bool TerrainSplatSkipRequested()
+{
+	static const bool enabled=EnabledTerrainSplatExperiment("BAR_NATIVE_TERRAIN_SPLAT_SKIP_ZERO");
+	return enabled;
+}
+
+bool TerrainSplatMaskRequested()
+{
+	static const bool enabled=EnabledTerrainSplatExperiment("BAR_NATIVE_TERRAIN_SPLAT_MASK");
+	return enabled;
+}
+
+enum TerrainSplatShaderMode : unsigned { TerrainSplatSkipZero=1u, TerrainSplatWriteMask=2u };
+
+void ConfigureTerrainSplatExperiment(std::string& source,const Profile& profile,unsigned splatMode)
+{
+	if(!splatMode)return;
+	const bool skipZero=(splatMode&TerrainSplatSkipZero)!=0;
+	const bool writeMask=(splatMode&TerrainSplatWriteMask)!=0;
+	const auto replace=[&source](std::string_view needle,std::string_view replacement){
+		Require(NativeSMFUnique211(source,needle),"Terrain splat experiment source contract changed");
+		source.replace(source.find(needle),needle.size(),replacement);
+	};
+	using namespace smforiginal;
+	const auto samples=skipZero?SPLAT_ZERO_SKIPPED_SAMPLES:SPLAT_ZERO_ORIGINAL_SAMPLES;
+	replace(SPLAT_ZERO_ORIGINAL_SAMPLES,std::string(SPLAT_ZERO_QUAD_MASK)+"\t"+std::string(samples));
+	if(writeMask) {
+		const std::string marker(SPLAT_ZERO_MISC_OUTPUT);
+		if(profile.deferred)replace("out.misc=float4(0);\n\t// Legacy",marker+"\n\t// Legacy");
+		if(profile.combined)replace("out.misc=float4(0);out.forwardColor=",marker+"out.forwardColor=");
+	}
+}
+
 std::string ShaderSource(const Profile& profile,uint32_t imageDepthMask,bool alphaTest193,
-	SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic)
+	SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,unsigned splatMode=0)
 {
 	std::ostringstream source;
 	// Bit zero is the vertex height image; subsequent bits belong to the
@@ -198,16 +254,20 @@ std::string ShaderSource(const Profile& profile,uint32_t imageDepthMask,bool alp
 		source<<"#define TYPE_"<<name<<(depth?" depth2d<float>\n":" texture2d<float>\n")
 			<<"#define IMAGE_"<<name<<' '<<slot*2+unsigned(depth)<<'\n';}
 	source<<smforiginal::SHADERS;
-	if(sampling211==SMFSamplerPolicy211::Generic)return source.str();
+	auto shaderSource=source.str();
+	ConfigureTerrainSplatExperiment(shaderSource,profile,splatMode);
+	if(sampling211==SMFSamplerPolicy211::Generic)return shaderSource;
 	std::string helpers;
 	for(const auto& abi:profile.fragment) {
 		const bool color=abi.kind==ImageKind::Color2D;
 		const bool normals=color&&abi.name=="normalsTex";
+		const bool direct=color&&(sampling211==SMFSamplerPolicy211::Canonical||
+			(sampling211==SMFSamplerPolicy211::CanonicalExceptShadowColor&&abi.name!="shadowColorTex"));
 		const char* helper=normals?"SMFSampleNormals211":
-			(color&&sampling211==SMFSamplerPolicy211::Canonical?"SMFSampleIdentity211":"SMFSample2D");
+			(direct?"SMFSampleIdentity211":"SMFSample2D");
 		helpers+="#define NATIVE_SMF_SAMPLE211_"+abi.name+" "+helper+"\n";
 	}
-	auto specialized=NativeSMFSpecializeFragment211(source.str(),helpers,sampling211);
+	auto specialized=NativeSMFSpecializeFragment211(std::move(shaderSource),helpers,sampling211);
 	Require(bool(specialized),"Original terrain sampler specialization source contract changed");
 	return std::move(*specialized);
 }
@@ -242,33 +302,57 @@ bool RequireTarget(const CUSSourceTarget& target)
 }
 auto TerrainPipelineKey(MTLMathMode mathMode,const CUSSourceTarget& target,unsigned sampleShading,
 	const ScreenDrawState& surface,uint32_t imageDepthMask,bool validation,const std::array<bool,4>& combinedMask,
-	SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic)
+	SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,unsigned splatMode=0)
 {
 	const auto& blend=surface.blend;
 	return std::tuple{mathMode,target.colors,target.combinedColor,target.depth,target.stencil,sampleShading,
 		validation,imageDepthMask,blend.enabled,blend.sourceColor,blend.destinationColor,blend.sourceAlpha,
 		blend.destinationAlpha,blend.colorEquation,blend.alphaEquation,surface.colorWrite,surface.alphaToCoverage,
-		surface.alphaTest.enabled,combinedMask,sampling211};
+		surface.alphaTest.enabled,combinedMask,sampling211,splatMode};
 }
 using TerrainPipelineKeyType=decltype(TerrainPipelineKey(MTLMathModeSafe,std::declval<const CUSSourceTarget&>(),0,
 	std::declval<const ScreenDrawState&>(),0,false,std::declval<const std::array<bool,4>&>()));
 
 class OriginalProgram final:public NativeTerrainProgramConsumer {
+private:
+	// Created only by the real compiler after its initial library and target PSO
+	// succeed. Once this consumer escapes the factory, this owner never changes.
+	// Source-side readiness must not inspect render-owned specialization maps.
+	struct LinkCertificate {
+		const uint64_t libraryGeneration;
+		explicit LinkCertificate(uint64_t value):libraryGeneration(value){}
+	};
+	std::unique_ptr<const LinkCertificate> linkCertificate;
+	friend class ::rendering::metal4::TerrainSourceGPU;
+	void SealInitialLink() {
+		Require(!linkCertificate,"Original terrain link certificate was already sealed");
+		Require(library&&generation&&!pipelines.empty(),"Original terrain link certificate requires actual library and initial pipeline success");
+		linkCertificate=std::make_unique<const LinkCertificate>(generation);
+	}
 public:
 	const NativeTerrainProgramIdentity identity;
 	const Profile profile;
-	static int NormalSlot211(const Profile& p) {
+	static int ColorSlot211(const Profile& p,std::string_view name) {
 		for(size_t slot=0;slot<p.fragment.size();++slot)
-			if(p.fragment[slot].kind==ImageKind::Color2D&&p.fragment[slot].name=="normalsTex")return int(slot);
+			if(p.fragment[slot].kind==ImageKind::Color2D&&p.fragment[slot].name==name)return int(slot);
 		return -1;
 	}
 	const int normalSlot211;
+	const int shadowColorSlot211;
 	const bool samplerSourceSupported211=NativeSMFSamplerSourceSupported211(smforiginal::SHADERS);
+	const bool normalSplat=profile.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING");
 	// Exact192 forward profiles, reconstructed from the selected original map,
 	// shader flag producer and cached MVK stages. Do not generalize a cached
 	// math policy to another feature combination or an unobserved family.
 	static MTLMathMode MathMode195(const Profile& p) {
-		if(p.border||p.deferred||p.composite||p.combined)return MTLMathModeSafe;
+		if(InterventionFastMathEnabled())return MTLMathModeFast;
+        static const bool deferredRelaxed=EnabledTerrainSplatExperiment("BAR_NATIVE_SMF_DEFERRED_RELAXED_REVISIT");
+        if(deferredRelaxed&&p.deferred&&!p.border&&!p.composite){
+            static const bool reported=[]{LOG("[PrecisionRevisit] Terrain deferred Relaxed");return true;}();
+            (void)reported;
+            return MTLMathModeRelaxed;
+        }
+        if(p.border||p.deferred||p.composite||p.combined)return MTLMathModeSafe;
 		Definitions expected={{"SMF_TEXSQUARE_SIZE","1024.000000"},{"SMF_INTENSITY_MULT","0.823486"},
 			{"SMF_ADV_SHADING",""},{"SMF_SPECULAR_LIGHTING",""},{"SMF_DETAIL_TEXTURE_SPLATTING",""},
 			{"SMF_DETAIL_NORMAL_TEXTURE_SPLATTING",""},{"SMF_DETAIL_NORMAL_DIFFUSE_ALPHA",""},
@@ -280,46 +364,54 @@ public:
 	const uint64_t generation;
 	const std::shared_ptr<const int> factory;
 	__strong id<MTLLibrary> library=nil;
-	mutable std::map<std::tuple<uint32_t,bool,MTLMathMode,SMFSamplerPolicy211>,id<MTLLibrary>> imageLibraries;
+	mutable std::map<std::tuple<uint32_t,bool,MTLMathMode,SMFSamplerPolicy211,unsigned>,id<MTLLibrary>> imageLibraries;
 	mutable std::map<TerrainPipelineKeyType,id<MTLRenderPipelineState>> pipelines;
 	OriginalProgram(NativeTerrainProgramIdentity id,Profile p,uint64_t g,std::shared_ptr<const int> f):
-		identity(std::move(id)),profile(std::move(p)),normalSlot211(NormalSlot211(profile)),mathMode195(MathMode195(profile)),generation(g),factory(std::move(f)){}
+		identity(std::move(id)),profile(std::move(p)),normalSlot211(ColorSlot211(profile,"normalsTex")),
+		shadowColorSlot211(TerrainCanonicalSurfacesRequested()&&!profile.MRT()&&!profile.border&&!profile.composite
+			?ColorSlot211(profile,"shadowColorTex"):-1),mathMode195(MathMode195(profile)),generation(g),factory(std::move(f)){}
 	uint64_t ContextGeneration()const noexcept override{return identity.contextGeneration;}
-	uint64_t LibraryGeneration()const noexcept override{return library&&!pipelines.empty()?generation:0;}
+	uint64_t LibraryGeneration()const noexcept override{return linkCertificate?linkCertificate->libraryGeneration:0;}
+	bool HasImmutableDefinition()const noexcept override{return LibraryGeneration()!=0;}
 	bool Matches(const NativeTerrainProgramIdentity& requested)const noexcept override{return identity==requested;}
 	bool Supports(const NativeTerrainProgramIdentity& requested)const noexcept override {
-		return Matches(requested)&&library&&generation&&!pipelines.empty();
+		return Matches(requested)&&LibraryGeneration()!=0;
 	}
 	id<MTLLibrary> LibraryForImages(RuntimeLease& lease,uint32_t imageDepthMask,bool alphaTest193,double& milliseconds,
-		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic)const {
+		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,unsigned splatMode=0)const {
 		// A disabled legacy alpha test has no discard in the original GL state.
 		// Keep the enabled source intact and key both library and PSO by the
 		// actual captured draw state, including non-default image types.
-		if(imageDepthMask==0&&!alphaTest193&&sampling211==SMFSamplerPolicy211::Generic)return library;
-		const auto key=std::make_tuple(imageDepthMask,alphaTest193,mathMode195,sampling211);
+		if(imageDepthMask==0&&!alphaTest193&&sampling211==SMFSamplerPolicy211::Generic&&!splatMode)return library;
+		const auto key=std::make_tuple(imageDepthMask,alphaTest193,mathMode195,sampling211,splatMode);
 		if(auto found=imageLibraries.find(key);found!=imageLibraries.end())return found->second;
 		const auto start=Clock::now();NSError* error=nil;
-		auto options=[MTLCompileOptions new];options.mathMode=mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;
-		auto selected=lease.NewLibraryWithSource(String(ShaderSource(profile,imageDepthMask,alphaTest193,sampling211)),options,&error);
+		auto options=[MTLCompileOptions new];options.mathMode=mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);
+		auto selected=lease.NewLibraryWithSource(String(ShaderSource(profile,imageDepthMask,alphaTest193,sampling211,splatMode)),options,&error);
 		Require(selected!=nil,"Cannot compile original SMF terrain image-type library: "+Error(error));
 		imageLibraries.emplace(key,selected);milliseconds+=Milliseconds(start);return selected;
 	}
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const CUSSourceTarget& target,
 		const ScreenDrawState& surface,uint32_t imageDepthMask,bool validation,double& milliseconds,
 		const std::array<bool,4>& combinedMask={true,true,true,true},
-		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic)const {
+		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,bool boundedSplatInputs=false)const {
 		Require(RequireTarget(target)==profile.MRT()&&(!profile.combined||target.combinedColor==MTLPixelFormatRGBA8Unorm),"Original terrain program output family differs from the actual render target");
 		Require([lease.Device() supportsTextureSampleCount:target.samples],"Original terrain target count is unsupported by its actual device");
 		Require(library!=nil&&library.device==lease.Device(),"Original terrain PSO requested before its genuine same-device library");
 		auto selectedLibrary=LibraryForImages(lease,imageDepthMask,surface.alphaTest.enabled,milliseconds);
 		const auto& blend=surface.blend;
-		const auto key=TerrainPipelineKey(mathMode195,target,lease.SampleShadingKey(target.samples),surface,imageDepthMask,validation,combinedMask,sampling211);
+		unsigned splatMode=0;
+		if(normalSplat&&target.samples==1){
+			if(boundedSplatInputs)splatMode|=TerrainSplatSkipZero;
+			if(profile.MRT()&&TerrainSplatMaskRequested())splatMode|=TerrainSplatWriteMask;
+		}
+		const auto key=TerrainPipelineKey(mathMode195,target,lease.SampleShadingKey(target.samples),surface,imageDepthMask,validation,combinedMask,sampling211,splatMode);
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(selectedLibrary);lease.Retain(found->second);return found->second;}
 		// On cache hits, no specialized-library lookup or additional lease retain.
 		// Each prepared Draw owns this OriginalProgram; its imageLibraries map
 		// strongly owns the fragment library through completion/quarantine.
-		auto fragmentLibrary=sampling211==SMFSamplerPolicy211::Generic?selectedLibrary:
-			LibraryForImages(lease,imageDepthMask,surface.alphaTest.enabled,milliseconds,sampling211);
+		auto fragmentLibrary=sampling211==SMFSamplerPolicy211::Generic&&!splatMode?selectedLibrary:
+			LibraryForImages(lease,imageDepthMask,surface.alphaTest.enabled,milliseconds,sampling211,splatMode);
 		const auto start=Clock::now();NSError* error=nil;
 		auto descriptor=[MTL4RenderPipelineDescriptor new];
 		auto vertex=[MTL4LibraryFunctionDescriptor new],fragment=[MTL4LibraryFunctionDescriptor new];
@@ -368,27 +460,36 @@ void RequireNamedTerrainInput(bool condition,const char* message,const char* nam
 {
 	if(!condition)Require(false,std::string(message)+name);
 }
-const NativeTerrainUniformValue& Value(const NativeTerrainUniformSnapshot& uniforms,const char* name,unsigned rows,unsigned columns=1)
+const NativeTerrainUniformValue& Value(const NativeTerrainUniformSnapshot& uniforms,NativeTerrainUniformSlot slot,unsigned rows,unsigned columns=1)
 {
-	const auto it=uniforms.values.find(name);
-	RequireNamedTerrainInput(it!=uniforms.values.end(),"Actual original terrain uniform is unobserved: ",name);
-	const auto& value=it->second;
+	const char* name=NativeTerrainUniformNames[size_t(slot)];
+	const auto* found=uniforms.Find(slot);
+	RequireNamedTerrainInput(found!=nullptr,"Actual original terrain uniform is unobserved: ",name);
+	const auto& value=*found;
 	RequireNamedTerrainInput(value.rows==rows&&value.columns==columns&&value.count==1,
 		"Actual original terrain uniform shape differs: ",name);
 	return value;
 }
-simd_float4 Float(const NativeTerrainUniformSnapshot& uniforms,const char* name,unsigned components)
+simd_float4 Float(const NativeTerrainUniformSnapshot& uniforms,NativeTerrainUniformSlot slot,unsigned components)
 {
-	const auto& value=Value(uniforms,name,components);
+ if(const auto* packed=uniforms.PackedFloat(slot,components)){
+  simd_float4 result;for(unsigned i=0;i<4;++i)result[i]=(*packed)[i];return result;
+ }
+	const char* name=NativeTerrainUniformNames[size_t(slot)];
+	const auto& value=Value(uniforms,slot,components);
 	const auto* bytes=std::get_if<std::vector<float>>(&value.values);
 	RequireNamedTerrainInput(bytes&&bytes->size()==components&&!value.transpose,"Actual original terrain float uniform type differs: ",name);
 	simd_float4 result{};
 	for(unsigned i=0;i<components;++i){Require(std::isfinite((*bytes)[i]),"Original terrain float uniform is nonfinite");result[i]=(*bytes)[i];}
 	return result;
 }
-simd_int4 Int(const NativeTerrainUniformSnapshot& uniforms,const char* name,unsigned components)
+simd_int4 Int(const NativeTerrainUniformSnapshot& uniforms,NativeTerrainUniformSlot slot,unsigned components)
 {
-	const auto& value=Value(uniforms,name,components);
+ if(const auto* packed=uniforms.PackedInt(slot,components)){
+  simd_int4 result;for(unsigned i=0;i<4;++i)result[i]=(*packed)[i];return result;
+ }
+	const char* name=NativeTerrainUniformNames[size_t(slot)];
+	const auto& value=Value(uniforms,slot,components);
 	const auto* bytes=std::get_if<std::vector<int32_t>>(&value.values);
 	RequireNamedTerrainInput(bytes&&bytes->size()==components&&!value.transpose,"Actual original terrain integer uniform type differs: ",name);
 	simd_int4 result{};for(unsigned i=0;i<components;++i)result[i]=(*bytes)[i];return result;
@@ -400,19 +501,23 @@ simd_float4x4 Matrix(const float* source,bool transpose=false)
 		Require(std::isfinite(value),"Original terrain matrix contains a nonfinite value");result.columns[c][r]=value;}
 	return result;
 }
-simd_float4x4 Matrix(const NativeTerrainUniformSnapshot& uniforms,const char* name)
+simd_float4x4 Matrix(const NativeTerrainUniformSnapshot& uniforms,NativeTerrainUniformSlot slot)
 {
-	const auto& value=Value(uniforms,name,4,4);const auto* bytes=std::get_if<std::vector<float>>(&value.values);
+ if(const auto* packed=uniforms.PackedMatrix(slot)){
+  simd_float4x4 result;for(unsigned c=0;c<4;++c)for(unsigned r=0;r<4;++r)result.columns[c][r]=(*packed)[c*4+r];return result;
+ }
+	const auto& value=Value(uniforms,slot,4,4);const auto* bytes=std::get_if<std::vector<float>>(&value.values);
 	Require(bytes&&bytes->size()==16,"Original terrain matrix uniform type differs");return Matrix(bytes->data(),value.transpose);
 }
 simd_float4 Vec(const std::array<float,4>& source)
 {
 	simd_float4 result;for(unsigned i=0;i<4;++i){Require(std::isfinite(source[i]),"Original terrain fixed-function state is nonfinite");result[i]=source[i];}return result;
 }
-Uniform DrawUniform(const NativeTerrainSquareDraw& draw,const Profile& profile,const CUSSourceTarget& target)
+Uniform DrawUniform(const NativeTerrainSquareDraw& draw,const Profile& profile,const CUSSourceTarget& target,
+ NativeTerrainMatrixMemo<simd_float4x4>& inverseMemo)
 {
-	Require(draw.program.uniforms&&draw.program.uniforms->contextGeneration==draw.program.identity.contextGeneration&&
-		draw.program.uniforms->originalProgramGeneration==draw.program.identity.originalProgramGeneration,
+	Require(draw.program.uniforms&&draw.program.uniforms->contextGeneration==draw.program.Identity().contextGeneration&&
+		draw.program.uniforms->originalProgramGeneration==draw.program.Identity().originalProgramGeneration,
 		"Original terrain draw uniform lifetime differs from its compiled program");
 	const auto& source=*draw.program.uniforms;Uniform result{};
 	result.modelView=Matrix(draw.modelView.data());result.projection=Matrix(draw.projection.data());
@@ -421,9 +526,9 @@ Uniform DrawUniform(const NativeTerrainSquareDraw& draw,const Profile& profile,c
 	Require(result.flags.w<=uint32_t(ScreenAlphaCompare::Always)&&std::isfinite(draw.surface.alphaTest.reference),"Original terrain alpha-test state is invalid");
 	result.alpha.x=std::clamp(draw.surface.alphaTest.reference,0.0f,1.0f);
 	if(profile.composite)return result;
-	result.texSquare=Int(source,"texSquare",2);
+	result.texSquare=Int(source,NativeTerrainUniformSlot::texSquare,2);
 	if(profile.border) {
-		result.texGen0=Float(source,"mapSize",4);result.mapHeights.x=Float(source,"borderMinHeight",1).x;
+		result.texGen0=Float(source,NativeTerrainUniformSlot::mapSize,4);result.mapHeights.x=Float(source,NativeTerrainUniformSlot::borderMinHeight,1).x;
 		Require(result.texGen0.x>0&&result.texGen0.y>0&&result.texGen0.z>0&&result.texGen0.w>0,
 			"Original border mapSize cannot address its actual height map");
 		// SMFBorderVertProg does not write gl_ClipVertex. Do not invent its value
@@ -431,30 +536,33 @@ Uniform DrawUniform(const NativeTerrainSquareDraw& draw,const Profile& profile,c
 		Require(std::none_of(draw.clipEnabled.begin(),draw.clipEnabled.end(),[](bool enabled){return enabled;})&&!draw.world.inheritedClipPlane,
 			"Original SMF border with active user clipping requires its actual defined clip-vertex source");
 	}else{
-		result.texGen0=Float(source,"specularTexGen",2);
+		result.texGen0=Float(source,NativeTerrainUniformSlot::specularTexGen,2);
 		Require(result.texGen0.x>0&&result.texGen0.y>0,"Original terrain specularTexGen cannot address its actual map");
 	}
 	if(profile.Has("SMF_ADV_SHADING")) {
-		const auto normal=Float(source,"normalTexGen",2);result.texGen0.z=normal.x;result.texGen0.w=normal.y;
+		const auto normal=Float(source,NativeTerrainUniformSlot::normalTexGen,2);result.texGen0.z=normal.x;result.texGen0.w=normal.y;
 		if(!profile.Has("SMF_SPECULAR_LIGHTING")) {
-			result.groundSpecular=Float(source,"groundSpecularColor",3);
-			if(!profile.deferred)result.groundSpecular.w=Float(source,"groundSpecularExponent",1).x;
+			result.groundSpecular=Float(source,NativeTerrainUniformSlot::groundSpecularColor,3);
+			if(!profile.deferred)result.groundSpecular.w=Float(source,NativeTerrainUniformSlot::groundSpecularExponent,1).x;
 		}
-		if((!profile.deferred&&profile.Has("SMF_SKY_REFLECTIONS"))||profile.Has("SMF_PARALLAX_MAPPING"))result.cameraPos=Float(source,"cameraPos",3);
+		if((!profile.deferred&&profile.Has("SMF_SKY_REFLECTIONS"))||profile.Has("SMF_PARALLAX_MAPPING"))result.cameraPos=Float(source,NativeTerrainUniformSlot::cameraPos,3);
 		if(!profile.deferred) {
-			result.lightDir=Float(source,"lightDir",4);result.groundAmbient=Float(source,"groundAmbientColor",3);result.groundDiffuse=Float(source,"groundDiffuseColor",3);
-			const auto determinant=simd_determinant(result.modelView);
-			Require(std::isfinite(determinant)&&determinant!=0,"Original terrain model-view inverse is undefined");
-			result.modelViewInverse=simd_inverse(result.modelView);
-			for(auto column:result.modelViewInverse.columns)for(unsigned row=0;row<4;++row)Require(std::isfinite(column[row]),"Original terrain model-view inverse is nonfinite");
+			result.lightDir=Float(source,NativeTerrainUniformSlot::lightDir,4);result.groundAmbient=Float(source,NativeTerrainUniformSlot::groundAmbientColor,3);result.groundDiffuse=Float(source,NativeTerrainUniformSlot::groundDiffuseColor,3);
+			result.modelViewInverse=inverseMemo.Get(std::span<const float,16>(draw.modelView.data(),16),[&]{
+				const auto determinant=simd_determinant(result.modelView);
+				Require(std::isfinite(determinant)&&determinant!=0,"Original terrain model-view inverse is undefined");
+				const auto inverse=simd_inverse(result.modelView);
+				for(auto column:inverse.columns)for(unsigned row=0;row<4;++row)Require(std::isfinite(column[row]),"Original terrain model-view inverse is nonfinite");
+				return inverse;
+			});
 		}
 	}
-	if(!profile.deferred&&profile.Has("HAVE_INFOTEX")){result.texGen1=Float(source,"infoTexGen",2);result.texGen1.z=Float(source,"infoTexIntensityMul",1).x;}
-	if(!profile.deferred&&profile.Has("HAVE_SHADOWS")){result.shadowMat=Matrix(source,"shadowMat");result.mapHeights.z=Float(source,"groundShadowDensity",1).x;}
-	if(!profile.deferred&&profile.Has("SMF_WATER_ABSORPTION")){const auto heights=Float(source,"mapHeights",2);result.mapHeights.x=heights.x;result.mapHeights.y=heights.y;
-		result.waterMin=Float(source,"waterMinColor",3);result.waterBase=Float(source,"waterBaseColor",3);result.waterAbsorb=Float(source,"waterAbsorbColor",3);}
+	if(!profile.deferred&&profile.Has("HAVE_INFOTEX")){result.texGen1=Float(source,NativeTerrainUniformSlot::infoTexGen,2);result.texGen1.z=Float(source,NativeTerrainUniformSlot::infoTexIntensityMul,1).x;}
+	if(!profile.deferred&&profile.Has("HAVE_SHADOWS")){result.shadowMat=Matrix(source,NativeTerrainUniformSlot::shadowMat);result.mapHeights.z=Float(source,NativeTerrainUniformSlot::groundShadowDensity,1).x;}
+	if(!profile.deferred&&profile.Has("SMF_WATER_ABSORPTION")){const auto heights=Float(source,NativeTerrainUniformSlot::mapHeights,2);result.mapHeights.x=heights.x;result.mapHeights.y=heights.y;
+		result.waterMin=Float(source,NativeTerrainUniformSlot::waterMinColor,3);result.waterBase=Float(source,NativeTerrainUniformSlot::waterBaseColor,3);result.waterAbsorb=Float(source,NativeTerrainUniformSlot::waterAbsorbColor,3);}
 	if(profile.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")||profile.Has("SMF_DETAIL_TEXTURE_SPLATTING")){
-		result.splatScales=Float(source,"splatTexScales",4);result.splatMults=Float(source,"splatTexMults",4);}
+		result.splatScales=Float(source,NativeTerrainUniformSlot::splatTexScales,4);result.splatMults=Float(source,NativeTerrainUniformSlot::splatTexMults,4);}
 	if(!profile.deferred){result.fogColor=Vec(draw.fogColor);result.fogParameters=Vec(draw.fogParameters);}
 	for(unsigned i=0;i<3;++i)if(draw.clipEnabled[i]){result.flags.y|=1u<<i;result.clipEye[i]=Vec(draw.clipEyeEquations[i]);}
 	if(draw.world.inheritedClipPlane){result.flags.y|=8u;result.inheritedClip=Vec(*draw.world.inheritedClipPlane);}
@@ -513,7 +621,24 @@ void ImageParameters(ImageUniform& result,const NativeTextureSampling& sampling,
 	// sampler LOD clamps, so the vertex expression receives the original clamp.
 	result.parameters={explicitLod?0.0f:sampling.lodBias,Mipmapped(sampling)?sampling.minLod:0.0f,Mipmapped(sampling)?sampling.maxLod:0.0f,0};
 }
-id<MTLTexture> MipView(RuntimeLease& lease,const NativeCUSTextureObject& object,id<MTLTexture> original)
+bool BoundedTerrainSplatSample(MTLPixelFormat format,bool depth,const NativeTextureSampling& sampling)
+{
+	// The original pipeline already rejects unknown filters, wraps, swizzles,
+	// nonfinite sampler parameters, and unsupported Metal border colors. Limit
+	// the optimization further to the normalized, unbiased sampler route.
+	if(depth||sampling.compareMode!=0||sampling.lodBias!=0.0f||sampling.anisotropy!=1.0f)return false;
+	if(sampling.wrapS==0x812D||sampling.wrapT==0x812D||sampling.wrapR==0x812D)return false;
+	switch(format){
+		case MTLPixelFormatRGBA8Unorm:case MTLPixelFormatRGBA8Unorm_sRGB:
+		case MTLPixelFormatBGRA8Unorm:case MTLPixelFormatBGRA8Unorm_sRGB:
+		case MTLPixelFormatBC1_RGBA:case MTLPixelFormatBC1_RGBA_sRGB:
+		case MTLPixelFormatBC2_RGBA:case MTLPixelFormatBC2_RGBA_sRGB:
+		case MTLPixelFormatBC3_RGBA:case MTLPixelFormatBC3_RGBA_sRGB:
+			return true;
+		default:return false;
+	}
+}
+id<MTLTexture> MipView(RuntimeLease& lease,const NativeCUSTextureObject& object,id<MTLTexture> original,InterventionMipViews* cache)
 {
 	const auto& state=object.sampling;const auto& allocation=object.allocation;
 	Require(original.width==allocation.width&&original.height==allocation.height&&original.mipmapLevelCount>=allocation.levels,
@@ -534,7 +659,8 @@ id<MTLTexture> MipView(RuntimeLease& lease,const NativeCUSTextureObject& object,
 	// Preserve provider-owned original-format expansion (e.g. BC1_RGB alpha1)
 	// across the mip view. This is distinct from the source GL texture swizzle,
 	// which is still applied exactly once by the SMF sampling adapter.
-	auto view=[original newTextureViewWithPixelFormat:original.pixelFormat textureType:original.textureType levels:NSMakeRange(base,count) slices:slices swizzle:original.swizzle];
+	auto create=[&](){return [original newTextureViewWithPixelFormat:original.pixelFormat textureType:original.textureType levels:NSMakeRange(base,count) slices:slices swizzle:original.swizzle];};
+	auto view=cache?cache->Acquire(original,base,count,create):create();
 	Require(view!=nil,"Cannot retain exact original terrain base/max-level image view");lease.AddAllocation(view);return view;
 }
 NativePolygonMode PolygonMode(const NativeWorldDrawState& state)
@@ -549,6 +675,8 @@ NativePolygonMode PolygonMode(const NativeWorldDrawState& state)
 } // namespace
 
 struct PreparedTerrainSource::Impl {
+ RetiredArgumentOwners argumentOwners;
+ std::vector<std::shared_ptr<ScreenUploadStorage>> uniformOwners;
 	struct Draw {
 		uint64_t sequence=0;
 		NativeWorldDrawState world;
@@ -567,6 +695,7 @@ struct PreparedTerrainSource::Impl {
 	};
 	std::shared_ptr<const NativeWaterGroundSourceFrame> source;
 	std::vector<Draw> draws;
+ TerrainOwnerRoster firstOwners; // Sealed after the final draw/image append.
 	bool dependencyAttempted=false,dependencies=false,finished=false,completed=false;
 	size_t encoded=0;
 	uint32_t encodedDraws=0;
@@ -583,9 +712,10 @@ void PreparedTerrainSource::EncodeDependencies(id<MTL4CommandBuffer> command)
 {
 	Require(command&&!impl->dependencyAttempted&&!impl->completed,"Original terrain dependencies are missing or repeated");
 	impl->dependencyAttempted=true; // A failed encode may not be retried on a new command.
-	std::set<const void*> seen;
-	for(const auto& draw:impl->draws)for(const auto& image:draw.images)
-		if(seen.insert(image.owner.get()).second&&image.encodeDependencies)image.encodeDependencies(command);
+ for(const auto& [drawIndex,imageIndex]:impl->firstOwners){
+  const auto& image=impl->draws[drawIndex].images[imageIndex];
+  if(image.encodeDependencies)image.encodeDependencies(command);
+ }
 	impl->dependencies=true;
 }
 void PreparedTerrainSource::EncodeDraw(size_t index,id<MTL4RenderCommandEncoder> encoder)
@@ -619,12 +749,16 @@ void PreparedTerrainSource::FinishOrderedDraws()
 void PreparedTerrainSource::DidComplete()
 {
 	Require(impl->finished&&!impl->completed,"Original terrain retirement preceded its successful real submission");
-	std::set<const void*> seen;
-	for(const auto& draw:impl->draws)for(const auto& image:draw.images)
-		if(seen.insert(image.owner.get()).second&&image.didComplete)image.didComplete();
+ for(const auto& [drawIndex,imageIndex]:impl->firstOwners){
+  const auto& image=impl->draws[drawIndex].images[imageIndex];
+  if(image.didComplete)image.didComplete();
+ }
 	impl->completed=true;
 }
 struct TerrainSourceGPU::Impl {
+ AdaptiveRetiredArguments argumentPool;
+ ScreenUploadPool uniformPool;
+ InterventionMipViews mipViews;
  TerrainGeometryCache geometryCache;
 	std::shared_ptr<const int> factory=std::make_shared<const int>(0);
 	uint64_t nextGeneration=0;
@@ -648,12 +782,13 @@ NativeTerrainProgramLink TerrainSourceGPU::CompileOriginalProgram(RuntimeLease& 
 	Require(impl->nextGeneration!=std::numeric_limits<uint64_t>::max(),"Original terrain library generation overflow");
 	auto original=std::make_shared<OriginalProgram>(request.identity,std::move(profile),++impl->nextGeneration,impl->factory);
 	const auto start=Clock::now();NSError* error=nil;
-	auto options=[MTLCompileOptions new];options.mathMode=original->mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;
+	auto options=[MTLCompileOptions new];options.mathMode=original->mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);
 	original->library=lease.NewLibraryWithSource(String(ShaderSource(original->profile,0,false)),options,&error);
 	Require(original->library!=nil,"Cannot compile actual original SMF terrain library: "+Error(error));
 	milliseconds+=Milliseconds(start);
 	ScreenDrawState initial;initial.blend.enabled=false;
 	original->Pipeline(lease,target,initial,0,validation,milliseconds);
+	original->SealInitialLink();
 	ValidateNativeTerrainProgram(request.identity,original,request.identity.contextGeneration);
 	return {original,{},original->profile.defaults};
 }
@@ -679,7 +814,11 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 		"Original terrain target viewport or actual clip convention is unobserved");
 	auto prepared=std::shared_ptr<PreparedTerrainSource>(new PreparedTerrainSource);auto& out=*prepared->impl;out.source=std::move(source);
 	const auto uniformCount=std::count_if(out.source->squares.begin(),out.source->squares.end(),[&](const auto& draw){return draw.deferred==deferred;});
-	TerrainUniformBatch uniformBatch(lease,uniformCount,sizeof(Uniform));
+	const bool reuse=InterventionPoolsEnabled();const bool reuseArguments=reuse||AdaptiveRetiredArguments::Enabled();
+ if(reuseArguments)impl->argumentPool.BeginBatch(lease,out.source->sourceDrawFrame,"terrain");
+ if(reuse){impl->uniformPool.BeginBatch(lease.Device());impl->mipViews.Begin(lease);}
+	TerrainUniformBatch uniformBatch(lease,uniformCount,sizeof(Uniform),9,reuse?&impl->uniformPool:nullptr,reuse?&out.uniformOwners:nullptr);
+	NativeTerrainMatrixMemo<simd_float4x4> inverseMemo;
 	uint64_t previous=0;
 	for(size_t index=0;index<out.source->squares.size();++index) {
 		const auto& draw=out.source->squares[index];const auto& mesh=draw.Geometry();
@@ -703,9 +842,10 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 		// Exact byte comparison against the validated immutable cache entry
 		// reuses geometry validation; misses validate inside Acquire before upload.
 		Require(draw.mesh==NativeTerrainMeshSource::Basic||draw.mesh==NativeTerrainMeshSource::ROAM||(draw.mesh==NativeTerrainMeshSource::Composite&&draw.composite),"Original terrain mesh provenance is unsupported");
-		ValidateNativeTerrainProgram(draw.program.identity,draw.program.consumer,out.source->contextGeneration);
+		Require(bool(draw.program.definition),"Original terrain draw has no retained source definition");
+		ValidateNativeTerrainDefinition(*draw.program.definition,out.source->contextGeneration);
 		ValidateNativeTerrainImages(draw.images,out.source->contextGeneration,out.source->sourceDrawFrame);
-		auto original=std::dynamic_pointer_cast<const OriginalProgram>(draw.program.consumer);
+		auto original=std::dynamic_pointer_cast<const OriginalProgram>(draw.program.Consumer());
 		Require(original&&original->factory==impl->factory,"Original terrain draw does not retain this genuine terrain library/PSO owner");
 		Require(draw.border==original->profile.border&&draw.composite==original->profile.composite&&draw.deferred==original->profile.MRT(),
 			"Original terrain submission selected a different border/forward/deferred program family");
@@ -722,11 +862,16 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 			camera.viewport={viewport.x,viewport.y,int32_t(viewport.width),int32_t(viewport.height)};}
 		ready.raster=effectstate::Viewport(camera,target.width,target.height,target.logicalWidth,target.logicalHeight,draw.surface.scissor);
 		ready.depth=effectstate::Depth(lease,draw.world,target.stencil);
-		Uniform uniforms=DrawUniform(draw,original->profile,target);
+		Uniform uniforms=DrawUniform(draw,original->profile,target,inverseMemo);
 		const auto& uniformSource=*draw.program.uniforms;
 		std::array<std::optional<ImageKind>,NativeCUSTextureHistory::Units> activeUnitTypes{};
-		auto resolve=[&](const char* name,ImageKind kind,ImageUniform& parameters,bool vertex){
-			const int32_t unit=Int(uniformSource,name,1).x;
+		bool boundedSplatInputs=original->normalSplat&&TerrainSplatSkipRequested();
+		if(boundedSplatInputs){
+			for(unsigned i=0;i<4;++i)boundedSplatInputs&=std::abs(uniforms.splatScales[i])<=1024.0f;
+		}
+		auto resolve=[&](NativeTerrainUniformSlot slot,ImageKind kind,ImageUniform& parameters,bool vertex){
+			const char* name=NativeTerrainUniformNames[size_t(slot)];
+			const int32_t unit=Int(uniformSource,slot,1).x;
 			RequireNamedTerrainInput(unit>=0&&uint32_t(unit)<NativeCUSTextureHistory::Units,"Original terrain sampler unit is outside observed source history: ",name);
 			auto& unitType=activeUnitTypes[unsigned(unit)];
 			Require(!unitType||*unitType==kind,"Original terrain active samplers of different GL types alias one source unit");
@@ -747,15 +892,19 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 			if(kind==ImageKind::Shadow)Require(image.depthImage&&sampling.swizzle==std::array<unsigned,4>{0x1903,0x1904,0x1905,0x1906},
 				"Original terrain shadow comparison has unsupported depth storage/swizzle");
 			ImageParameters(parameters,sampling,image,vertex);
-			lease.AddAllocation(image.texture);image.texture=MipView(lease,*binding.object,image.texture);
-			lease.AddAllocation(image.texture);ready.images.push_back(std::move(image));
+			lease.AddAllocation(image.texture);image.texture=MipView(lease,*binding.object,image.texture,reuse?&impl->mipViews:nullptr);
+			lease.AddAllocation(image.texture);
+			if(boundedSplatInputs&&slot>=NativeTerrainUniformSlot::splatDetailNormalTex1&&slot<=NativeTerrainUniformSlot::splatDetailNormalTex4)
+				boundedSplatInputs=BoundedTerrainSplatSample(image.texture.pixelFormat,image.depthImage,sampling);
+			ready.images.push_back(std::move(image));
 		};
 		const size_t fragmentOffset=original->profile.composite?0:1;
-		if(fragmentOffset)resolve("heightMapTex",ImageKind::Color2D,uniforms.heightImage,true);
-		SMFSamplerSelection211 sampling211(original->samplerSourceSupported211,original->normalSlot211);
+		if(fragmentOffset)resolve(NativeTerrainUniformSlot::heightMapTex,ImageKind::Color2D,uniforms.heightImage,true);
+		SMFSamplerSelection211 sampling211(original->samplerSourceSupported211,original->normalSlot211,
+			target.samples==1?original->shadowColorSlot211:-1);
 		for(size_t slot=0;slot<original->profile.fragment.size();++slot){
 			const auto& abi=original->profile.fragment[slot];
-			resolve(abi.name.c_str(),abi.kind,uniforms.images[slot],false);
+			resolve(abi.slot,abi.kind,uniforms.images[slot],false);
 			// Inspect the exact transport already resolved for this upload. No
 			// second sampler walk, owner census, or source-string work per draw.
 			if(abi.kind==ImageKind::Color2D)sampling211.ObserveColor(uniforms.images[slot],unsigned(slot));
@@ -766,12 +915,11 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 		for(size_t slot=0;slot<original->profile.fragment.size();++slot)
 			if(original->profile.fragment[slot].kind==ImageKind::Color2D&&ready.images[slot+fragmentOffset].depthImage)
 				imageDepthMask|=uint32_t(1)<<(slot+1);
-		ready.pipeline=original->Pipeline(lease,target,draw.surface,imageDepthMask,validation,milliseconds,draw.world.combinedColorWrite,sampling211.Select());
+		ready.pipeline=original->Pipeline(lease,target,draw.surface,imageDepthMask,validation,milliseconds,draw.world.combinedColorWrite,sampling211.Select(),boundedSplatInputs);
 		const auto uniformSlice=uniformBatch.Upload(&uniforms,sizeof(uniforms));
 		ready.uniforms=uniformSlice.buffer;
-		auto fd=[MTL4ArgumentTableDescriptor new];fd.maxBufferBindCount=2;fd.maxTextureBindCount=original->profile.fragment.size()*2;
-		fd.maxSamplerStateBindCount=original->profile.fragment.size();fd.initializeBindings=YES;
-		ready.fragment=[lease.Device()newArgumentTableWithDescriptor:fd error:nil];Require(ready.fragment!=nil,"Cannot create compact original terrain fragment argument table");
+		const NSUInteger fragmentTextures=original->profile.fragment.size()*2,fragmentSamplers=original->profile.fragment.size();
+		ready.fragment=reuseArguments?impl->argumentPool.AcquireShape(lease,2,fragmentTextures,fragmentSamplers,out.argumentOwners,nullptr,uint64_t(1)<<1):lazyDescriptorWitness::Direct(lease.Device(),2,fragmentTextures,fragmentSamplers,"terrain");Require(ready.fragment!=nil,"Cannot create compact original terrain fragment argument table");
 		lease.Retain(ready.fragment);[ready.fragment setAddress:ready.uniforms.gpuAddress+uniformSlice.offset atIndex:1];
 		for(size_t slot=0;slot<original->profile.fragment.size();++slot){const auto& image=ready.images[slot+fragmentOffset];const auto kind=original->profile.fragment[slot].kind;
 			const auto textureSlot=slot*2+(kind==ImageKind::Color2D&&image.depthImage?1:0);
@@ -789,13 +937,16 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 			ready.indices=geometry.indices;
 			Require(ready.indices!=nil,"Cannot retain original terrain index order");lease.AddAllocation(ready.indices);
 		}
-		auto vd=[MTL4ArgumentTableDescriptor new];vd.maxBufferBindCount=draw.border?3:2;vd.maxTextureBindCount=fragmentOffset?2:0;vd.maxSamplerStateBindCount=fragmentOffset?1:0;vd.initializeBindings=YES;
-		ready.vertex=[lease.Device()newArgumentTableWithDescriptor:vd error:nil];Require(ready.vertex!=nil,"Cannot create original terrain vertex argument table");lease.Retain(ready.vertex);
+		const NSUInteger vertexBuffers=draw.border?3:2,vertexTextures=fragmentOffset?2:0,vertexSamplers=fragmentOffset?1:0;
+		ready.vertex=reuseArguments?impl->argumentPool.AcquireShape(lease,vertexBuffers,vertexTextures,vertexSamplers,out.argumentOwners,nullptr,draw.border?7u:3u):lazyDescriptorWitness::Direct(lease.Device(),vertexBuffers,vertexTextures,vertexSamplers,"terrain");Require(ready.vertex!=nil,"Cannot create original terrain vertex argument table");lease.Retain(ready.vertex);
 		[ready.vertex setAddress:ready.positions.gpuAddress atIndex:0];[ready.vertex setAddress:ready.uniforms.gpuAddress+uniformSlice.offset atIndex:1];
 		if(draw.border)[ready.vertex setAddress:ready.colors.gpuAddress atIndex:2];
 		if(fragmentOffset){const auto& height=ready.images.front();[ready.vertex setTexture:height.texture.gpuResourceID atIndex:height.depthImage?1:0];[ready.vertex setSamplerState:height.sampler.gpuResourceID atIndex:0];}
 		out.draws.push_back(std::move(ready));
 	}
+ // All image vectors are now final. Census allocation failure aborts Prepare;
+ // neither GPU phase can observe a partially built first-owner roster.
+ out.firstOwners=BuildTerrainOwnerRoster(out.draws);
 	return prepared;
 }
 } // namespace rendering::metal4
