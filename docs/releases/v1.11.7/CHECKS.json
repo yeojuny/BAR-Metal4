@@ -1,0 +1,174 @@
+{
+  "status": "PASS",
+  "platform": "14-inch MacBook Pro, Apple M4 Pro, built-in display",
+  "retinaDefault": false,
+  "safeAreaPoints": {
+    "top": 32,
+    "left": 0,
+    "bottom": 0,
+    "right": 0
+  },
+  "backingScale": 2,
+  "sessions": [
+    {
+      "session": "Baryon Tar Lake",
+      "app": "local lobby qualification with release engine and game",
+      "retinaStates": [
+        "off",
+        "on",
+        "off",
+        "on"
+      ],
+      "drawablePixels": [
+        [
+          1512,
+          982
+        ],
+        [
+          3024,
+          1964
+        ],
+        [
+          1512,
+          982
+        ],
+        [
+          3024,
+          1964
+        ]
+      ],
+      "normalExitAndReturnToLobby": true,
+      "engineErrors": 0,
+      "engineFatal": 0,
+      "engineLogSHA256": "110ad56474ad26aa52525876196be3efee51d9f51ca55c520e382169b0d9316c"
+    },
+    {
+      "session": "Supreme Isthmus",
+      "app": "signed release candidate through its lobby",
+      "retinaStates": [
+        "on from previous launch",
+        "off"
+      ],
+      "drawablePixels": [
+        [
+          3024,
+          1964
+        ],
+        [
+          1512,
+          982
+        ]
+      ],
+      "normalExitAndReturnToLobby": true,
+      "engineErrors": 0,
+      "engineFatal": 0,
+      "engineLogSHA256": "03a83cbb7d83d71b7fd0aca49d21173ca456ace1d61868f247e25a1efc4d7bca"
+    }
+  ],
+  "safeGamePixels": {
+    "off": [
+      1512,
+      950
+    ],
+    "on": [
+      3024,
+      1900
+    ]
+  },
+  "logicalHUD": [
+    1512,
+    950
+  ],
+  "physicalMouse": {
+    "gameMinimapClick": [
+      115,
+      831
+    ],
+    "appKitDisplayClickTopLeft": [
+      115,
+      150
+    ],
+    "hitsAtBothScales": true,
+    "worldPoint": [
+      861,
+      446
+    ],
+    "worldReprojectionErrorPointsLessThan": 1
+  },
+  "RaptorBuildPictures": {
+    "burrow": [
+      256,
+      256
+    ],
+    "greenWorm": [
+      256,
+      256
+    ]
+  },
+  "installation": {
+    "fresh": {
+      "sdp": "711691d27b577726d52997e6c8666ba4",
+      "source_entries_verified": 18612,
+      "changed_member_content_hashes_verified": 30,
+      "unique_pool_objects_present": 17944,
+      "installer_repeat_no_writes": true,
+      "previous_sdp_present": false
+    },
+    "upgrade_from_1.11.62": {
+      "sdp": "711691d27b577726d52997e6c8666ba4",
+      "source_entries_verified": 18612,
+      "changed_member_content_hashes_verified": 30,
+      "unique_pool_objects_present": 17944,
+      "installer_repeat_no_writes": true,
+      "previous_sdp_present": true
+    }
+  },
+  "engineBuild": {
+    "type": "incremental on Apple Silicon",
+    "runtimeSourceFilesCompared": 34,
+    "signedEngineSHA256": "a49afac16b2d207cd27484c5ffbfb70262822ce0412583d480f5d3555eba2c99",
+    "bundledLibrariesCompared": 19
+  },
+  "binaryGamePair": {
+    "game": "Beyond All Reason test-31691-a617033-native220-official-logfix07",
+    "game_sdp": "711691d27b577726d52997e6c8666ba4",
+    "game_sdp_sha256": "c1822dcf8df397ee18949a28aea3706b697ebe946f499e51e7669ecdb3a4858b",
+    "module_sha256": "579e88320100f93471be8e2f265bdffdd5c7b1fc4f71596556437d9d3a10783a",
+    "immutable_rapid_sha256": "13a50ed1f3eeb4f75e332b54a8792da583c3c7823e33b2b75f200b5fbdee0f19",
+    "config_sha256": "e47b4789e766bf87b591e8157255db183be28f27db016260cfc9d9a29c1a4131",
+    "delta_files_verified": 28,
+    "unchanged_base_formula_pool_objects": 17917,
+    "new_pool_objects": 27,
+    "files": 30
+  },
+  "contracts": {
+    "resolutionCoordinateChecks": 540,
+    "resolutionCases": 12,
+    "lobbyUnitTestsPassed": 666,
+    "lobbyUnitTestsSkipped": 5,
+    "lobbyTypechecksPassed": [
+      "node",
+      "web"
+    ]
+  },
+  "priorGameplayChecks": {
+    "glyphAtlasWarnings": [
+      190,
+      0
+    ],
+    "ScavengerWeaponWarnings": [
+      17,
+      0
+    ],
+    "screenshots": [
+      "960x540 MSAA off",
+      "1001x601 MSAA 2x",
+      "1221x733 MSAA 4x"
+    ]
+  },
+  "limits": [
+    "Physical Retina switches tested on the M4 Pro internal display.",
+    "M1 Ultra, iMac and external 5K/8K displays were not tested for this release.",
+    "No release FPS benchmark."
+  ]
+}
