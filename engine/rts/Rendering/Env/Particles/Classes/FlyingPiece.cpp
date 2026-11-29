@@ -3,6 +3,7 @@
 #include "FlyingPiece.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/EngineBridge/NativeEngineShadowCapture.h"
+#include "Rendering/Backend/NativeVisibleShatterSource.h"
 #endif
 
 #include "Game/GlobalUnsynced.h"
@@ -223,6 +224,7 @@ void FlyingPiece::BeginDraw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef RECOIL_METAL4_LIVE_SCENE
+	if (auto* visible = rendering::CurrentNativeVisibleProjectileVisitor()) { visible->beginFlying(); return; }
 	if (auto* native = rendering::CurrentNativeProjectileShadowCapture()) { native->BeginFlyingPieces(); return; }
 #endif
 	glDisable(GL_CULL_FACE);
@@ -233,6 +235,7 @@ void FlyingPiece::EndDraw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef RECOIL_METAL4_LIVE_SCENE
+	if (auto* visible = rendering::CurrentNativeVisibleProjectileVisitor()) { visible->endFlying(); return; }
 	if (auto* native = rendering::CurrentNativeProjectileShadowCapture()) { native->EndFlyingPieces(); return; }
 #endif
 	glEnable(GL_CULL_FACE);
@@ -245,6 +248,18 @@ void FlyingPiece::EndDraw()
 void FlyingPiece::Draw(const FlyingPiece* prev) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	if (auto* visible = rendering::CurrentNativeVisibleProjectileVisitor()) {
+		// The same state-change predicates and exact unsynced interpolation as Draw.
+		const auto type=piece->GetParentModel()->type;
+		const auto changes=rendering::NativeVisibleShatterChanges(team,type,texture,prev!=nullptr,
+			prev?prev->team:0,prev?prev->piece->GetParentModel()->type:0,prev?prev->texture:0);
+		visible->flyingPiece(piece,team,texture,changes.teamChanged,changes.textureChanged);
+		const float3 dragFactors=GetDragFactors();
+		for(const auto& cp:splitterParts)visible->split(GetMatrixOf(cp,dragFactors),cp.indexStart,cp.indexCount);
+		return;
+	}
+#endif
 	CheckDrawStateChange(prev);
 
 	const float3 dragFactors = GetDragFactors(); // speedDrag, gravityDrag, interAge

@@ -1,0 +1,525 @@
+diff --git original/effects/genericshellexplosion.lua expected/effects/genericshellexplosion.lua
+index d0622d5..10bea06 100644
+--- original/effects/genericshellexplosion.lua
++++ expected/effects/genericshellexplosion.lua
+@@ -4770,7 +4770,6 @@ local colors = {
+ 		},
+ 		dustparticles = { properties = { numparticles = 10 } },
+ 		shockwave = { count = 1 },
+-		groundflash_anim = { count = 1 },
+ 		dirtrush = { count = 1 },
+ 		bigsmoketrails = { count = 4, properties = { ttl = [[33 r5]], length = [[38 r14]] } },
+ 		groundflash_small = { properties = { colormap = [[1 0.47 0.25 0.08   0 0 0 0.01]] } },
+@@ -4783,6 +4782,10 @@ local colors = {
+ for color, effects in pairs(colors) do
+ 	for size, e in pairs(sizes) do
+ 		definitions[root .. "-" .. size .. "-" .. color] = table.merge(definitions[root .. "-" .. size], effects)
++		-- A count override enables an authored flash; it must not create a component.
++		if color == "bomb" and definitions[root .. "-" .. size].groundflash_anim then
++			definitions[root .. "-" .. size .. "-" .. color].groundflash_anim.count = 1
++		end
+ 		for pname, defs in pairs(effects) do
+ 			if defs == false then
+ 				definitions[root .. "-" .. size .. "-" .. color][pname] = nil
+diff --git expected/luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json expected/luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json
+new file mode 100644
+index 0000000..d638235
+--- /dev/null
++++ expected/luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json
+@@ -0,0 +1,73 @@
++{
++  "porcupine": {
++    "unit": {
++      "legion": [
++        "leglht",
++        "legtl",
++        "legrl",
++        "legmg",
++        "leghive",
++        "legdtr",
++        "legrhapsis",
++        "leglupara",
++        "legapopupdef",
++        "leghive",
++        "legflak",
++        "legacluster",
++        "legbastion",
++        "legcluster",
++        "legabm",
++        "legrad",
++        "legjam",
++        "legestor",
++        "legmstor",
++        "legadvsol",
++        "legnanotc",
++        "legarad",
++        "legtarg",
++        "legadvestore",
++        "legperdition",
++        "legajam",
++        "legfus",
++        "legsolar",
++        "legdeflector",
++        "legnavaldefturret",
++        "leganavalaaturret",
++        "leganavaltorpturret",
++        "leganavaldefturret"
++      ]
++    }
++  },
++  "behaviour": {
++    "legnavaldefturret": {
++      "limit": 3,
++      "power": 1.0,
++      "role": [
++        "static"
++      ],
++      "since": 360,
++      "threat": {
++        "air": 0.0,
++        "default": 0.0,
++        "surf": 0.0,
++        "water": 0.0
++      }
++    }
++  },
++  "building": {
++    "class_land": {
++      "naval_balance_leg_hvy": {
++        "radius": 8,
++        "type": [
++          "circle",
++          "def_low"
++        ]
++      }
++    },
++    "instance": {
++      "naval_balance_leg_hvy": [
++        "legnavaldefturret"
++      ]
++    }
++  }
++}
+diff --git original/luarules/configs/barb/stable/config/hard/build_chain_leg.json expected/luarules/configs/barb/stable/config/hard/build_chain_leg.json
+index fea1449..6b9f810 100644
+--- original/luarules/configs/barb/stable/config/hard/build_chain_leg.json
++++ expected/luarules/configs/barb/stable/config/hard/build_chain_leg.json
+@@ -8,12 +8,12 @@
+ 						"legnanotc",		"legarad",					"legtarg",		"legadvestore", "legperdition",	"legajam",		"legfus",     	"legsolar",     "legdeflector", "legfmg",
+ 					
+ 					//Sea Defenses
+-						"leganavalaaturret", "leganavalatorpturret", 	"leganavaldefturret"]
++						"leganavalaaturret", "leganavaltorpturret", 	"leganavaldefturret"]
+ 		},
+ 		
+ 	// Actual number of defences per cluster bounded by income - the order of defenses that should be build with numbers as above.
+ 	"land":  [0, 3, 5, 6, 4, 8, 10, 12],
+-	"water": [29, 29, 30, 31, 31, 32, 32, 32, 33, 33, 33],
++	"water_by_side": {"legion": [29, 29, 30, 31, 31, 32, 32, 32]},
+ 	"prevent": 1,  // number of preventive defences
+ 	"amount": {  // income bound factor
+ 		"offset": [-2.0, 2.0],
+diff --git expected/luarules/configs/barb/stable/config/hard/factory_scav_units.json expected/luarules/configs/barb/stable/config/hard/factory_scav_units.json
+new file mode 100644
+index 0000000..8cdade7
+--- /dev/null
++++ expected/luarules/configs/barb/stable/config/hard/factory_scav_units.json
+@@ -0,0 +1,15 @@
++// Keep the original Archaic Dragon production policy when Scav units for players are enabled.
++{
++	"factory": {
++		"coraap": {
++			"unit": [
++				"coraca",
++				"corvamp",
++				"corawac",
++				"corhurc",
++				"corape",
++				"corcrw"
++			]
++		}
++	}
++}
+diff --git original/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json expected/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json
+index fea1449..6b9f810 100644
+--- original/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json
++++ expected/luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json
+@@ -8,12 +8,12 @@
+ 						"legnanotc",		"legarad",					"legtarg",		"legadvestore", "legperdition",	"legajam",		"legfus",     	"legsolar",     "legdeflector", "legfmg",
+ 					
+ 					//Sea Defenses
+-						"leganavalaaturret", "leganavalatorpturret", 	"leganavaldefturret"]
++						"leganavalaaturret", "leganavaltorpturret", 	"leganavaldefturret"]
+ 		},
+ 		
+ 	// Actual number of defences per cluster bounded by income - the order of defenses that should be build with numbers as above.
+ 	"land":  [0, 3, 5, 6, 4, 8, 10, 12],
+-	"water": [29, 29, 30, 31, 31, 32, 32, 32, 33, 33, 33],
++	"water_by_side": {"legion": [29, 29, 30, 31, 31, 32, 32, 32]},
+ 	"prevent": 1,  // number of preventive defences
+ 	"amount": {  // income bound factor
+ 		"offset": [-2.0, 2.0],
+diff --git expected/luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json expected/luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json
+new file mode 100644
+index 0000000..8cdade7
+--- /dev/null
++++ expected/luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json
+@@ -0,0 +1,15 @@
++// Keep the original Archaic Dragon production policy when Scav units for players are enabled.
++{
++	"factory": {
++		"coraap": {
++			"unit": [
++				"coraca",
++				"corvamp",
++				"corawac",
++				"corhurc",
++				"corape",
++				"corcrw"
++			]
++		}
++	}
++}
+diff --git original/luarules/configs/barb/stable/script/common.as expected/luarules/configs/barb/stable/script/common.as
+index 57d7678..2d65cc9 100644
+--- original/luarules/configs/barb/stable/script/common.as
++++ expected/luarules/configs/barb/stable/script/common.as
+@@ -264,7 +264,7 @@ void EnableDefenceFireState()
+ 		// Armed Legion static defenses
+ 		"leglht", "legtl", "legrl", "legmg", "leghive", "legdtr", "legrhapsis", "leglupara",
+ 		"legapopupdef", "legflak", "legacluster", "legbastion", "legcluster", "legabm", "legtarg",
+-		"legfmg", "legperdition", "leglrpc", "leganavalaaturret", "leganavalatorpturret", "leganavaldefturret"
++		"legfmg", "legperdition", "leglrpc", "leganavalaaturret", "leganavaltorpturret", "leganavaldefturret"
+ 	};
+ 
+ 	SetFireStateForUnits(units, 3);
+diff --git original/units/armbuildings/landfactories/armhaap.lua expected/units/armbuildings/landfactories/armhaap.lua
+index b1edc8e..7e1ed46 100644
+--- original/units/armbuildings/landfactories/armhaap.lua
++++ expected/units/armbuildings/landfactories/armhaap.lua
+@@ -30,7 +30,7 @@ return {
+ 		sightdistance = 273,
+ 		terraformspeed = 3000,
+ 		workertime = 1800,
+-		yardmap = "oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo",
++		yardmap = "ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo ooooooooooooooo",
+ 		buildoptions = {
+ 			[1] = "armhaca",
+ 			[2] = "armhawk",
+diff --git original/units/armbuildings/landutil/armgate.lua expected/units/armbuildings/landutil/armgate.lua
+index ef2919f..47c2db8 100644
+--- original/units/armbuildings/landutil/armgate.lua
++++ expected/units/armbuildings/landutil/armgate.lua
+@@ -114,7 +114,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1,
+ 					power = 6175,
+diff --git original/units/armbuildings/seadefence/armanavaldefturret.lua expected/units/armbuildings/seadefence/armanavaldefturret.lua
+index b0eb9dd..919544d 100644
+--- original/units/armbuildings/seadefence/armanavaldefturret.lua
++++ expected/units/armbuildings/seadefence/armanavaldefturret.lua
+@@ -27,7 +27,7 @@ return {
+ 		sightdistance = 850,
+ 		sightemitheight = 80,
+ 		waterline = 0,
+-		yardmap = "wwwwww wwwwww wwwwww wwwwww wwwwww wwwwww",
++		yardmap = "wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww",
+ 		customparams = {
+ 			unitgroup = "weapon",
+ 			model_author = "ZephyrSkies",
+diff --git original/units/armbuildings/seafactories/armamsub.lua expected/units/armbuildings/seafactories/armamsub.lua
+index f6daa75..717e328 100644
+--- original/units/armbuildings/seafactories/armamsub.lua
++++ expected/units/armbuildings/seafactories/armamsub.lua
+@@ -31,10 +31,11 @@ return {
+ 		buildoptions = {
+ 			[1] = "armbeaver",
+ 			[2] = "armpincer",
+-			[3] = "armcroc",
+-			[4] = "armjeth",
+-			[5] = "armaak",
+-			[6] = "armdecom",
++			[3] = "armamph",
++			[4] = "armcroc",
++			[5] = "armjeth",
++			[6] = "armaak",
++			[7] = "armdecom",
+ 		},
+ 		customparams = {
+ 			buildinggrounddecaldecayspeed = 30,
+diff --git original/units/armbuildings/seautil/armfgate.lua expected/units/armbuildings/seautil/armfgate.lua
+index 40d6a31..f73b348 100644
+--- original/units/armbuildings/seautil/armfgate.lua
++++ expected/units/armbuildings/seautil/armfgate.lua
+@@ -115,7 +115,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1,
+ 					power = 6175,
+diff --git original/units/armcomcon.lua expected/units/armcomcon.lua
+index c2cf87d..67d16d5 100644
+--- original/units/armcomcon.lua
++++ expected/units/armcomcon.lua
+@@ -278,7 +278,7 @@ return {
+ 				},
+ 				shield = {
+ 					alpha = 0.25,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 479,
+ 					power = 1000,
+diff --git original/units/corbuildings/landdefenceoffence/corjuno.lua expected/units/corbuildings/landdefenceoffence/corjuno.lua
+index 3e58970..a1e0924 100644
+--- original/units/corbuildings/landdefenceoffence/corjuno.lua
++++ expected/units/corbuildings/landdefenceoffence/corjuno.lua
+@@ -150,7 +150,7 @@ return {
+ 				},
+ 			},
+ 			juno_pulse_ghost = {
+-				comment = "Juno rework needs this to avoid loops. Just having this on 1 juno like this, is enough.",
++				-- comment = "Juno rework needs this to avoid loops. Just having this on 1 juno like this, is enough.",
+ 				damage = {
+ 					default = 1,
+ 					mines = 1,
+diff --git original/units/corbuildings/landfactories/leghaap.lua expected/units/corbuildings/landfactories/leghaap.lua
+index c7343b2..7c88c95 100644
+--- original/units/corbuildings/landfactories/leghaap.lua
++++ expected/units/corbuildings/landfactories/leghaap.lua
+@@ -31,7 +31,7 @@ return {
+ 		sightdistance = 273,
+ 		terraformspeed = 3000,
+ 		workertime = 600,
+-		yardmap = "ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo",
++		yardmap = "oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo oooooooooooo",
+ 		buildoptions = {
+ 			[1] = "leghaca",
+ 			[2] = "legstronghold",
+diff --git original/units/corbuildings/landutil/corgate.lua expected/units/corbuildings/landutil/corgate.lua
+index 72976ed..06634e7 100644
+--- original/units/corbuildings/landutil/corgate.lua
++++ expected/units/corbuildings/landutil/corgate.lua
+@@ -114,7 +114,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1,
+ 					power = 6175,
+diff --git original/units/corbuildings/seadefence/coranavaldefturret.lua expected/units/corbuildings/seadefence/coranavaldefturret.lua
+index 63196ca..265cb49 100644
+--- original/units/corbuildings/seadefence/coranavaldefturret.lua
++++ expected/units/corbuildings/seadefence/coranavaldefturret.lua
+@@ -27,7 +27,7 @@ return {
+ 		sightdistance = 850,
+ 		sightemitheight = 80,
+ 		waterline = 0,
+-		yardmap = "wwwwww wwwwww wwwwww wwwwww wwwwww wwwwww",
++		yardmap = "wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww",
+ 		customparams = {
+ 			model_author = "ZephyrSkies",
+ 			normaltex = "unittextures/cor_normal.dds",
+diff --git original/units/corbuildings/seafactories/corhasy.lua expected/units/corbuildings/seafactories/corhasy.lua
+index 0a3fae1..96227a2 100644
+--- original/units/corbuildings/seafactories/corhasy.lua
++++ expected/units/corbuildings/seafactories/corhasy.lua
+@@ -29,7 +29,7 @@ return {
+ 		terraformspeed = 3000,
+ 		waterline = 1,
+ 		workertime = 600,
+-		yardmap = "weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeew",
++		yardmap = "weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew weeeeeeeeeeeeew",
+ 		buildoptions = {
+ 			[1] = "corhacs",
+ 			[2] = "corssub",
+diff --git original/units/corbuildings/seautil/corfgate.lua expected/units/corbuildings/seautil/corfgate.lua
+index fb848dd..142b84d 100644
+--- original/units/corbuildings/seautil/corfgate.lua
++++ expected/units/corbuildings/seautil/corfgate.lua
+@@ -115,7 +115,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1,
+ 					power = 6175,
+diff --git original/units/corcomcon.lua expected/units/corcomcon.lua
+index 665148c..2cc9ecd 100644
+--- original/units/corcomcon.lua
++++ expected/units/corcomcon.lua
+@@ -278,7 +278,7 @@ return {
+ 				},
+ 				shield = {
+ 					alpha = 0.25,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 479,
+ 					power = 1000,
+diff --git original/units/legion/bots/t2 bots/legshot.lua expected/units/legion/bots/t2 bots/legshot.lua
+index 9e6f063..07a9df3 100644
+--- original/units/legion/bots/t2 bots/legshot.lua	
++++ expected/units/legion/bots/t2 bots/legshot.lua	
+@@ -102,7 +102,7 @@ return {
+ 			legion_riot_cannon_t2 = {
+ 				-- burst = 2,
+ 				-- bursrate = 0.25,
+-				tolerace = 3000,
++				tolerance = 3000,
+ 				firetolerance = 3000,
+ 				areaofeffect = 144,
+ 				avoidfeature = false,
+diff --git original/units/legion/defenses/legbombard.lua expected/units/legion/defenses/legbombard.lua
+index 57e5e6a..4b6b3d9 100644
+--- original/units/legion/defenses/legbombard.lua
++++ expected/units/legion/defenses/legbombard.lua
+@@ -157,7 +157,7 @@ return {
+ 				burstrate = 0.5,
+ 				sprayangle = 500,
+ 				accuracy = 1,
+-				bounce = 1,
++				-- bounce = 1,
+ 				bounceslip = 0.60,
+ 				bouncerebound = 0.40,
+ 				numbounce = 5,
+diff --git original/units/legion/defenses/leggatet3.lua expected/units/legion/defenses/leggatet3.lua
+index 4cd9c56..3faae6e 100644
+--- original/units/legion/defenses/leggatet3.lua
++++ expected/units/legion/defenses/leggatet3.lua
+@@ -31,7 +31,7 @@ return {
+ 		seismicsignature = 0,
+ 		selfdestructas = "fusionExplosionSelfd",
+ 		sightdistance = 273,
+-		yardmap = "oooooooooooooooo",
++		yardmap = "ooooo ooooo ooooo ooooo ooooo ooooo",
+ 		customparams = {
+ 			buildinggrounddecaldecayspeed = 30,
+ 			buildinggrounddecalsizex = 8,
+@@ -119,7 +119,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1015,
+ 					power = 49400,
+diff --git original/units/legion/defenses/leglrpc.lua expected/units/legion/defenses/leglrpc.lua
+index 09190ca..1ee514b 100644
+--- original/units/legion/defenses/leglrpc.lua
++++ expected/units/legion/defenses/leglrpc.lua
+@@ -24,7 +24,7 @@ return {
+ 		selfdestructas = "hugeBuildingExplosionGenericSelfd",
+ 		sightdistance = 273,
+ 		--usepiececollisionvolumes = 1,
+-		yardmap = "oooooooooooooooo",
++		yardmap = "ooooo ooooo ooooo ooooo ooooo",
+ 		customparams = {
+ 			usebuildinggrounddecal = true,
+ 			buildinggrounddecaltype = "decals/leglrpc_aoplane.dds",
+diff --git original/units/legion/defenses/legstarfall.lua expected/units/legion/defenses/legstarfall.lua
+index 5de1419..44e3268 100644
+--- original/units/legion/defenses/legstarfall.lua
++++ expected/units/legion/defenses/legstarfall.lua
+@@ -25,7 +25,7 @@ return {
+ 		seismicsignature = 0,
+ 		selfdestructas = "advancedFusionExplosionSelfd",
+ 		sightdistance = 700,
+-		yardmap = "oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
++		yardmap = "ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo ooooooooo",
+ 		customparams = {
+ 			usebuildinggrounddecal = true,
+ 			buildinggrounddecaltype = "decals/legstarfall_aoplane.dds",
+diff --git original/units/legion/other/commanders/legcomt2def.lua expected/units/legion/other/commanders/legcomt2def.lua
+index 1e21df8..dae8da5 100644
+--- original/units/legion/other/commanders/legcomt2def.lua
++++ expected/units/legion/other/commanders/legcomt2def.lua
+@@ -344,7 +344,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 1.5,
+ 					intercepttype = 1,
+ 					power = 1900,
+diff --git original/units/legion/seadefenses/t2/leganavaldefturret.lua expected/units/legion/seadefenses/t2/leganavaldefturret.lua
+index 088b977..ccfad90 100644
+--- original/units/legion/seadefenses/t2/leganavaldefturret.lua
++++ expected/units/legion/seadefenses/t2/leganavaldefturret.lua
+@@ -26,7 +26,7 @@ return {
+ 		sightdistance = 630,
+ 		-- sightemitheight = 80,
+ 		waterline = 0,
+-		yardmap = "wwwwww wwwwww wwwwww wwwwww wwwwww wwwwww",
++		yardmap = "wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww wwwwwww",
+ 		customparams = {
+ 			unitgroup = "weapon",
+ 			model_author = "ZephyrSkies",
+diff --git original/units/legion/ships/t2/leganavyantiswarm.lua expected/units/legion/ships/t2/leganavyantiswarm.lua
+index dac4043..d80c77d 100644
+--- original/units/legion/ships/t2/leganavyantiswarm.lua
++++ expected/units/legion/ships/t2/leganavyantiswarm.lua
+@@ -105,7 +105,7 @@ return {
+ 			legion_riot_cannon_t2 = {
+ 				-- burst = 2,
+ 				-- bursrate = 0.25,
+-				tolerace = 3000,
++				tolerance = 3000,
+ 				firetolerance = 3000,
+ 				areaofeffect = 144,
+ 				avoidfeature = false,
+diff --git original/units/legion/utilities/legdeflector.lua expected/units/legion/utilities/legdeflector.lua
+index c1e8f0e..20c801e 100644
+--- original/units/legion/utilities/legdeflector.lua
++++ expected/units/legion/utilities/legdeflector.lua
+@@ -114,7 +114,7 @@ return {
+ 					alpha = 0.17,
+ 					armortype = "shields",
+ 					exterior = true,
+-					energyupkeep = 0,
++					-- energyupkeep = 0,
+ 					force = 2.5,
+ 					intercepttype = 1,
+ 					power = 6175,
+diff --git original/units/legion/utilities/legjuno.lua expected/units/legion/utilities/legjuno.lua
+index 81f394a..7a835a2 100644
+--- original/units/legion/utilities/legjuno.lua
++++ expected/units/legion/utilities/legjuno.lua
+@@ -148,7 +148,7 @@ return {
+ 				},
+ 			},
+ 			juno_pulse_ghost = {
+-				comment = "Juno rework needs this to avoid loops. Just having this on 1 juno like this, is enough.",
++				-- comment = "Juno rework needs this to avoid loops. Just having this on 1 juno like this, is enough.",
+ 				damage = {
+ 					default = 1,
+ 					mines = 1,
+diff --git original/units/other/ceg_test_projectile.lua expected/units/other/ceg_test_projectile.lua
+index 19e6012..3a95139 100644
+--- original/units/other/ceg_test_projectile.lua
++++ expected/units/other/ceg_test_projectile.lua
+@@ -92,8 +92,8 @@ return {
+ 				name = "CEG Test Projectile",
+ 				weapontype = "Cannon",
+ 
+-				model = "Objects3D/empty.s3o",
+-				noshadow = true,
++				model = "empty.s3o",
++				castshadow = false,
+ 				cegtag = "",
+ 				explosiongenerator = "",
+ 

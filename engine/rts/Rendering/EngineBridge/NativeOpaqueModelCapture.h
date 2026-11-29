@@ -8,6 +8,7 @@
 
 namespace rendering {
 struct NativeWaterLuaFrame;
+struct NativeVisibleShatterFrame;
 struct NativeOpaqueModelPass {
 	uint64_t sequence=0,postDeferredSequence=0;
 	bool feature=false,deferred=false;
@@ -39,6 +40,7 @@ struct NativeOpaqueModelFrame {
 	// Exact engine order: unit deferred/forward, feature deferred/forward.
 	// Optional original stages are absent, rather than reordered by type.
 	std::vector<NativeOpaqueModelPass> passes;
+	std::shared_ptr<const NativeVisibleShatterFrame> visibleShatters; // trial-only exact projectile source
 	bool HasWriters()const noexcept;
 };
 // Cancellation depends only on the immutable captured pass list, not capture services.
@@ -70,6 +72,7 @@ public:
 	std::shared_ptr<const NativeOpaqueModelFrame> CaptureAlpha(uint64_t sourceDrawFrame,
 		const WorldCamera& actualView,NativeWorldDrawStage,const NativeOpaqueModelCallbacks&,bool drawReflection=false,bool drawRefraction=false);
 private:
+	WorldFrameCapture& world;
 	NativeEngineModelCapture models;
 	NativeCUSSourceCapture& cus;
 	NativeTextureContext& textures;

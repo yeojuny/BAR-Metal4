@@ -1,0 +1,31 @@
+{
+  "baseSDP": "f552b3158f047880c8f0d8f41ae1c711",
+  "baseSDPSHA256": "8c8b255cd845f3a84ec73e4d8fb0db545b88d7304787936aa8e5c4f7d411e3e6",
+  "newSDP": "c01da4fc5d8da54d49fed89168cac647",
+  "newSDPSHA256": "5ac794a004a8d3a60fd5a5455515c018828d1c29c5ecd2fbcb3bce948b50ea36",
+  "oldGame": "Beyond All Reason test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01",
+  "newGame": "Beyond All Reason test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01-optionalai-start01",
+  "tag": "byar:native220-official-logfix07-jammer9794-widgetlibs01-optionalai-start01",
+  "entryCount": 18612,
+  "changed_members": {
+    "luaui/widgets/map_start_position_suggestions.lua": {
+      "originalSHA256": "ce14f9ce1b181905a56e4100e696dbc599a759298b5722b5a5aad94e03e494a9",
+      "candidateSHA256": "976167aee87d987cc73ef949913b2833b3d09928628f3c65bc4941f6873d7d3c",
+      "candidatePoolMD5": "899ffa83f60cf5c04eaeb5b04da6e67c"
+    },
+    "modinfo.lua": {
+      "originalSHA256": "751628c1d846579edb0378540b118ff4383191c772c21db7e518c11ff26cab7f",
+      "candidateSHA256": "57557da6278c9e2bedf451d41127534c5cd856ea657012abe3e4c50abb73735e",
+      "candidatePoolMD5": "0bbfb7072c33e09aba60e33a619e4271"
+    }
+  },
+  "shippingPatchSHA256": "e417c174779853c4355f253a512b890abaabc57930b06e378329846e3f92a6bd",
+  "upstreamPatchApplied": false,
+  "fixtureInputHashes": {
+    "json.lua": "8342d0cb9ccd1e229f87109f64a4e6c135796029b7963e6fc44b89205cb208ab",
+    "widget-release.lua": "ce14f9ce1b181905a56e4100e696dbc599a759298b5722b5a5aad94e03e494a9",
+    "widget-shipping-staged.lua": "976167aee87d987cc73ef949913b2833b3d09928628f3c65bc4941f6873d7d3c",
+    "base64.lua": "ed277a06c1a54e7df72a0d25371337f7a69c6b55f55664d3368121dd850d1eb0"
+  },
+  "runtimeTested": false
+}

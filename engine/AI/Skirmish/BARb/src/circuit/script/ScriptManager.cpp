@@ -18,6 +18,8 @@
 #include "Log.h"
 #include "OptionValues.h"
 
+#include <string_view>
+
 //#define AS_USE_STLNAMES		1
 
 #include "angelscript/include/angelscript.h"
@@ -226,6 +228,33 @@ asIScriptFunction* CScriptManager::GetFunc(asIScriptModule* mod, const char* dec
 		circuit->LOG("Script: '%s' not found!", decl);
 	}
 	return func;
+}
+
+asIScriptFunction* CScriptManager::GetOptionalFunc(asIScriptModule* mod, const char* name, const char* decl)
+{
+	if (auto* func = mod->GetFunctionByDecl(decl)) {
+		return func;
+	}
+
+	// Preserve diagnostics when a script declares this hook without a matching
+	// signature. Name-only lookup cannot distinguish absence from overloads.
+	const std::string_view activeNamespace(mod->GetDefaultNamespace());
+	for (asUINT i = 0; i < mod->GetFunctionCount(); ++i) {
+		const auto* candidate = mod->GetFunctionByIndex(i);
+		if (candidate == nullptr || std::string_view(candidate->GetName()) != name) {
+			continue;
+		}
+		const std::string_view candidateNamespace(candidate->GetNamespace());
+		if (candidateNamespace.empty() || candidateNamespace == activeNamespace
+			|| (activeNamespace.starts_with(candidateNamespace)
+				&& activeNamespace.substr(candidateNamespace.size(), 2) == "::"))
+		{
+			circuit->LOG("Script: optional hook '%s' in namespace '%s' has no matching declaration; expected '%s'!",
+				name, candidate->GetNamespace(), decl);
+			break;
+		}
+	}
+	return nullptr;
 }
 
 asIScriptContext* CScriptManager::RequestContext()

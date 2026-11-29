@@ -51,10 +51,9 @@ bool CEconomyScript::Init()
 {
 	asIScriptModule* mod = script->GetEngine()->GetModule(CScriptManager::mainName.c_str());
 	int r = mod->SetDefaultNamespace("Economy"); ASSERT(r >= 0);
-	InitModule(mod);
+	// Economy unit notifications are extensions of the base module contract.
+	InitModule(mod, UnitEventHooks::Optional);
 	economyInfo.updateEconomy = script->GetFunc(mod, "void AiUpdateEconomy()");
-	economyInfo.unitAdded = script->GetFunc(mod, "void AiUnitAdded(CCircuitUnit@, Unit::UseAs)");
-	economyInfo.unitRemoved = script->GetFunc(mod, "void AiUnitRemoved(CCircuitUnit@, Unit::UseAs)");
 	return true;
 }
 

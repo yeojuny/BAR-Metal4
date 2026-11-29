@@ -41,6 +41,9 @@
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Rendering/Env/Particles/Classes/FlyingPiece.h"
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include "Rendering/Backend/NativeVisibleShatterSource.h"
+#endif
 #include "Rendering/Env/Particles/Classes/TracerProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -887,6 +890,30 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 {
 	ZoneScopedN("ProjectileDrawer::DrawOpaque");
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	if(auto* native=rendering::CurrentNativeVisibleProjectileVisitor()){
+		const uint8_t mask=
+			(1-(drawReflection||drawRefraction))*DrawFlags::SO_OPAQUE_FLAG+
+			drawReflection*DrawFlags::SO_REFLEC_FLAG+drawRefraction*DrawFlags::SO_REFRAC_FLAG;
+		// Same entry, real original renderer bins, masks, and exact original
+		// DrawFlyingPieces (LOS/frustum, per-type order and split-state).
+		for(int type=MODELTYPE_3DO;type<MODELTYPE_CNT;++type){
+			native->beginType(type);
+			const auto& renderer=modelRenderers[type];
+			for(uint32_t bin=0,n=renderer.GetNumObjectBins();bin<n;++bin){
+				if(renderer.GetObjectBin(bin).empty())continue;
+				const int key=renderer.GetObjectBinKey(bin);
+				native->beginBin(type,key);
+				for(const CProjectile* p:renderer.GetObjectBin(bin))
+					if(ShouldDrawProjectile(p,mask))native->ordinary(p,type,key);
+				native->endBin();
+			}
+			DrawFlyingPieces(type);
+			native->endType(type);
+		}
+		return;
+	}
+#endif
 
 	using namespace GL::State;
 	auto state = GL::SubState(

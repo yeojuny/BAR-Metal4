@@ -1,0 +1,71 @@
+--- a/luaui/widgets/map_start_position_suggestions.lua
++++ b/luaui/widgets/map_start_position_suggestions.lua
+@@ -202,20 +202,32 @@
+ 	return processModoptionTeamConfig(modoptionData.positions, selectedConfig)
+ end
+ 
+-local function loadStartPositions()
+-	local modoptionDataRaw = Spring.GetModOptions().mapmetadata_startpos
+-
+-	if modoptionDataRaw == nil or string.len(modoptionDataRaw) == 0 then
+-		Spring.Log(widget:GetInfo().name, LOG.WARNING, "No modoption start position data found")
+-		return
+-	end
+-
++local function decodeStartPositions(modoptionDataRaw, allyTeamCount, playersPerTeam)
+ 	local decoded = base64.Decode(modoptionDataRaw)
+ 	local decompressed = VFS.ZlibDecompress(decoded)
+ 	local parsed = Json.decode(decompressed)
++	assert(type(parsed) == "table" and type(parsed.positions) == "table" and type(parsed.team) == "table",
++		"Invalid start position suggestions configuration")
++
++	return loadStartPositionsFromData(parsed, allyTeamCount, playersPerTeam)
++end
++
++local function loadStartPositions()
++	local modoptionDataRaw = Spring.GetModOptions().mapmetadata_startpos
++
++	-- Expert suggestions are optional and independent of engine start positions
++	-- and start boxes. Maps without suggestions need no widget resources.
++	if modoptionDataRaw == nil or modoptionDataRaw == "" then
++		return nil
++	end
+ 
+ 	local allyTeamCount, playersPerTeam = getTeamSizes()
+-	return loadStartPositionsFromData(parsed, allyTeamCount, playersPerTeam)
++	local ok, positions = pcall(decodeStartPositions, modoptionDataRaw, allyTeamCount, playersPerTeam)
++	if not ok then
++		Spring.Log(widget:GetInfo().name, LOG.WARNING, "Invalid mapmetadata_startpos; expert suggestions unavailable")
++		return nil
++	end
++	return positions
+ end
+ 
+ -- widget code
+@@ -717,19 +729,23 @@
+ 
+ function widget:Initialize()
+ 	Spring.SetLogSectionFilterLevel(widget:GetInfo().name, LOG.INFO)
+-	widget:ViewResize()
+ 	startPositions = loadStartPositions()
+ 	if not startPositions then
+ 		widgetHandler:RemoveWidget()
+ 		return
+ 	end
++	widget:ViewResize()
+ end
+ 
+ function widget:Shutdown()
+ 	invalidateCircleDisplayList()
+ 	invalidateTextDisplayList()
+-	gl.DeleteFont(font)
+-	gl.DeleteFont(fontTutorial)
++	if font then
++		gl.DeleteFont(font)
++	end
++	if fontTutorial then
++		gl.DeleteFont(fontTutorial)
++	end
+ end
+ 
+ local function checkTooltips()

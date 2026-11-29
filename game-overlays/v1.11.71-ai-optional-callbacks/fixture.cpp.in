@@ -1,0 +1,278 @@
+// This harness uses the exact extracted changed method bodies with the pinned
+// real AngelScript runtime. Only game-facing manager and scheduler are fixtures.
+#include "angelscript.h"
+#include "scriptstdstring.h"
+#include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <cstddef>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <vector>
+
+#define ASSERT(expr) assert(expr)
+struct CCircuitUnit { int id; };
+struct TestCircuit {
+	std::vector<std::string> messages;
+	template<class... Args> void LOG(const char* msg, Args... args) {
+		char text[512];
+		std::snprintf(text, sizeof(text), msg, args...);
+		messages.emplace_back(text);
+	}
+};
+class CScriptManager {
+public:
+	static inline const std::string mainName{"main"};
+	CScriptManager(asIScriptEngine* inEngine, TestCircuit* inCircuit) : engine(inEngine), circuit(inCircuit) {}
+	asIScriptEngine* GetEngine() const { return engine; }
+	bool Load(const char*, const std::string&, const std::string&) { return true; }
+	@LOOKUP_DECLS@
+	asIScriptContext* PrepareContext(asIScriptFunction* fn) {
+		assert(fn);
+		auto* ctx = engine->CreateContext();
+		ASSERT(ctx->Prepare(fn) >= 0);
+		return ctx;
+	}
+	bool Exec(asIScriptContext* ctx) { return ctx->Execute() == asEXECUTION_FINISHED; }
+	void ReturnContext(asIScriptContext* ctx) { ctx->Release(); }
+private:
+	asIScriptEngine* engine;
+	TestCircuit* circuit;
+};
+struct IModule { enum class UseAs { Energy = 1, Mex = 3 }; };
+class IModuleScript {
+public:
+	explicit IModuleScript(CScriptManager* s) : script(s) {}
+	@MODULE_INIT_DECL@
+	void UnitAdded(CCircuitUnit* unit, IModule::UseAs usage);
+	void UnitRemoved(CCircuitUnit* unit, IModule::UseAs usage);
+	void Load(std::istream&);
+	void Save(std::ostream&) const;
+protected:
+	CScriptManager* script;
+	struct {
+		asIScriptFunction *unitAdded{}, *unitRemoved{}, *load{}, *save{};
+	} mInfo;
+};
+class ITaskModuleScript : public IModuleScript {
+public:
+	using IModuleScript::IModuleScript;
+	void InitModule(asIScriptModule*);
+private:
+	struct { asIScriptFunction *makeTask{}, *taskAdded{}, *taskRemoved{}; } umInfo;
+};
+class CEconomyScript : public IModuleScript {
+public:
+	using IModuleScript::IModuleScript;
+	bool Init();
+	void UpdateEconomy();
+private:
+	@ECON_MEMBERS@
+};
+class CBuilderScript : public ITaskModuleScript {
+public:
+	using ITaskModuleScript::ITaskModuleScript;
+	bool Init();
+	void TaskAssigned(CCircuitUnit* unit);
+private:
+	struct { asIScriptFunction* taskAssigned{}; } builderInfo;
+};
+class CInitScript {
+public:
+	explicit CInitScript(CScriptManager* s) : script(s) {}
+	bool Init();
+	void Update();
+	void LuaMessage(const char*);
+	void UnitFinished(CCircuitUnit*);
+	void UnitDestroyed(CCircuitUnit*);
+	void ReceiveMessage(const std::string&, int);
+	bool CanReceive() const { return mainInfo.receiveMessage != nullptr; }
+private:
+	CScriptManager* script;
+	std::string folderName{"hard"};
+	struct { asIScriptFunction *update{}, *luaMessage{}, *receiveMessage{}, *unitFinished{}, *unitDestroyed{}; } mainInfo;
+};
+
+@METHODS@
+
+void RecordMessage(const asSMessageInfo* msg, void*)
+{
+	if (msg->type == asMSGTYPE_ERROR)
+		std::fprintf(stderr, "%s:%d:%d %s\n", msg->section, msg->row, msg->col, msg->message);
+}
+void Register(asIScriptEngine* e)
+{
+	assert(e);
+	ASSERT(e->SetMessageCallback(asFUNCTION(RecordMessage), nullptr, asCALL_CDECL) >= 0);
+	RegisterStdString(e);
+	for (const char* type : {"CCircuitUnit", "IUnitTask", "IStream", "OStream"}) {
+		ASSERT(e->RegisterObjectType(type, 0, asOBJ_REF | asOBJ_NOCOUNT) >= 0);
+	}
+	ASSERT(e->RegisterObjectProperty("CCircuitUnit", "int id", asOFFSET(CCircuitUnit, id)) >= 0);
+}
+
+struct Mode {
+	bool present = false;
+	bool missingMain = false;
+	bool missingBuilderUnit = false;
+	bool missingEconomySave = false;
+	bool wrongOptional = false;
+	bool wrongNamespace = false;
+	bool globalOptional = false;
+};
+
+std::string Source(const Mode m)
+{
+	const std::string load = "void AiLoad(IStream& inout) { ++streamCount; }\n";
+	const std::string save = "void AiSave(OStream& inout) { ++streamCount; }\n";
+	std::string src = R"AS(
+namespace Unit { enum UseAs { Energy = 1, Mex = 3 } }
+namespace Main { int total = 0; void AiUpdate() { total += 2; }
+)AS";
+	if (!m.missingMain) src += "void AiMain() { ++total; }\n";
+	if (m.present) src += R"AS(
+void AiLuaMessage(const string& in text) { if (text == "probe") total += 4; }
+void AiMessage(const string& in text, int team) { if (text == "probe") total += team; }
+void AiUnitFinished(CCircuitUnit@ u) { total += 3*u.id; }
+void AiUnitDestroyed(CCircuitUnit@ u) { total -= u.id; }
+)AS";
+	if (m.wrongOptional) src += "void AiLuaMessage(int ignored) {} void AiLuaMessage(float ignored) {}\n";
+	src += "}\n";
+	if (m.wrongNamespace) src += "namespace Elsewhere { void AiLuaMessage(const string& in ignored) {} }\n";
+	if (m.globalOptional) src += "void AiLuaMessage(const string& in text) { if (text == \"probe\") Main::total += 4; }\n";
+	src += "namespace Builder { int changes=0, streamCount=0, assigned=0;\n";
+	if (!m.missingBuilderUnit)
+		src += "void AiUnitAdded(CCircuitUnit@ u, Unit::UseAs usage) { changes += u.id + int(usage); }\n";
+	src += "void AiUnitRemoved(CCircuitUnit@ u, Unit::UseAs usage) { changes -= u.id; }\n";
+	if (m.present) src += "void AiTaskAssigned(CCircuitUnit@ u) { assigned += u.id; }\n";
+	src += load + save + R"AS(
+IUnitTask@ AiMakeTask(CCircuitUnit@) { return null; }
+void AiTaskAdded(IUnitTask@) {}
+void AiTaskRemoved(IUnitTask@, bool) {}
+}
+namespace Economy { int updates=0, streamCount=0, changes=0;
+void AiUpdateEconomy() { ++updates; }
+)AS";
+	src += load;
+	if (!m.missingEconomySave) src += save;
+	if (m.present) src += R"AS(
+void AiUnitAdded(CCircuitUnit@ u, Unit::UseAs usage) { changes += 2*u.id + int(usage); }
+void AiUnitRemoved(CCircuitUnit@ u, Unit::UseAs usage) { changes -= u.id + int(usage); }
+)AS";
+	src += "}\n";
+	return src;
+}
+
+static int Global(asIScriptModule* m, const char* ns, const char* name)
+{
+	assert(m->SetDefaultNamespace(ns) >= 0);
+	const auto idx = m->GetGlobalVarIndexByName(name);
+	assert(idx >= 0);
+	return *static_cast<int*>(m->GetAddressOfGlobalVar(static_cast<asUINT>(idx)));
+}
+
+struct Result {
+	std::vector<std::string> notes;
+	int total, assigned, economyChanges;
+	bool mainOK;
+};
+
+Result Exercise(asIScriptEngine* engine, const Mode mode)
+{
+	auto* mod = engine->GetModule("main", asGM_ALWAYS_CREATE);
+	const auto src = Source(mode);
+	ASSERT(mod->AddScriptSection("fixture", src.c_str()) >= 0);
+	ASSERT(mod->Build() >= 0);
+	TestCircuit circ;
+	CScriptManager mgr(engine, &circ);
+	CInitScript main(&mgr);
+	CBuilderScript builder(&mgr);
+	CEconomyScript economy(&mgr);
+	const bool mainOK = main.Init();
+	assert(mainOK == !mode.missingMain);
+	if (mainOK) {
+		assert(builder.Init());
+		assert(economy.Init());
+		CCircuitUnit unit{7};
+		main.Update();
+		main.LuaMessage("probe");
+		main.UnitFinished(&unit);
+		main.UnitDestroyed(&unit);
+		if (main.CanReceive())
+			main.ReceiveMessage("probe", 11);
+		builder.TaskAssigned(&unit);
+		builder.UnitAdded(&unit, IModule::UseAs::Energy);
+		builder.UnitRemoved(&unit, IModule::UseAs::Energy);
+		economy.UnitAdded(&unit, IModule::UseAs::Mex);
+		economy.UnitRemoved(&unit, IModule::UseAs::Energy);
+		economy.UpdateEconomy();
+		std::istringstream is("");
+		std::ostringstream os;
+		economy.Load(is);
+		economy.Save(os);
+		builder.Load(is);
+		builder.Save(os);
+		assert(Global(mod, "Builder", "changes") == (mode.missingBuilderUnit ? -7 : 1));
+		assert(Global(mod, "Builder", "streamCount") == 2);
+		assert(Global(mod, "Economy", "streamCount") == (mode.missingEconomySave ? 1 : 2));
+		assert(Global(mod, "Economy", "updates") == 1);
+		assert(main.CanReceive() == mode.present);
+	}
+	return {std::move(circ.messages),Global(mod, "Main", "total"),
+		Global(mod, "Builder", "assigned"),Global(mod, "Economy", "changes"), mainOK};
+}
+
+int main()
+{
+	auto* engine = asCreateScriptEngine();
+	Register(engine);
+	unsigned misses = 0;
+	for (int i = 0; i != 7; ++i) {
+		const auto stock = Exercise(engine, {});
+		assert(stock.mainOK && stock.total == 3 && stock.assigned == 0 && stock.economyChanges == 0);
+#ifdef PINNED_BASELINE
+		const std::vector<std::string> expected{
+			"Script: 'void AiLuaMessage(const string& in)' not found!",
+			"Script: 'void AiMessage(const string& in, int)' not found!",
+			"Script: 'void AiUnitFinished(CCircuitUnit@)' not found!",
+			"Script: 'void AiUnitDestroyed(CCircuitUnit@)' not found!",
+			"Script: 'void AiTaskAssigned(CCircuitUnit@)' not found!",
+			"Script: 'void AiUnitAdded(CCircuitUnit@, Unit::UseAs)' not found!",
+			"Script: 'void AiUnitRemoved(CCircuitUnit@, Unit::UseAs)' not found!",
+			"Script: 'void AiUnitAdded(CCircuitUnit@, Unit::UseAs)' not found!",
+			"Script: 'void AiUnitRemoved(CCircuitUnit@, Unit::UseAs)' not found!"};
+		assert(stock.notes == expected);
+#else
+		assert(stock.notes.empty());
+#endif
+		misses += stock.notes.size();
+	}
+	std::printf("7 fixture instances: %u script lookup diagnostics\n", misses);
+	const auto present = Exercise(engine, {.present=true});
+	assert(present.mainOK && present.notes.empty() && present.total == 32 && present.assigned == 7 && present.economyChanges == 9);
+	std::puts("Seven provided hooks still execute once, with expected message/unit/usage arguments; inherited Economy once.");
+	const auto global = Exercise(engine, {.globalOptional=true});
+	assert(global.mainOK && global.total == 7);
+	std::puts("Existing parent/global namespace fallback remains functional.");
+	const std::string mainWarn = "Script: 'void AiMain()' not found!";
+	const auto requiredMain = Exercise(engine, {.missingMain=true});
+	assert(!requiredMain.mainOK && requiredMain.total == 0);
+	assert(!requiredMain.notes.empty() && requiredMain.notes.back() == mainWarn);
+	std::puts("Missing required AiMain still diagnosed and rejects script initialization.");
+#ifndef PINNED_BASELINE
+	assert(requiredMain.notes.size() == 1);
+	const auto wrong = Exercise(engine, {.wrongOptional=true});
+	assert(wrong.notes.size() == 1 && wrong.notes[0].find("optional hook 'AiLuaMessage' in namespace 'Main'") != std::string::npos);
+	assert(wrong.total == 3);
+	const auto unrelated = Exercise(engine, {.wrongNamespace=true});
+	assert(unrelated.notes.empty() && unrelated.total == 3);
+	const auto otherRequired = Exercise(engine, {.missingBuilderUnit=true, .missingEconomySave=true});
+	assert(otherRequired.notes.size() == 2);
+	assert(otherRequired.notes[0] == "Script: 'void AiUnitAdded(CCircuitUnit@, Unit::UseAs)' not found!");
+	assert(otherRequired.notes[1] == "Script: 'void AiSave(OStream&)' not found!");
+	std::puts("Incompatible optional overloads diagnosed, unrelated namespace ignored, non-Economy required unit hook and Economy save diagnostic retained.");
+#endif
+	engine->ShutDownAndRelease();
+}

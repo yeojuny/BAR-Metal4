@@ -22,10 +22,15 @@ IModuleScript::~IModuleScript()
 {
 }
 
-void IModuleScript::InitModule(asIScriptModule* mod)
+void IModuleScript::InitModule(asIScriptModule* mod, UnitEventHooks unitEvents)
 {
-	mInfo.unitAdded = script->GetFunc(mod, "void AiUnitAdded(CCircuitUnit@, Unit::UseAs)");
-	mInfo.unitRemoved = script->GetFunc(mod, "void AiUnitRemoved(CCircuitUnit@, Unit::UseAs)");
+	const auto getUnitHook = [&](const char* name, const char* decl) {
+		return unitEvents == UnitEventHooks::Optional
+			? script->GetOptionalFunc(mod, name, decl)
+			: script->GetFunc(mod, decl);
+	};
+	mInfo.unitAdded = getUnitHook("AiUnitAdded", "void AiUnitAdded(CCircuitUnit@, Unit::UseAs)");
+	mInfo.unitRemoved = getUnitHook("AiUnitRemoved", "void AiUnitRemoved(CCircuitUnit@, Unit::UseAs)");
 	mInfo.load = script->GetFunc(mod, "void AiLoad(IStream&)");
 	mInfo.save = script->GetFunc(mod, "void AiSave(OStream&)");
 }

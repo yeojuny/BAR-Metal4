@@ -81,7 +81,7 @@ bool CBuilderScript::Init()
 	asIScriptModule* mod = script->GetEngine()->GetModule(CScriptManager::mainName.c_str());
 	int r = mod->SetDefaultNamespace("Builder"); ASSERT(r >= 0);
 	InitModule(mod);
-	builderInfo.taskAssigned = script->GetFunc(mod, "void AiTaskAssigned(CCircuitUnit@)");
+	builderInfo.taskAssigned = script->GetOptionalFunc(mod, "AiTaskAssigned", "void AiTaskAssigned(CCircuitUnit@)");
 	return true;
 }
 

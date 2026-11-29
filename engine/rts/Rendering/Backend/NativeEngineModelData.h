@@ -16,7 +16,7 @@
 namespace rendering {
 class NativeLegacyMaterialExecution;
 enum class NativeEngineModelShader : uint8_t { Legacy, GL4 };
-enum class NativeEngineModelOwner : uint8_t { Unit, Feature, TemporaryUnit };
+enum class NativeEngineModelOwner : uint8_t { Unit, Feature, TemporaryUnit, ProjectileShatter };
 
 // Captured at the actual source draw, not selected again by the consumer.
 // Geometry stays in the same map cache. Each source draw freezes the actual

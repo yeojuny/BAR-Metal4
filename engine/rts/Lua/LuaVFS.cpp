@@ -345,7 +345,8 @@ int LoadNativeWidgetText(lua_State* L, bool synced, const std::string& filename,
             source.remove_prefix(1);
         if (StringToLower(std::string(source)) != "luaui/barwidgets.lua"
             || !((callerLineDefined == 1238 && callerLastLineDefined == 1412)
-                 || (callerLineDefined == 1269 && callerLastLineDefined == 1443)))
+                 || (callerLineDefined == 1269 && callerLastLineDefined == 1443)
+                 || (callerLineDefined == 1307 && callerLastLineDefined == 1481)))
             return 0;
     }
 
@@ -364,7 +365,11 @@ int LoadNativeWidgetText(lua_State* L, bool synced, const std::string& filename,
             && (library || (callerLineDefined == 1238 && callerLastLineDefined == 1412));
         const bool reviewed31691 = handlerIdentity == "738dd12f4df4d17fcb9c2079e0a071121896fbc975d9f9e5c5435721950a7e6436ee26ac88850fe8b9793663f585502eb0620c7610f43d7a26ba57fa6e5067cb"
             && (library || (callerLineDefined == 1269 && callerLastLineDefined == 1443));
-        if (!reviewed31657 && !reviewed31691)
+        // Exact local widget-library discovery candidate. Only declarations
+        // and discovery changed; LoadWidget's implementation is unchanged.
+        const bool reviewed31691WidgetLibraries = handlerIdentity == "6ee7723ed336348f7b6e52311db7ee3183616de472d16e55c27a3c43082d75c8d4cae29c150b8e59648f8d5b7d1c97ad37474481950f5bfad832ccb3db829cb6"
+            && (library || (callerLineDefined == 1307 && callerLastLineDefined == 1481));
+        if (!reviewed31657 && !reviewed31691 && !reviewed31691WidgetLibraries)
             throw std::runtime_error("Native widget routing requires review: original handler identity changed");
 
         if (LoadFileWithModes(selected->stagedPath, data, SPRING_VFS_RAW) != 1)

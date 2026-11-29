@@ -4,6 +4,7 @@
 #include "Metal4PostprocessTexturePool181.h"
 #include "Rendering/Backend/NativeRetiredResourcePool.h"
 #include "Rendering/Backend/NativePostprocessOverwrite157.h"
+#include "Rendering/Backend/NativeDOFTileReuseTrial.h"
 #include "System/Log/ILog.h"
 #include "NativeSampleShadingShaders.h"
 #include "Metal4DOFShaderSource.h"
@@ -21,6 +22,7 @@
 #include <map>
 #include <algorithm>
 #include <cstring>
+#include <cstdlib>
 #include <set>
 #include <stdexcept>
 #include <simd/simd.h>
@@ -341,9 +343,20 @@ void PreparedPostprocessFrame::DidComplete() const {
 	for(const auto& [version,encoded]:impl->externalEncoded)Require(*encoded,"Cannot retire an unexecuted external image declaration");
 	for(const auto& completed:impl->completed)*completed=true;
 }
+enum class PostprocessReuseScope { None, FixedCopy181, DOFTileTrial };
+constexpr std::size_t DOFTilePoolBytes=1u*1024u*1024u,DOFTilePoolEntries=8;
+static bool DOFTileReuseEnabled() {
+	static const bool enabled=[] {
+		const char* v=std::getenv("BAR_NATIVE_TRIAL_DOF_TILE_TEXTURE_REUSE");
+		return v && std::strcmp(v,"1")==0;
+	}();
+	return enabled;
+}
 struct PostprocessGPU::Impl {
 	bool reported157=false;
 	std::unique_ptr<PostprocessTexturePool181> texturePool181=std::make_unique<PostprocessTexturePool181>();
+	// Separate budget; enabling this trial cannot displace fixed-copy slots.
+	std::unique_ptr<PostprocessTexturePool181> dofTilePool;
 	std::uint64_t freshIneligible181=0;
 	std::uint64_t ownerRequests181=0,ownerRegistrations181=0;
 	void PinTexture181(RuntimeLease& lease,const std::shared_ptr<PostprocessTextureStorage181>& storage) {
@@ -351,6 +364,12 @@ struct PostprocessGPU::Impl {
 		if(lease.RetainPostprocessTexture181(storage)) ++ownerRegistrations181;
 	}
 	~Impl() {
+		if(dofTilePool && dofTilePool->requests) {
+			const auto& p=*dofTilePool;
+			LOG("[NativePostprocessDOFTileReuseTrial] requests=%llu reused=%llu created=%llu uncached=%llu peak_cached_entries=%zu peak_cached_bytes=%zu byte_limit=%zu entry_limit=%zu scope=owner_lifetime",
+				(unsigned long long)p.requests,(unsigned long long)p.reused,(unsigned long long)p.created,
+				(unsigned long long)p.uncached,p.peakEntries,p.peakBytes,DOFTilePoolBytes,DOFTilePoolEntries);
+		}
 		if(texturePool181 && (texturePool181->requests || freshIneligible181)) {
 			const auto& p=*texturePool181;
 			LOG("[NativePostprocessTexture181] revision=2 eligible_versions=%llu reused=%llu created=%llu uncached=%llu fresh_ineligible_versions=%llu owner_requests=%llu owner_registrations=%llu holder_allocations=0 peak_cached_entries=%zu peak_cached_bytes=%zu byte_limit=%zu entry_limit=%zu scope=owner_lifetime",
@@ -522,7 +541,7 @@ struct PostprocessGPU::Impl {
  static bool PreparationInputCallback(const NativePostprocessVersion& v,void* raw){
   const auto& state=*static_cast<PreparationContext*>(raw);return state.cache->PreparationInput(v,*state.lease);
  }
-	id<MTLTexture> ImageFor(RuntimeLease& lease,const std::shared_ptr<const NativePostprocessVersion>& version,bool output,std::vector<std::shared_ptr<bool>>& completed,bool reusableCopy181=false)
+	id<MTLTexture> ImageFor(RuntimeLease& lease,const std::shared_ptr<const NativePostprocessVersion>& version,bool output,std::vector<std::shared_ptr<bool>>& completed,PostprocessReuseScope reuse=PostprocessReuseScope::None)
 	{
 		Require(version&&version->image,"Missing actual postprocess image version");
 		if(HasNativePostprocessCPUContents(*version)){
@@ -551,8 +570,13 @@ struct PostprocessGPU::Impl {
 			auto native=[lease.Device()newTextureWithDescriptor:descriptor];Require(native!=nil,"Cannot allocate original DOF immutable attachment");return native;
 		};
 		Image entry;entry.owner=version;entry.producerSubmission=lease.SourceSubmission();
-		if(reusableCopy181) {
-			entry.storage181=texturePool181->Acquire(lease.Device(),{Format(image.format),image.width,image.height},version,create);
+		if(reuse!=PostprocessReuseScope::None) {
+			auto* pool=texturePool181.get();
+			if(reuse==PostprocessReuseScope::DOFTileTrial) {
+				if(!dofTilePool)dofTilePool=std::make_unique<PostprocessTexturePool181>(DOFTilePoolBytes,DOFTilePoolEntries);
+				pool=dofTilePool.get();
+			}
+			entry.storage181=pool->Acquire(lease.Device(),{Format(image.format),image.width,image.height},version,create);
 			entry.image=entry.storage181->texture;PinTexture181(lease,entry.storage181);
 		} else {entry.image=create();++freshIneligible181;}
 		auto native=entry.image;native.label=String("Original DOF image "+std::to_string(image.object)+" generation "+std::to_string(version->generation));
@@ -576,9 +600,9 @@ void PostprocessGPU::Initialize(RuntimeLease& lease,MTLPixelFormat format,bool v
 	auto candidate=std::make_unique<Impl>();candidate->Compile(lease,format,validation,compileMs);
 	// Changing validation/paired PSOs must not erase retired immutable image
 	// generations that are still referenced by a later partial update.
-	candidate->images=std::move(impl->images);candidate->texturePool181=std::move(impl->texturePool181);candidate->freshIneligible181=impl->freshIneligible181;candidate->ownerRequests181=impl->ownerRequests181;candidate->ownerRegistrations181=impl->ownerRegistrations181;candidate->allocations=std::move(impl->allocations);candidate->declaredFrame=std::move(impl->declaredFrame);candidate->declaredPlan=std::move(impl->declaredPlan);candidate->cpuImages=std::move(impl->cpuImages);impl=std::move(candidate);SetNativeDOFConsumerAvailable(true);SetNativeCASConsumerAvailable(true);SetNativeSepiaConsumerAvailable(true,std::make_shared<const SepiaCompiledLibraryOwner>(SepiaCompiledLibraryOwner{impl->library}));
+	candidate->images=std::move(impl->images);candidate->texturePool181=std::move(impl->texturePool181);candidate->dofTilePool=std::move(impl->dofTilePool);candidate->freshIneligible181=impl->freshIneligible181;candidate->ownerRequests181=impl->ownerRequests181;candidate->ownerRegistrations181=impl->ownerRegistrations181;candidate->allocations=std::move(impl->allocations);candidate->declaredFrame=std::move(impl->declaredFrame);candidate->declaredPlan=std::move(impl->declaredPlan);candidate->cpuImages=std::move(impl->cpuImages);impl=std::move(candidate);SetNativeDOFConsumerAvailable(true);SetNativeCASConsumerAvailable(true);SetNativeSepiaConsumerAvailable(true,std::make_shared<const SepiaCompiledLibraryOwner>(SepiaCompiledLibraryOwner{impl->library}));
 }
-void PostprocessGPU::ClearResources(){impl->immutableQuads.clear();impl->argumentPool.Clear();impl->uniformPool.Clear();impl->declaredFrame.reset();impl->declaredPlan.reset();impl->images.clear();impl->texturePool181->Clear();impl->allocations.clear();}
+void PostprocessGPU::ClearResources(){impl->immutableQuads.clear();impl->argumentPool.Clear();impl->uniformPool.Clear();impl->declaredFrame.reset();impl->declaredPlan.reset();impl->images.clear();impl->texturePool181->Clear();if(impl->dofTilePool)impl->dofTilePool->Clear();impl->allocations.clear();}
 void PostprocessGPU::SetCPUImageProvider(CPUImageProvider provider){impl->cpuImages=std::move(provider);}
 void PostprocessGPU::PrepareFrameImages(RuntimeLease& lease,std::shared_ptr<const NativePostprocessFrame> frame,std::uint64_t sourceDrawFrame)
 {
@@ -597,11 +621,17 @@ void PostprocessGPU::PrepareFrameImages(RuntimeLease& lease,std::shared_ptr<cons
 	std::vector<std::shared_ptr<bool>> ignored;
 	for(const auto& ref:plan->Order()){
 		const auto& outputs=ref.external?frame->externalOutputs[ref.index].outputs:frame->operations[ref.index].outputs;
-		// Only this existing fixed-copy proof guarantees every pixel is written
-		// before the version's first read. DOF discard, external and partial writes
-		// retain their original fresh storage; no clear or copy is added/removed.
-		const bool reusableCopy181=!ref.external && NativePostprocessOverwrite157(frame->operations[ref.index],frame->logicalWidth,frame->logicalHeight);
-		for(const auto& output:outputs)impl->ImageFor(lease,output,true,ignored,reusableCopy181);
+		// Fixed copies keep their existing proof. The separate opt-in is a storage
+		// choice only; actual previous copies/loads/clears and encode order stay exact.
+		auto reuse=PostprocessReuseScope::None;
+		if(!ref.external) {
+			const auto& op=frame->operations[ref.index];
+			if(NativePostprocessOverwrite157(op,frame->logicalWidth,frame->logicalHeight))
+				reuse=PostprocessReuseScope::FixedCopy181;
+			else if(DOFTileReuseEnabled() && NativeDOFTileFullWriteReuseTrial(op))
+				reuse=PostprocessReuseScope::DOFTileTrial;
+		}
+		for(const auto& output:outputs)impl->ImageFor(lease,output,true,ignored,reuse);
 	}
 	impl->declaredFrame=std::move(frame);impl->declaredPlan=std::move(plan);
 }

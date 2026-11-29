@@ -49,6 +49,8 @@ public:
 	bool Load(const char* modname, const std::string& subdir, const std::string& filename);
 	asIScriptEngine* GetEngine() const { return engine; }
 	asIScriptFunction* GetFunc(asIScriptModule* mod, const char* decl);
+	// Optional notification hooks may be absent, but an incompatible declaration is diagnosed.
+	asIScriptFunction* GetOptionalFunc(asIScriptModule* mod, const char* name, const char* decl);
 	asIScriptContext* RequestContext();  // thread
 	asIScriptContext* PrepareContext(asIScriptFunction* func);
 	void ReturnContext(asIScriptContext* ctx);

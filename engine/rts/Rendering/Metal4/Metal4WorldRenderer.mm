@@ -36,6 +36,8 @@
 #include "Rendering/Backend/NativeBeginReadyPolicy.h"
 #include "Rendering/Backend/NativeGeometryAllocationReceipt.h"
 #include "Rendering/Backend/NativeSourceResourceCache.h"
+#include "Rendering/Backend/NativeWorldModelCache.h"
+#include "Rendering/Backend/NativeVisibleShatterSource.h"
 #include "Rendering/Backend/NativeResourceProducerEpoch.h"
 #include "Rendering/Backend/NativeIdleResourcePool.h"
 #include "Rendering/Backend/NativeRendererAccessGate.h"
@@ -588,7 +590,8 @@ struct Metal4WorldRenderer::Impl {
 	};
  struct PreparedMap {std::shared_ptr<MapImage> normals;std::shared_ptr<MapCache> tiles;};
 	struct PieceCache { __strong id<MTLBuffer> vertices = nil; __strong id<MTLBuffer> indices = nil; uint32_t count = 0; };
-	struct ModelCache { std::shared_ptr<const WorldModel> owner; std::vector<PieceCache> pieces; };
+	struct ModelGeometry { std::vector<PieceCache> pieces; };
+	using WorldModelCache = NativeWorldModelCache<ModelGeometry>;
  using TextureCache=metal4::WorldTexturePreparationJournal::Entry;
  using TextureUploadState=metal4::WorldTexturePreparationJournal::UploadState;
 	enum LegacyDiagnostic : uint8_t {
@@ -596,7 +599,7 @@ struct Metal4WorldRenderer::Impl {
 		TreadUV = 8, FeatureFadeAndNight = 16, ViewerInfo = 32, ModelGamma = 64,
 	};
 	struct DrawPiece {
-		PieceCache* geometry;
+		std::shared_ptr<const PieceCache> geometry; // Aliases the immutable owned model, not an LRU map entry.
 		__strong id<MTLTexture> color, other, normal;
 		size_t uniformOffset, shadowUniformOffset;
 		bool feature, alpha, castsShadow, visible, engineModel, projectile, engineStandard;
@@ -606,6 +609,7 @@ struct Metal4WorldRenderer::Impl {
   std::shared_ptr<const NativeS3OTexturePair> sourceTextures;
   std::function<void(uint64_t)> requireTextures;
 		uint8_t legacyDiagnostics = 0; // Metadata only; report at the selected draw.
+  size_t projectileOrdinal=SIZE_MAX; // exact per-view ordinary roster, not a truncated projectile ID
 	};
 
 	explicit Impl(Metal4WindowSurface& borrowed): surface(&borrowed)
@@ -1054,39 +1058,30 @@ struct Metal4WorldRenderer::Impl {
   heightOwner=terrain.heights;return {std::move(pair),map};
 	}
 
-	ModelCache& Model(RuntimeLease& lease, const std::shared_ptr<const WorldModel>& owner)
+	WorldModelCache::Pin Model(RuntimeLease& lease, WorldModelCache::Request& request, const std::shared_ptr<const WorldModel>& owner)
 	{
-		Require(owner != nullptr && owner->pieces.size() <= 65'534, "Invalid world loaded model");
-		auto it = models.find(owner.get());
-		if (it == models.end()) {
-			Require(models.size() < 256, "World model cache diagnostic limit exceeded");
-			ModelCache cache; cache.owner = owner; cache.pieces.resize(owner->pieces.size());
-			size_t vertexCount = 0, indexCount = 0;
+		return models.Get(request, lease.ContextIdentity(), (__bridge const void*)lease.Device(), owner, [&] {
+			ValidateNativeWorldModelGeometry(*owner);
+			WorldModelCache::Built built;
+			built.geometry.pieces.resize(owner->pieces.size());
+			const auto account = [&](id<MTLBuffer> buffer) {
+				const uint64_t bytes = buffer.allocatedSize;
+				if (!built.allocatedBytes || !bytes || bytes > std::numeric_limits<uint64_t>::max() - *built.allocatedBytes)
+					built.allocatedBytes.reset(); // Unknown driver footprint: do not warm-cache this model.
+				else
+					*built.allocatedBytes += bytes;
+			};
 			for (size_t pieceIndex = 0; pieceIndex < owner->pieces.size(); ++pieceIndex) {
-				const auto& input = owner->pieces[pieceIndex]; auto& output = cache.pieces[pieceIndex];
-				vertexCount += input.vertices.size(); indexCount += input.indices.size();
-				Require(vertexCount <= 2'000'000 && indexCount <= 12'000'000, "World model geometry exceeds diagnostic bounds");
-				// Original HasGeometryData/PostProcessGeometry leaves emitter-only
-				// pieces unskinned. Keep their transform slots and CPU emit vertices,
-				// but allocate and validate GPU geometry only for drawable pieces.
+				const auto& input = owner->pieces[pieceIndex];
 				if (input.indices.size() < 3) continue;
-				Require(input.indices.size() % 3 == 0, "World model has incomplete triangles: " + owner->sourceName + "#" + input.name);
-				for (const auto& inputVertex: input.vertices) {
-					for (float value: inputVertex.position) Require(std::isfinite(value), "Non-finite world model position");
-					for (float value: inputVertex.uv[0]) Require(std::isfinite(value), "Non-finite world model UV");
-					if (inputVertex.boneIds[0] != pieceIndex || inputVertex.boneWeights != std::array<uint8_t,4>{255,0,0,0})
-						throw std::runtime_error("Unsupported world model bone data: " + owner->sourceName + "#" + input.name + " bone=" + std::to_string(inputVertex.boneIds[0]) + " piece=" + std::to_string(pieceIndex));
-				}
-				for (uint32_t index: input.indices) Require(index < input.vertices.size(), "World model index exceeds local piece vertices");
-				if (!input.indices.empty()) {
-					output.vertices = Buffer(lease.Device(), input.vertices.data(), input.vertices.size() * sizeof(WorldModelVertex), String(input.name));
-					output.indices = Buffer(lease.Device(), input.indices.data(), input.indices.size() * sizeof(uint32_t), @"Original loaded S3O local triangle indices");
-					output.count = uint32_t(input.indices.size());
-				}
+				auto& output = built.geometry.pieces[pieceIndex];
+				output.vertices = Buffer(lease.Device(), input.vertices.data(), input.vertices.size() * sizeof(WorldModelVertex), String(input.name));
+				output.indices = Buffer(lease.Device(), input.indices.data(), input.indices.size() * sizeof(uint32_t), @"Original loaded S3O local triangle indices");
+				output.count = uint32_t(input.indices.size());
+				account(output.vertices); account(output.indices);
 			}
-			it = models.emplace(owner.get(), std::move(cache)).first;
-		}
-		return it->second;
+			return built;
+		});
 	}
 
 	void Pipelines(RuntimeLease& lease, MTLPixelFormat format, bool validation, double& elapsed)
@@ -1171,7 +1166,7 @@ struct Metal4WorldRenderer::Impl {
 	std::unique_ptr<const NativeMainSampling> mainSampling;
 	__strong id<MTLTexture> terrainDepthSamples=nil;
 	std::shared_ptr<MapCache> map;
-	std::unordered_map<const WorldModel*, ModelCache> models;
+	WorldModelCache models;
 	std::unordered_map<const WorldTexture*, TextureCache> textures;
  // Interrupted prepare recovery is explicit; never used for encode/retirement.
  std::shared_ptr<metal4::WorldTexturePreparationJournal> interruptedTexturePreparation;
@@ -1431,7 +1426,7 @@ void Metal4WorldRenderer::ClearStaticResources(const NativeEnvironmentStageRecei
 	impl->waterReflection=nil;impl->waterReflectionDepth=nil;impl->preWaterColor=nil;
 	impl->waterRefraction=nil;impl->waterRefractionDepth=nil;
 	impl->preWaterColor=nil;impl->preWaterDepth=nil;
-	impl->map = {}; impl->models.clear(); impl->textures.clear();
+	impl->map = {}; impl->models.Clear(); impl->textures.clear();
 	impl->heightOwner.reset(); impl->interruptedTexturePreparation.reset();
 	impl->mapEdgeGPU.ClearResources(); impl->particlesGPU.ClearResources(); impl->environmentGPU.ClearResources();
 	impl->pbrSource.ResetWorld();
@@ -2796,6 +2791,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		}
 		const size_t shadowTerrainOffset = uniforms.size() * sizeof(WorldUniform);
 		uniforms.push_back(shadowTerrainUniform);
+		Impl::WorldModelCache::Request modelCacheRequest;
 		std::vector<Impl::DrawPiece> pieces;
 		std::set<std::string> sources, pending;
 		std::array<uint8_t,4> legacyDiagnosticMasks{}; // Shadow, main, reflection, refraction.
@@ -2814,7 +2810,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			Require(material != nullptr && (material->family == WorldMaterialFamily::EngineModel || material->normal != nullptr), "Actual model is missing its selected material/normal");
 			Require(std::isfinite(alpha) && alpha >= 0 && alpha <= 1 && std::isfinite(health), "Invalid original model alpha/health");
 			MatrixFinite(world);
-			auto& model = impl->Model(lease, owner);
+			const auto model = impl->Model(lease, modelCacheRequest, owner);
 			bool drawn = false;
    Require(!sourceTextures||sourceTextures->sourceDrawFrame==frame.sourceDrawFrame,"Original S3O model pair belongs to another actual draw frame");
    std::array<std::shared_ptr<const WorldTexture>,2> images=owner->textures;
@@ -2854,7 +2850,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				if (feature) legacyDiagnostics |= Impl::FeatureFadeAndNight | Impl::ViewerInfo;
 			}
 			for (size_t i = 0; i < poses.size(); ++i) {
-				if (!poses[i].visible || model.pieces[i].count == 0) continue;
+				if (!poses[i].visible || model->geometry.pieces[i].count == 0) continue;
 				MatrixFinite(poses[i].modelSpace);
 				if (color == nil) {
 					color = impl->Texture(lease,images[0],sourceTextures ? sourceTextures->objects[0].get() : nullptr);
@@ -2876,11 +2872,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				u.terrain.z = std::bit_cast<uint32_t>(health); u.terrain.w = objectId;
 				u.parameters.y = float(frame.simulationFrame) + frame.interpolationOffset; u.parameters.w = material->brightness;
 				u.parameters.z = fading ? .1f : .5f; // Original CModelDrawerStateGL4 alphaCtrl.
-				auto& geometry = model.pieces[i]; lease.AddPersistentAllocation(geometry.vertices); lease.AddPersistentAllocation(geometry.indices);
+				const auto& geometry = model->geometry.pieces[i];
+				// Model storage is evictable. Use the request's normal retained
+				// allocations, not device-lifetime persistent storage.
+				lease.AddAllocation(geometry.vertices); lease.AddAllocation(geometry.indices);
 				const size_t offset = uniforms.size() * sizeof(WorldUniform); uniforms.push_back(u);
 				u.viewProjection = shadowTerrainUniform.viewProjection; u.options.x = shadowTerrainUniform.options.x;
 				const size_t shadowOffset = uniforms.size() * sizeof(WorldUniform); uniforms.push_back(u);
-				pieces.push_back({&geometry,color,other,normal,offset,shadowOffset,feature,fading,castsShadow,visible,material->family==WorldMaterialFamily::EngineModel,projectile,material->engineStandardGL4,view,objectId,uint32_t(i)});
+				pieces.push_back({std::shared_ptr<const Impl::PieceCache>(model,&geometry),color,other,normal,offset,shadowOffset,feature,fading,castsShadow,visible,material->family==WorldMaterialFamily::EngineModel,projectile,material->engineStandardGL4,view,objectId,uint32_t(i)});
     auto& piece=pieces.back();piece.legacyDiagnostics=legacyDiagnostics;piece.colorSampler=imageSamplers[0];piece.otherSampler=imageSamplers[1];piece.sourceTextures=sourceTextures;
     piece.requireTextures=[imageStatus](uint64_t submission){for(const auto& status:imageStatus)Require(status&&(status->ready||(submission&&status->encodedSubmission==submission)),"Original S3O model mip producer has not executed before its consumer");};
 				drawn |= visible;
@@ -2898,15 +2897,18 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		}
 		// Opaque projectile models consume the same actual geometry/texture cache.
 		if (frame.particleFrame) {
-			for (const auto& projectile : frame.particleFrame->models) {
+			for (size_t ordinal=0;ordinal<frame.particleFrame->models.size();++ordinal) {
+    const auto& projectile=frame.particleFrame->models[ordinal];
 				if (!projectile.model) continue;
 				auto material = std::make_shared<WorldModelMaterial>(); material->definitionSource = "ProjectileDrawer::DrawOpaque";
 				material->definitionName = "original-model"; material->normal = projectile.modelTextures?NativeS3OTexturePixels(*projectile.modelTextures,1):projectile.model->textures[1]; material->normalMapping = false; material->brightness = 1;
 
 				std::vector<WorldPiecePose> poses; poses.reserve(projectile.pieces.size());
 				for (const auto& pose : projectile.pieces) poses.push_back({pose.modelSpace,pose.visible});
+    const size_t start=pieces.size();
 				if (append(projectile.model,projectile.modelTextures,poses,projectile.world,projectile.teamColor,material,uint16_t(projectile.projectileId),1,1,false,false,false,true,true))
 					++result.projectileModelsDrawn;
+    for(size_t n=start;n<pieces.size();++n)pieces[n].projectileOrdinal=ordinal;
 			}
 			pending.insert(frame.particleFrame->unsupported.begin(),frame.particleFrame->unsupported.end());
 		}
@@ -2919,11 +2921,14 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
     uint32_t(unit.unitId),unit.drawAlpha,unit.healthFraction,false,unit.alpha,false,unit.opaque||unit.alpha,false,&input.viewCamera,view->pass);
    for(const auto& feature:input.features)if(!input.opaqueModelFrame||feature.fading)append(feature.model,feature.modelTextures,feature.pieces,feature.world,feature.teamColor,feature.material,
     uint32_t(feature.featureId),feature.drawAlpha,feature.healthFraction,true,feature.fading,false,feature.opaque||feature.fading,false,&input.viewCamera,view->pass);
-   if(input.particleFrame)for(const auto& projectile:input.particleFrame->models){
+   if(input.particleFrame)for(size_t ordinal=0;ordinal<input.particleFrame->models.size();++ordinal){
+    const auto& projectile=input.particleFrame->models[ordinal];
+    const size_t start=pieces.size();
     auto material=std::make_shared<WorldModelMaterial>();material->definitionSource="ProjectileDrawer::DrawOpaque";
     material->definitionName="original-model";material->normal=projectile.modelTextures?NativeS3OTexturePixels(*projectile.modelTextures,1):projectile.model->textures[1];material->normalMapping=false;material->brightness=1;
     std::vector<WorldPiecePose> poses;for(const auto& pose:projectile.pieces)poses.push_back({pose.modelSpace,pose.visible});
     append(projectile.model,projectile.modelTextures,poses,projectile.world,projectile.teamColor,material,uint16_t(projectile.projectileId),1,1,false,false,false,true,true,&input.viewCamera,view->pass);
+    for(size_t n=start;n<pieces.size();++n)pieces[n].projectileOrdinal=ordinal;
    }
   }
   struct PlacementPieces {uint64_t sequence;size_t begin,end;__strong id<MTLBuffer> camera,modelLights;};
@@ -3283,12 +3288,33 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    reflectionGround.source->viewCamera.view==environment->ReflectionCamera().view&&
    reflectionGround.source->viewCamera.projection==environment->ReflectionCamera().projection,
    "Original IBL terrain does not belong to the actual selected face/camera");
+  struct VisibleShatterGPU {
+   std::shared_ptr<const NativeVisibleShatterFrame> source;
+   std::shared_ptr<PreparedEngineModelForward> prepared;
+   std::vector<NativeVisibleShatterSlot> slots;
+   size_t next=0,lastOrdinal=0;
+   size_t EncodeThrough(size_t ordinary,id<MTL4RenderCommandEncoder> encoder){
+    if(!prepared)return 0;
+    const auto span=NativeVisibleShatterEmitThrough(slots,next,lastOrdinal,ordinary,source->ordinaryProjectiles.size());
+    Require(span.has_value(),"Visible projectile shatter lost its original emission ordinal");
+    for(size_t n=span->first;n<span->second;++n)prepared->EncodeOrderedDraw(n,encoder);
+    return span->second-span->first;
+   }
+   size_t Finish(id<MTL4RenderCommandEncoder> encoder){
+    if(!prepared)return 0;
+    const auto count=EncodeThrough(source->ordinaryProjectiles.size(),encoder);
+    Require(next==slots.size(),"Visible projectile shatter was not emitted completely");
+    prepared->FinishOrderedDraws();return count;
+   }
+  };
+  VisibleShatterGPU mainVisibleShatters;
   struct WaterViewGPU {
    const NativeWaterSceneView* source=nullptr;
    __strong id<MTLTexture> color=nil,depth=nil;
    __strong id<MTLBuffer> scene=nil,modelScene=nil,legacyModelScene=nil;
    uint32_t sky=0;
    std::unique_ptr<PreparedWorldParticles> particles;
+   VisibleShatterGPU visibleShatters;
    std::shared_ptr<PreparedWorldOverlayFrame> overlays;
 			std::shared_ptr<PreparedOpaqueModelSource> opaqueModels,alphaModels;
 			std::vector<std::shared_ptr<WaterLuaGPU>> alphaCallbacks;
@@ -3456,9 +3482,9 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			lease.AddAllocation(actual->texture);
 		}
 			const auto sourceGeometry=[&](RuntimeLease& sourceLease,std::shared_ptr<const WorldModel> owner){
-				auto& actual=impl->Model(sourceLease,owner);std::vector<EngineDeferredPieceBuffers> buffers;
-				buffers.reserve(actual.pieces.size());
-				for(const auto& piece:actual.pieces){
+				const auto actual=impl->Model(sourceLease,modelCacheRequest,owner);std::vector<EngineDeferredPieceBuffers> buffers;
+				buffers.reserve(actual->geometry.pieces.size());
+				for(const auto& piece:actual->geometry.pieces){
 					if(piece.vertices)sourceLease.AddAllocation(piece.vertices);if(piece.indices)sourceLease.AddAllocation(piece.indices);
 					buffers.push_back({piece.vertices,piece.indices,piece.count});
 				}return buffers;
@@ -3624,6 +3650,33 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 
 		prepPhase->Mark(11);prepPhase.reset();
 		cpuPhase.Mark(1);preparationDetail.Mark(2);
+  // No generic fallback or retimed batch: prove the ordinary-model order
+  // of this camera's actual particle source before admitting any shard.
+  auto prepareVisibleShatters=[&](VisibleShatterGPU& out,const std::shared_ptr<const NativeOpaqueModelFrame>& model,
+   const std::shared_ptr<const NativeWorldParticleFrame>& particles,const CUSSourceTarget& target){
+   if(!model||!model->visibleShatters)return;
+   out.source=model->visibleShatters;
+   const auto& sh=*out.source;
+   auto reject=[&](const std::string& why){pending.insert("Original visible shatter trial held: "+why);};
+   if(!sh.admitted){reject(sh.rejection.empty()?"source contract not admitted":sh.rejection);return;}
+   if(!particles||sh.sourceDrawFrame!=frame.sourceDrawFrame||sh.contextGeneration!=contextGeneration()||
+      sh.reflection!=model->drawReflection||sh.refraction!=model->drawRefraction||
+      !sh.phase||sh.phase->viewCamera.view!=target.camera.view||sh.phase->viewCamera.projection!=target.camera.projection){
+    reject("view/frame/context or ordinary particle source differs");return;
+   }
+   std::vector<int32_t> actual; actual.reserve(particles->models.size());
+   for(const auto& p:particles->models)actual.push_back(p.projectileId);
+   for(const auto& d:sh.draws)out.slots.push_back(d.slot);
+   if(!ValidateNativeVisibleShatterOrder(actual,sh.ordinaryProjectiles,out.slots)){
+    reject("ordinary projectile roster/bin order differs");return;
+   }
+   // Metal preparation happens before any render encoder. A source/ABI
+   // refusal leaves the existing diagnostic and does not encode partial draws.
+   try {
+    out.prepared=impl->originalForwardGPU.PrepareVisibleShatters(lease,out.source,target,sourceImages,options.shaderValidation,result.shaderCompileMs);
+    Require(out.prepared&&out.prepared->DrawCount()==out.slots.size(),"Visible shatter prepared draw count differs");
+   }catch(const std::exception& e){out.prepared.reset();reject(e.what());}
+  };
 		std::shared_ptr<PreparedOpaqueModelSource> opaqueModels;
 		std::array<std::shared_ptr<PreparedOpaqueModelSource>,3> alphaModels;
 		std::array<std::vector<std::shared_ptr<WaterLuaGPU>>,3> alphaCallbacks;
@@ -3641,6 +3694,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				options.shaderValidation,result.shaderCompileMs,
     !offscreenSource&&!options.readback&&options.presentWorld?
      (mrtFrontier?&*mrtFrontier:nullptr):nullptr);
+   prepareVisibleShatters(mainVisibleShatters,frame.opaqueModelFrame,frame.particleFrame,actualTarget);
 		}
 		for(size_t slot=0;slot<frame.alphaModelFrames.size();++slot){
 			const auto& source=frame.alphaModelFrames[slot];
@@ -3683,6 +3737,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    }
    view.opaqueModels=PrepareOpaqueModelSource(lease,impl->cusSourceGPU,impl->originalDeferredGPU,impl->originalForwardGPU,
     actualSource,actualTarget,sourceGeometry,sourceImages,frame.sourceDrawFrame,sourceSubmission,options.shaderValidation,result.shaderCompileMs);
+   auto shatterTarget=actualTarget;shatterTarget.samples=view.color.sampleCount;
+   prepareVisibleShatters(view.visibleShatters,actualSource,view.source->frame.particleFrame,shatterTarget);
 			const auto& alpha=view.source->frame.alphaModelFrames[0];
 			const auto stage=view.source->pass==NativeWaterScenePass::Reflection?NativeWorldDrawStage::WaterReflection:NativeWorldDrawStage::WaterRefraction;
 			Require(alpha&&alpha->alphaStage&&*alpha->alphaStage==stage&&alpha->drawReflection==actualSource->drawReflection&&alpha->drawRefraction==actualSource->drawRefraction,
@@ -4652,6 +4708,8 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    originalLifetime->waterGround.push_back(ground.mapMRT);
    originalLifetime->waterGround.push_back(ground.ordered);
   }
+  if(mainVisibleShatters.prepared)originalLifetime->waterGround.push_back(mainVisibleShatters.prepared);
+  for(const auto& view:waterViews)if(view.visibleShatters.prepared)originalLifetime->waterGround.push_back(view.visibleShatters.prepared);
   if(postprocess)originalLifetime->waterGround.push_back(postprocess);
   if(continuation)originalLifetime->waterGround.push_back(continuation);
   // Original ordinal/frame/face routing and clear preparation were validated
@@ -5428,13 +5486,19 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		auto drawPieces = [&](bool alpha,id<MTLBuffer> selectedScene=nil) {
 			WorldEncodingProbe176::Scope modelScope(encodingProbe,Family176::Model);
 			encodingProbe.LegacyModelSetup(selectedScene!=nil);
+   auto restoreLegacy=[&]{
 			setupWorldState(MTLCullModeBack,alpha?alphaDepthState:depthState,selectedScene?selectedScene:sceneBuffer);
 			[encoder setFrontFacingWinding:MTLWindingCounterClockwise];
 			[encoder setRenderPipelineState:alpha?impl->alphaPipeline:impl->unitPipeline];
 			[arguments setTexture:impl->shadowDepth.gpuResourceID atIndex:7];[arguments setTexture:sampledShadowColor ? sampledShadowColor.gpuResourceID : MTLResourceID{0} atIndex:16];
 			[arguments setTexture:environment->Reflection().gpuResourceID atIndex:14];[arguments setTexture:environment->Specular().gpuResourceID atIndex:15];
+   };restoreLegacy();
 			for(const auto& piece:pieces)if(piece.visible&&piece.alpha==alpha&&piece.view==NativeWaterScenePass::Main&&
 				(!opaqueModels||alpha||piece.projectile)&&(!alpha||!alphaModels[waterActive?0:2]||piece.projectile)){
+    if(!alpha&&piece.projectile&&mainVisibleShatters.prepared){
+     const auto count=mainVisibleShatters.EncodeThrough(piece.projectileOrdinal,encoder);
+     if(count){result.projectilePiecesDrawn+=count;restoreLegacy();}
+    }
 				markLegacyPiece(piece,false);
 				[encoder setRenderPipelineState:piece.engineStandard?(alpha?impl->engineStandardAlphaPipelines[shadowColorPresence]:impl->engineStandardPipelines[shadowColorPresence]):(piece.engineModel?impl->engineModelPipeline:(alpha?impl->alphaPipeline:impl->unitPipeline))];
 				[arguments setAddress:piece.geometry->vertices.gpuAddress atIndex:0];[arguments setAddress:uniformBuffer.gpuAddress+piece.uniformOffset atIndex:1];
@@ -5445,6 +5509,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				if(piece.feature){++result.featurePiecesDrawn;if(alpha)++result.alphaFeatureDraws;else ++result.opaqueFeatureDraws;}
 				else if(piece.projectile) ++result.projectilePiecesDrawn; else ++result.piecesDrawn;
 			}
+   if(!alpha&&mainVisibleShatters.prepared){const auto count=mainVisibleShatters.Finish(encoder);result.projectilePiecesDrawn+=count;if(count)restoreLegacy();}
 		};
   static const bool forwardBoundary220=[](){const char* v=std::getenv("BAR_NATIVE_FORWARD_BOUNDARY220");return v&&std::strcmp(v,"1")==0;}();
   // A lookahead uses the actual next phase and is consumed exactly once at
@@ -5517,6 +5582,13 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			}
 		}
 		if(!encoder){encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder,"Cannot resume actual scene after original opaque source");[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];}
+  if(mainVisibleShatters.prepared){
+   [encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+   [encoder endEncoding];encoder=nil;
+   mainVisibleShatters.prepared->EncodeDependencies(command);
+   encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder,"Cannot resume actual main opaque projectile targets for visible shatter");
+   [encoder barrierAfterQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+  }
 		drawPieces(false);
 		encodingProbe.Select(Family176::Effects);
 		if(particles)particles->Encode(NativeWorldParticleStage::OpaqueProjectiles,encoder);
@@ -5666,15 +5738,26 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
      waterEncoder=[command renderCommandEncoderWithDescriptor:waterPass];Require(waterEncoder,"Cannot resume original water projectiles and alpha after opaque source");
      [waterEncoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
     }
+    if(view.visibleShatters.prepared){
+     [waterEncoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+     [waterEncoder endEncoding];waterEncoder=nil;
+     view.visibleShatters.prepared->EncodeDependencies(command);
+     waterEncoder=[command renderCommandEncoderWithDescriptor:waterPass];Require(waterEncoder,"Cannot resume actual planar opaque projectile targets for visible shatter");
+     [waterEncoder barrierAfterQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+    }
     for(bool alpha:{false,true}){
 					encodingProbe.Select(Family176::Model);
 					if(alpha)encodeAlphaModels(view.alphaModels,waterEncoder,waterPass,view.source->frame.alphaModelFrames[0].get(),view.color,view.depth,nil);
-     setup();[waterEncoder setFrontFacingWinding:MTLWindingCounterClockwise];[waterEncoder setCullMode:MTLCullModeBack];
+     auto restoreLegacy=[&]{setup();[waterEncoder setFrontFacingWinding:MTLWindingCounterClockwise];[waterEncoder setCullMode:MTLCullModeBack];
      [waterEncoder setDepthStencilState:alpha?alphaDepthState:depthState];
      [arguments setTexture:impl->shadowDepth.gpuResourceID atIndex:7];[arguments setTexture:sampledShadowColor ? sampledShadowColor.gpuResourceID : MTLResourceID{0} atIndex:16];
-     [arguments setTexture:environment->Reflection().gpuResourceID atIndex:14];[arguments setTexture:environment->Specular().gpuResourceID atIndex:15];
+     [arguments setTexture:environment->Reflection().gpuResourceID atIndex:14];[arguments setTexture:environment->Specular().gpuResourceID atIndex:15];};restoreLegacy();
      for(const auto& piece:pieces)if(piece.view==source.pass && piece.visible && piece.alpha==alpha&&
 						(!view.opaqueModels||alpha||piece.projectile)&&(!alpha||!view.alphaModels||piece.projectile)){
+      if(!alpha&&piece.projectile&&view.visibleShatters.prepared){
+       const auto count=view.visibleShatters.EncodeThrough(piece.projectileOrdinal,waterEncoder);
+       if(count){result.waterSceneModelDraws+=count;restoreLegacy();}
+      }
       markLegacyPiece(piece,false);
       [arguments setAddress:(piece.engineModel&&!piece.engineStandard?view.legacyModelScene:view.modelScene).gpuAddress atIndex:3];
       [waterEncoder setRenderPipelineState:piece.engineStandard?(alpha?impl->waterStandardAlphaPipelines[shadowColorPresence]:impl->waterStandardPipelines[shadowColorPresence]):piece.engineModel?impl->waterEnginePipeline:impl->waterUnitPipeline];
@@ -5684,6 +5767,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
       [waterEncoder setArgumentTable:arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
       [waterEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:piece.geometry->count indexType:MTLIndexTypeUInt32 indexBuffer:piece.geometry->indices.gpuAddress indexBufferLength:piece.geometry->indices.length];++result.waterSceneModelDraws;
      }
+     if(!alpha&&view.visibleShatters.prepared){const auto count=view.visibleShatters.Finish(waterEncoder);result.waterSceneModelDraws+=count;if(count)restoreLegacy();}
      encodingProbe.Select(Family176::Effects);
      if(!alpha && view.particles)view.particles->Encode(NativeWorldParticleStage::OpaqueProjectiles,waterEncoder);
     }
@@ -5893,6 +5977,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    originalShadow=std::move(originalShadow),
    initialShadow=std::move(initialShadow),
    opaqueModels=std::move(opaqueModels),
+   mainVisibleShatters=std::move(mainVisibleShatters),
    alphaModels=std::move(alphaModels),
    environment=std::move(environment),
    pbrBRDF=std::move(pbrBRDF),
@@ -5949,6 +6034,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   retire([&]{completeTextureMips();});
   retire([&]{completeAtlasMips();});
   if(opaqueModels)retire([&]{opaqueModels->DidComplete();});
+  if(mainVisibleShatters.prepared)retire([&]{mainVisibleShatters.prepared->DidComplete();});
 		for(auto& alpha:alphaModels)if(alpha)retire([&]{alpha->DidComplete();});
   retire([&]{environment->DidComplete();});
   if(reflectionWorldInfo)retire([&]{reflectionWorldInfo->DidComplete();});
@@ -5973,6 +6059,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    if(view.groundCUS)retire([&]{view.groundCUS->DidComplete();});
    if(view.source->groundSource)retire([&]{view.groundLua->Complete();});
    if(view.opaqueModels)retire([&]{view.opaqueModels->DidComplete();});
+   if(view.visibleShatters.prepared)retire([&]{view.visibleShatters.prepared->DidComplete();});
 			if(view.alphaModels)retire([&]{view.alphaModels->DidComplete();});
    if(view.particles)retire([&]{view.particles->DidComplete();});
    retire([&]{view.preParticlesLua.Complete();});retire([&]{view.worldLua.Complete();});

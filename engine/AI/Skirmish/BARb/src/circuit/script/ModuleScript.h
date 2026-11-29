@@ -26,7 +26,8 @@ public:
 	virtual ~IModuleScript();
 
 protected:
-	void InitModule(asIScriptModule* mod);
+	enum class UnitEventHooks { Expected, Optional };
+	void InitModule(asIScriptModule* mod, UnitEventHooks unitEvents = UnitEventHooks::Expected);
 
 public:
 	void UnitAdded(CCircuitUnit* unit, IModule::UseAs usage);

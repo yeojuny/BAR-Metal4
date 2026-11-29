@@ -1,0 +1,29 @@
+{
+  "baseSDP": "0448a12896a3ae20b99ca3217fe0e02d",
+  "baseSDPSHA256": "64eec28dbc5379f044995ff7ac1a2005995d4708f1d082477d29aae1275b2cca",
+  "newSDP": "f552b3158f047880c8f0d8f41ae1c711",
+  "newSDPSHA256": "8c8b255cd845f3a84ec73e4d8fb0db545b88d7304787936aa8e5c4f7d411e3e6",
+  "oldGame": "Beyond All Reason test-31691-a617033-native220-official-logfix07-jammer9794",
+  "newGame": "Beyond All Reason test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01",
+  "changed_members": {
+    "luaui/barwidgets.lua": {
+      "originalSHA256": "cd1fd7fe898f1409022930e9517d35e5d645f243e3c700040d9764b0a4af4cb6",
+      "candidateSHA256": "e22321a5802fb0f136e4a99e0b4d8af44e850e0dc5bce4514146dcd4cccbe1e6",
+      "candidatePoolMD5": "9a05cd4f807cc91e43c2f291c43f37ba"
+    },
+    "modinfo.lua": {
+      "originalSHA256": "14b07c14e09d2c545af29b726c45cada59cab9cdbf536e1d02c5570b7c850557",
+      "candidateSHA256": "751628c1d846579edb0378540b118ff4383191c772c21db7e518c11ff26cab7f",
+      "candidatePoolMD5": "d7d499cd7bf31c6e56f2c0e45fe33c0a"
+    }
+  },
+  "originalContentSourceCommit": "a61703336e586233f242376ec3b7855d00855ff5",
+  "handlerOldGitBlob": "a4910160824e3fcbb9f0f900c13b0c58ee4c9e1a",
+  "reviewedHandlerSHA512": "6ee7723ed336348f7b6e52311db7ee3183616de472d16e55c27a3c43082d75c8d4cae29c150b8e59648f8d5b7d1c97ad37474481950f5bfad832ccb3db829cb6",
+  "handlerCallerRange": [
+    1307,
+    1481
+  ],
+  "exactLibraries26": true,
+  "runtimeTested": false
+}

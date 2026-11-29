@@ -7,9 +7,10 @@
 #include <vector>
 
 namespace rendering::metal4 {
-// This pool serves only full fixed framebuffer copies. Every allocation has
-// the original 2D/private/ShaderRead|RenderTarget descriptor, one level/sample/
-// slice, and default remaining descriptor fields. No views or heap aliasing.
+// The default pool only serves full fixed framebuffer copies. The optional
+// DOF tile trial uses a distinct capped instance with the same exact descriptor.
+// Every allocation is 2D/private/ShaderRead|RenderTarget with one level/sample/
+// slice and default remaining fields. No views or heap aliasing.
 struct PostprocessTextureKey181 {
 	MTLPixelFormat format=MTLPixelFormatInvalid;
 	NSUInteger width=0,height=0;
@@ -26,6 +27,8 @@ public:
 	static constexpr std::size_t ByteLimit=64u*1024u*1024u;
 	static constexpr std::size_t EntryLimit=32;
 	PostprocessTexturePool181()=default;
+	PostprocessTexturePool181(std::size_t limitedBytes, std::size_t limitedEntries)
+		: byteLimit(std::min(ByteLimit,limitedBytes)),entryLimit(std::min(EntryLimit,limitedEntries)) {}
 	PostprocessTexturePool181(const PostprocessTexturePool181&)=delete;
 	PostprocessTexturePool181& operator=(const PostprocessTexturePool181&)=delete;
 	// Runtime request serialization covers Acquire/Clear. Tokens have no weak
@@ -57,7 +60,7 @@ public:
 			texture.width==key.width && texture.height==key.height && texture.textureType==MTLTextureType2D &&
 			texture.depth==1 && texture.mipmapLevelCount==1 && texture.sampleCount==1 && texture.arrayLength==1 &&
 			texture.storageMode==MTLStorageModePrivate && texture.usage==(MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
-		if(exact && entries.size()<EntryLimit && footprint<=ByteLimit-bytes) {
+		if(exact && entries.size()<entryLimit && footprint<=byteLimit-bytes) {
 			entries.push_back({key,slot,footprint});bytes+=footprint;
 			peakBytes=std::max(peakBytes,bytes);peakEntries=std::max(peakEntries,entries.size());
 		} else ++uncached;
@@ -74,5 +77,6 @@ private:
 	std::vector<Entry> entries;
 	__strong id<MTLDevice> owner=nil;
 	std::size_t bytes=0;
+	const std::size_t byteLimit=ByteLimit,entryLimit=EntryLimit;
 };
 }

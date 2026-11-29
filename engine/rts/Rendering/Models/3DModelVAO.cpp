@@ -3,6 +3,7 @@
 #include "3DModelVAO.hpp"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/Backend/NativeEngineShadowData.h"
+#include "Rendering/Backend/NativeShatterIndexRanges.h"
 #endif
 
 #include <algorithm>
@@ -79,6 +80,22 @@ S3DModelVAO::S3DModelVAO()
 }
 
 std::unique_ptr<S3DModelVAO> S3DModelVAO::instance = nullptr;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+namespace {
+ rendering::NativeShatterRanges nativeShatterRanges;
+}
+namespace rendering {
+NativeShatterRanges::Snapshot CurrentNativeShatterPublication() {
+ return nativeShatterRanges.Current();
+}
+std::optional<NativeShatterRanges::DrawRange> ResolveNativeShatterRange(
+ const NativeShatterRanges::Snapshot& expected, NativeShatterPieceIdentity identity,
+ uint32_t splitFirst, uint32_t splitCount) {
+ return nativeShatterRanges.Resolve(expected, identity, splitFirst, splitCount);
+}
+}
+#endif
+
 
 void S3DModelVAO::ProcessVertices(const S3DModel* model)
 {
@@ -133,11 +150,15 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 	model->indxCount = static_cast<uint32_t>(indxData.size() - model->indxStart);
 
 	//add shatter indices to the end of indxData
-	for (const auto* modelPiece : model->pieceObjects) {
+	for (size_t ordinal = 0; ordinal < model->pieceObjects.size(); ++ordinal) {
+		const auto* modelPiece = model->pieceObjects[ordinal];
 		if (!modelPiece->HasGeometryData())
 			continue;
 
 		const auto& mdlPcsShatIndcs = modelPiece->GetShatterIndicesVec();
+#ifdef RECOIL_METAL4_LIVE_SCENE
+		const size_t nativeShatterFirst = indxData.size();
+#endif
 
 		indxData.insert(indxData.end(), mdlPcsShatIndcs.begin(), mdlPcsShatIndcs.end()); //append
 
@@ -145,6 +166,14 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 		const auto begIdx = endIdx - mdlPcsShatIndcs.size();
 
 		std::for_each(begIdx, endIdx, [offset = modelPiece->vertIndex](uint32_t& indx) { indx += offset; }); // add per piece vertex offset to indices
+#ifdef RECOIL_METAL4_LIVE_SCENE
+		// Authoritative range from the actual append, including all preceding
+		// normal indices and every previous piece's shatter variations.
+		nativeShatterRanges.Stage({model, modelPiece, model->id, ordinal},
+			nativeShatterFirst, modelPiece->vertIndex, modelPiece->GetVerticesVec().size(),
+			mdlPcsShatIndcs,
+			std::span<const uint32_t>(indxData).subspan(nativeShatterFirst, mdlPcsShatIndcs.size()));
+#endif
 	}
 }
 
@@ -226,6 +255,9 @@ void S3DModelVAO::UploadVBOs()
 			}
 			publication->vertices.push_back(out);
 		}
+		// Pair the shatter ranges with exactly this immutable upload owner.
+		// The existing shadow publication and consumer remain unchanged.
+		nativeShatterRanges.Publish(publication, std::span<const uint32_t>(indxData), vertData.size());
 		nativeLegacyShadowGeometry = std::move(publication);
 	}
 #endif
@@ -257,6 +289,9 @@ void S3DModelVAO::Init()
 void S3DModelVAO::Kill()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	nativeShatterRanges.Reset();
+#endif
 	instance = nullptr;
 }
 

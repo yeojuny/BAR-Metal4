@@ -15,3 +15,7 @@ v1.11.0 publishes frozen candidate204 engine changes, available source-map origi
 ## v1.11.2
 
 The release uses the Native 220 lineage with verified display and startup defaults, and BARbarIAn from its pinned upstream commit. The engine, lobby, game overlay and dependency licenses remain with their original sources. See `UPSTREAM-CONTRIBUTIONS.json` for contributor credit and `RELEASE-SOURCE-PINS.json` for the exact build and package identities. The earlier October and v1.11.0 source descriptions above refer to their original releases.
+
+## v1.11.71 official-data fresh install
+
+No whole game, modified map, or four stock Recoil base media archives are republished. See distribution/official-content-recipe/SOURCE-RECONSTRUCTION.md, source-omitted-assets.json and LOBBY-MEDIA-NOTICES.txt. The exact upstream resource files are acquired directly on the user/build machine and verified; the original music is unchanged, with noncommercial/no-derivatives attribution.

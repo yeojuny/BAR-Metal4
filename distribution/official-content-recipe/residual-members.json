@@ -1,0 +1,222 @@
+{
+  "patchSHA256": "8a1e7f3cd20e980ee937976b2a2230ea8cd1ed205b8ff41c90b335c1c1717d46",
+  "rows": [
+    {
+      "path": "effects/genericshellexplosion.lua",
+      "officialObject": "1789f7c3224cc8dc993185c555de3c48",
+      "candidateObject": "8af607f056b3e71d18c5e040606121e8",
+      "rawSHA256": "4e709a9379bbc3081a458d613ade7516e3ceae483617a38833b3104d83109d11",
+      "size": 135248
+    },
+    {
+      "path": "luarules/configs/barb/stable/config/build_chain_leg_naval_balance.json",
+      "officialObject": null,
+      "candidateObject": "4478b330cc87244149f2b7d97e2c08db",
+      "rawSHA256": "9440d9d9a03db5fce5507bfe0dba8c33d31e368b6f48488ce45e5814c32da126",
+      "size": 1308
+    },
+    {
+      "path": "luarules/configs/barb/stable/config/hard/build_chain_leg.json",
+      "officialObject": "8aae3d69ed2fe59f83fae61f64601ad8",
+      "candidateObject": "3b387e7aa50d7a51d0ec759b4ee8a0d7",
+      "rawSHA256": "0e840af9d385badf1a86913aabea42798aa28f59e3a4cb834fcc80e2d3a85cf7",
+      "size": 7991
+    },
+    {
+      "path": "luarules/configs/barb/stable/config/hard/factory_scav_units.json",
+      "officialObject": null,
+      "candidateObject": "50197763882313e16c5a2ad5a7a8fa7a",
+      "rawSHA256": "f4f836056a63333392b86ac1aa886a20c1bbcb7ae2d3af353e0f173c1eb7394d",
+      "size": 238
+    },
+    {
+      "path": "luarules/configs/barb/stable/config/hard_aggressive/build_chain_leg.json",
+      "officialObject": "8aae3d69ed2fe59f83fae61f64601ad8",
+      "candidateObject": "3b387e7aa50d7a51d0ec759b4ee8a0d7",
+      "rawSHA256": "0e840af9d385badf1a86913aabea42798aa28f59e3a4cb834fcc80e2d3a85cf7",
+      "size": 7991
+    },
+    {
+      "path": "luarules/configs/barb/stable/config/hard_aggressive/factory_scav_units.json",
+      "officialObject": null,
+      "candidateObject": "50197763882313e16c5a2ad5a7a8fa7a",
+      "rawSHA256": "f4f836056a63333392b86ac1aa886a20c1bbcb7ae2d3af353e0f173c1eb7394d",
+      "size": 238
+    },
+    {
+      "path": "luarules/configs/barb/stable/script/common.as",
+      "officialObject": "996b75c836120b82a844af36df960d62",
+      "candidateObject": "1a6d861c058958e4c8bb5d18db09bc4f",
+      "rawSHA256": "ef75d862a1e4e047fa715f87adf8f714ed85fa3e4349905c8064a29153375562",
+      "size": 7518
+    },
+    {
+      "path": "units/armbuildings/landfactories/armhaap.lua",
+      "officialObject": "f935c7b29bb9cf7238f39f4e02d6259e",
+      "candidateObject": "187cf13b4beaced41acb948cd397ab06",
+      "rawSHA256": "c0d7a0f390f60e242ec805ccd0d1a49dd0df67f99e6be3ccd9a7587b47d21b17",
+      "size": 2720
+    },
+    {
+      "path": "units/armbuildings/landutil/armgate.lua",
+      "officialObject": "22d106aa6696d7c4c2af5e645e2405d8",
+      "candidateObject": "fd2e246294214cf96ae42cedf28f0752",
+      "rawSHA256": "18c6528258ba8c850e8fbc244c90f778dab7e5e3b1446e23f8f62d6132832ee1",
+      "size": 3295
+    },
+    {
+      "path": "units/armbuildings/seadefence/armanavaldefturret.lua",
+      "officialObject": "2466b9ebc19d6562ed704fc1d5a0366a",
+      "candidateObject": "1ff8a5f412364abd897f755906ecd5d4",
+      "rawSHA256": "b8a99b962692f314c292c6921fac74d37e253bdfff50a06884663470cc79ee18",
+      "size": 4432
+    },
+    {
+      "path": "units/armbuildings/seafactories/armamsub.lua",
+      "officialObject": "5227f3deed74f6be58543388e6982829",
+      "candidateObject": "b26c807a10f67b0c007f50f701f721fc",
+      "rawSHA256": "39e2c51f2f31052d21337586738d1bc8ea872e637ade1e0ffc90ef52c76a11b8",
+      "size": 1981
+    },
+    {
+      "path": "units/armbuildings/seautil/armfgate.lua",
+      "officialObject": "b679cfcf1f1c0f2ccb14e056afd179a5",
+      "candidateObject": "72134676bb854f12e236b43b74d03ae9",
+      "rawSHA256": "1b4cd854c174c0cb5b96e8c0682bd3f2999bea5afffdcb9ab49f0bfe7a50118f",
+      "size": 3213
+    },
+    {
+      "path": "units/armcomcon.lua",
+      "officialObject": "f38ca28f5eb686b1510fff83f65cf256",
+      "candidateObject": "d3e7d3ce2bc259beb4f533f4062d691c",
+      "rawSHA256": "d573bd2b6280899ecb363d226d5b788efcfcdaf37bf87175dd05ed4a6ee4a2ae",
+      "size": 7034
+    },
+    {
+      "path": "units/corbuildings/landdefenceoffence/corjuno.lua",
+      "officialObject": "78cbbe721d4992ba4b25fe5930a53d5b",
+      "candidateObject": "005853cd612848948bed193b17094dc3",
+      "rawSHA256": "f4574d57a36db279a7bbc57a89035a5dd630cd449535a8aa5c66766eba53ec05",
+      "size": 3954
+    },
+    {
+      "path": "units/corbuildings/landfactories/leghaap.lua",
+      "officialObject": "221554b6a324b8555fa670ee944f842d",
+      "candidateObject": "d91c0e3833bcca69fafa89b82642e214",
+      "rawSHA256": "98dcac0c9ca703c1a6e8449a0897c019b4b7ed9a4a9764dec13258d8e7efc909",
+      "size": 2570
+    },
+    {
+      "path": "units/corbuildings/landutil/corgate.lua",
+      "officialObject": "e063acf5f6dd2fc01989b6a0a36b4fd2",
+      "candidateObject": "11212bfd2303f81a0c4535dc26de9002",
+      "rawSHA256": "6c824d7acc9700890f4c1bcafad4708ff41c4dcdf3f76abe2a5df04b1410e772",
+      "size": 3292
+    },
+    {
+      "path": "units/corbuildings/seadefence/coranavaldefturret.lua",
+      "officialObject": "8676c0d3450848a4cd94149615de6ed8",
+      "candidateObject": "65eeec086555e4c9b67184cb13cc6c71",
+      "rawSHA256": "30750588d94a33335997a8f0c16e0e7adec888352fb1db08ce9c3bd0371c4259",
+      "size": 4102
+    },
+    {
+      "path": "units/corbuildings/seafactories/corhasy.lua",
+      "officialObject": "25e5448ec206debd92140944a9e36eb3",
+      "candidateObject": "1713fb6cfd5f9f416edf07b9593adf14",
+      "rawSHA256": "a7091f9cd9c71cb07cfe7775a23ad7af42a833177be1caaf25b976b753833d4d",
+      "size": 2415
+    },
+    {
+      "path": "units/corbuildings/seautil/corfgate.lua",
+      "officialObject": "8c335307e41efb28abaa45ce36af7aa9",
+      "candidateObject": "7793400c0ec424d99d1319b61b088b13",
+      "rawSHA256": "58f46d5d381107ce35223386a6c445ab8901f15c190053a7dd490b0158e24c11",
+      "size": 3215
+    },
+    {
+      "path": "units/corcomcon.lua",
+      "officialObject": "2bf6a9764a0c1430071c3e19cf6103b0",
+      "candidateObject": "651ecbd1bc871a21b6093180d0254d09",
+      "rawSHA256": "c2803a14e055faaf2d7c8f6e1bce7a54eafc260b2f832801872f5baabf92197c",
+      "size": 6979
+    },
+    {
+      "path": "units/legion/bots/t2 bots/legshot.lua",
+      "officialObject": "3396849dddaf78430ebdcdfe2b9cd511",
+      "candidateObject": "d408fe17a0d5b0648bf9bf7ba674f05f",
+      "rawSHA256": "ebb79338a937c38a0f14006ce18259d4bf1b35510d29c1be46e80b14b6f12ca1",
+      "size": 3176
+    },
+    {
+      "path": "units/legion/defenses/legbombard.lua",
+      "officialObject": "5fe00c011389599ac0755e09836a71d4",
+      "candidateObject": "5768d997742f5a144ea6c0875dee6ff8",
+      "rawSHA256": "b0a5c0d1ba90a945467eb71cf0d2ad0327c75790f2df2113c358d87a41ed9394",
+      "size": 4497
+    },
+    {
+      "path": "units/legion/defenses/leggatet3.lua",
+      "officialObject": "fa1cae6c1fe9a622aebae651b3e5497b",
+      "candidateObject": "fadcdc1b32f333ab3c855b8ab9b5223d",
+      "rawSHA256": "3b664a00d89a3e4d7c7a2459aee8c567f7e4671bd0852e34d57af3ad47163bc1",
+      "size": 3324
+    },
+    {
+      "path": "units/legion/defenses/leglrpc.lua",
+      "officialObject": "58c1a432e5e7f9b075ee39b587827fa7",
+      "candidateObject": "5fd18ea38e5fb469c47e0ced643e5e05",
+      "rawSHA256": "51c9e58d601a91a6dbb8d25e92156a32e72c5f2c2223e475c411db53dd84569c",
+      "size": 4119
+    },
+    {
+      "path": "units/legion/defenses/legstarfall.lua",
+      "officialObject": "7c07516a6bd9d9c54a1cea4c90af962f",
+      "candidateObject": "855d8add550de80d216005c6e6d4891a",
+      "rawSHA256": "b4996d66906f3fc1dc1cfcb27ff4be87a90cbab598429722861199a75d5739e1",
+      "size": 4731
+    },
+    {
+      "path": "units/legion/other/commanders/legcomt2def.lua",
+      "officialObject": "ce786b0dd29354017a78e341465724ed",
+      "candidateObject": "7879a9894a12a47cfe9a388802d1d143",
+      "rawSHA256": "9963dc823b0a5b3595db61ab3534b5a681f81c7abbcdb194c8ee022894a71c6f",
+      "size": 8805
+    },
+    {
+      "path": "units/legion/seadefenses/t2/leganavaldefturret.lua",
+      "officialObject": "09ef67b01fd0f7b85083789fd78b9fe6",
+      "candidateObject": "6f29688301ea8b22a5fa3a6e178e214a",
+      "rawSHA256": "b27efd7c0504d70d54faf39d16f5bc538bb7cb01cb78de6c49a8a200b686c112",
+      "size": 4432
+    },
+    {
+      "path": "units/legion/ships/t2/leganavyantiswarm.lua",
+      "officialObject": "f9c162e4750441e2fa7ac012c18cb0ec",
+      "candidateObject": "84b89b9e57fbc819a1ea60ab0c1ab6b2",
+      "rawSHA256": "f1c4a79475df1122e53f83301f3137a823392215933fe1af560d62d78e20ab3a",
+      "size": 4737
+    },
+    {
+      "path": "units/legion/utilities/legdeflector.lua",
+      "officialObject": "94c99527974c40a50fb207813d099e7c",
+      "candidateObject": "ca9414b624d9961d6f64b5ef66bbc980",
+      "rawSHA256": "c92f4477121b69ef660d57484a8fe62e55ee486bbe7c4823e38d2b823a8c4ec3",
+      "size": 3253
+    },
+    {
+      "path": "units/legion/utilities/legjuno.lua",
+      "officialObject": "3ecdeb628eab287c1b55c42aa82579b4",
+      "candidateObject": "fb16dcf4c60df8ae1e40f71d1a51c8c8",
+      "rawSHA256": "8245559da7ff3b4d192c5a96116d6b90a40dc6139b4f9bb1aa15b6add7f2a954",
+      "size": 3827
+    },
+    {
+      "path": "units/other/ceg_test_projectile.lua",
+      "officialObject": "da923dea1cd2e30235c6939b493fa3f2",
+      "candidateObject": "b25f9ae3a5a51bef9c82e592416869f2",
+      "rawSHA256": "98b77901388038f2b23b9c33df067cd89ab1f759e676f53a6a0aab88a28acb5f",
+      "size": 3650
+    }
+  ]
+}

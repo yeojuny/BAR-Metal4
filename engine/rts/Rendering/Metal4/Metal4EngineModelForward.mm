@@ -6,6 +6,7 @@
 #include "Metal4ModelUpload146.h"
 #include "Metal4RetiredArguments.h"
 #include "Rendering/Backend/NativeUITextureHistory.h"
+#include "Rendering/Backend/NativeVisibleShatterSource.h"
 #include "Rendering/Backend/NativeLegacyMaterialData.h"
 #include "Metal4CUSSource.h"
 #include "Metal4NativeEffectState.h"
@@ -29,13 +30,13 @@ MTLBlendOperation Equation(ScreenBlendEquation x){switch(x){case ScreenBlendEqua
 struct PreparedEngineModelForward::Impl {
  std::unique_ptr<model176::Probe> setterProbe176;
  ModelUploadOwners146 uniformOwners;RetiredArgumentOwners argumentOwners;
- struct Piece{EngineDeferredPieceBuffers geometry;__strong id<MTL4ArgumentTable> table=nil;};
+ struct Piece{EngineDeferredPieceBuffers geometry;__strong id<MTL4ArgumentTable> table=nil;size_t byteOffset=0,byteLength=0;};
  struct Draw{
   uint64_t sequence=0;std::optional<effectstate::Raster> raster;NativeWorldDrawState state;
   std::vector<Piece> pieces;std::array<CUSSourceImage,6> images;
   __strong id<MTLRenderPipelineState> pipeline=nil;__strong id<MTLDepthStencilState> depth=nil;
  };
- std::shared_ptr<const NativeEngineModelPhase> source;std::vector<Draw> draws;
+ std::shared_ptr<const NativeEngineModelPhase> source;std::shared_ptr<const NativeVisibleShatterFrame> visible;std::vector<Draw> draws;
  TerrainOwnerRoster firstOwners;
  std::vector<const CUSSourceImage*> inspection160;std::vector<id<MTLTexture>> sampledRoots160;
  uint64_t indexedDraws160=0;bool inspectionReady160=false;
@@ -88,7 +89,7 @@ void PreparedEngineModelForward::EncodeOrderedDraw(size_t i,id<MTL4RenderCommand
   if(cull)[encoder setCullMode:d.state.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack];
   if(wire)[encoder setTriangleFillMode:MTLTriangleFillModeLines];
   for(const auto& image:d.images)if(image.requireReadable)image.requireReadable();
-  for(const auto& piece:d.pieces){[encoder setArgumentTable:piece.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];[encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32 indexBuffer:piece.geometry.indices.gpuAddress indexBufferLength:piece.geometry.indices.length];}
+  for(const auto& piece:d.pieces){[encoder setArgumentTable:piece.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];[encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32 indexBuffer:piece.geometry.indices.gpuAddress+piece.byteOffset indexBufferLength:piece.byteLength?piece.byteLength:piece.geometry.indices.length];}
   if(impl->setterProbe176)impl->setterProbe176->Draw(model176::Cull|model176::Fill,(cull?model176::Cull:0u)|(wire?model176::Fill:0u),d.pieces.size());
  }else if(impl->setterProbe176){++impl->setterProbe176->skipped;}
  ++impl->encoded;
@@ -97,6 +98,33 @@ void PreparedEngineModelForward::FinishOrderedDraws(){Require(impl->dependencies
 void PreparedEngineModelForward::DidComplete(){Require(impl->finished&&!impl->completed,"Original forward retirement preceded its real submission");for(const auto& [d,i]:impl->firstOwners){const auto& image=impl->draws[d].images[i];if(image.didComplete)image.didComplete();}impl->completed=true;if(impl->setterProbe176)impl->setterProbe176->Report();}
 struct EngineModelForwardGPU::Impl {
  ModelUploadPool146 uniformPool;RetiredArguments argumentPool;bool reported146=false;
+ // One immutable global upload epoch. Replacement never overwrites older
+ // storage: prepared draws and the actual RuntimeLease pin it until retirement.
+ NativeShatterRanges::Snapshot shatterPublication;
+ const Runtime* shatterContext=nullptr;
+ __strong id<MTLDevice> shatterDevice=nil;
+ EngineDeferredPieceBuffers shatterGeometry;
+ EngineDeferredPieceBuffers ShatterGeometry(RuntimeLease& lease,const NativeVisibleShatterDraw& draw) {
+  const auto& pub=draw.geometry.publication;
+  Require(pub&&pub->source&&pub->generation,"Visible shatter missing its original upload publication");
+  const auto& source=*pub->source;
+  Require(NativeVisibleShatterOwnsRange(draw.geometry,draw.identity,draw.sourcePiece),
+   "Visible shatter original piece identity and global upload range disagree");
+  Require(source.vertices.size()&&source.indices.size()&&source.vertices.size()<=SIZE_MAX/sizeof(WorldModelVertex)&&
+   source.indices.size()<=SIZE_MAX/sizeof(uint32_t),"Visible shatter original global geometry exceeds address space");
+  static_assert(sizeof(WorldModelVertex)==76,"Visible shatter original vertex format differs");
+  if(shatterPublication.get()!=pub.get()||shatterContext!=lease.ContextIdentity()||shatterDevice!=lease.Device()){
+   const size_t vb=source.vertices.size()*sizeof(WorldModelVertex),ib=source.indices.size()*sizeof(uint32_t);
+   Require(vb<=lease.Device().maxBufferLength&&ib<=lease.Device().maxBufferLength,"Visible shatter original global geometry exceeds Metal buffer limit");
+   EngineDeferredPieceBuffers fresh;
+   fresh.vertices=[lease.Device()newBufferWithBytes:source.vertices.data() length:vb options:MTLResourceStorageModeShared];
+   fresh.indices=[lease.Device()newBufferWithBytes:source.indices.data() length:ib options:MTLResourceStorageModeShared];
+   Require(fresh.vertices&&fresh.indices,"Cannot allocate visible shatter original immutable global geometry");
+   shatterPublication=pub;shatterContext=lease.ContextIdentity();shatterDevice=lease.Device();shatterGeometry=std::move(fresh);
+  }
+  auto mesh=shatterGeometry;mesh.indexCount=draw.geometry.count;return mesh;
+ }
+
  struct Original {
   bool modern=false,shadows=false;
   std::map<uint32_t,id<MTLLibrary>> libraries;
@@ -155,16 +183,39 @@ std::shared_ptr<const void> EngineModelForwardGPU::CompileOriginalProgram(Runtim
 }
 std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::Prepare(RuntimeLease& lease,std::shared_ptr<const NativeEngineModelPhase> source,
  const CUSSourceTarget& target,const EngineDeferredGeometryProvider& geometry,const CUSSourceImageProvider& images,bool validation,double& ms){
- Require(source&&source->engineObserved&&source->legacyObserved&&geometry&&images,"Original forward source or common resource owners are missing");
- Require(source->legacyExecution&&source->legacyExecution->Matches(*source,false),"Original legacy Lua material bin still requires its actual native shader/state consumer");
+ return PrepareInternal(lease,std::move(source),{},target,geometry,images,validation,ms);
+}
+std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::PrepareVisibleShatters(RuntimeLease& lease,
+ std::shared_ptr<const NativeVisibleShatterFrame> visible,const CUSSourceTarget& target,const CUSSourceImageProvider& images,
+ bool validation,double& ms){
+ Require(visible&&visible->admitted&&visible->phase,"Visible shatter original source not admitted");
+ auto source=visible->phase;
+ return PrepareInternal(lease,std::move(source),std::move(visible),target,{},images,validation,ms);
+}
+std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::PrepareInternal(RuntimeLease& lease,
+ std::shared_ptr<const NativeEngineModelPhase> source,std::shared_ptr<const NativeVisibleShatterFrame> visible,
+ const CUSSourceTarget& target,const EngineDeferredGeometryProvider& geometry,const CUSSourceImageProvider& images,bool validation,double& ms){
+ Require(source&&source->engineObserved&&source->legacyObserved&&(visible||geometry)&&images,"Original forward source or common resource owners are missing");
+ if(visible){
+  Require(visible->phase==source&&visible->sourceDrawFrame==source->sourceDrawFrame&&
+   visible->reflection==source->drawReflection&&visible->refraction==source->drawRefraction&&
+   !source->legacyExecution&&source->afterLua.empty()&&source->legacyBins.empty()&&
+   source->beforeLua.size()==visible->draws.size()&&!source->alpha,"Visible shatter source is not its exact original legacy projectile phase");
+ }else Require(source->legacyExecution&&source->legacyExecution->Matches(*source,false),"Original legacy Lua material bin still requires its actual native shader/state consumer");
  Require(source->viewCamera.clipDepth!=ClipDepthConvention::Unsupported,"Original forward clip convention is unobserved");
  Require(target.width&&target.height&&target.logicalWidth&&target.logicalHeight&&(target.samples>=1&&target.samples<=32&&[lease.Device() supportsTextureSampleCount:target.samples])&&target.colors[0]!=MTLPixelFormatInvalid&&target.depth==MTLPixelFormatDepth32Float,"Original forward requires its real one-color/D32F target");
  Require(std::all_of(target.colors.begin()+1,target.colors.end(),[](auto f){return f==MTLPixelFormatInvalid;}),"Original forward target accidentally aliases MRT attachments");
- auto out=std::shared_ptr<PreparedEngineModelForward>(new PreparedEngineModelForward);auto& p=*out->impl;p.source=std::move(source);p.setterProbe176=model176::Probe::Create(p.source->sourceDrawFrame,"engine_forward");
+ auto out=std::shared_ptr<PreparedEngineModelForward>(new PreparedEngineModelForward);auto& p=*out->impl;p.source=std::move(source);p.visible=std::move(visible);p.setterProbe176=model176::Probe::Create(p.source->sourceDrawFrame,"engine_forward");
  impl->uniformPool.BeginBatch(lease);impl->argumentPool.BeginBatch(lease);ModelUploadArena146 uniformArena(impl->uniformPool,p.uniformOwners);
  std::map<const WorldModel*,std::vector<EngineDeferredPieceBuffers>> sharedGeometry;
  std::map<const NativeModelLightFrame*,id<MTLBuffer>> sharedLights;__strong id<MTLBuffer> modernLights=nil;
  for(const auto* list:{&p.source->beforeLua,&p.source->afterLua})for(const auto& sd:*list){
+  const NativeVisibleShatterDraw* shard=p.visible?&p.visible->draws.at(p.draws.size()):nullptr;
+  if(shard)Require(sd.object&&sd.object->owner==NativeEngineModelOwner::ProjectileShatter&&
+   sd.object->world==shard->transform&&sd.sourceModelView==shard->transform&&sd.object->team==shard->team&&
+   sd.object->textureBin==shard->textureBin&&sd.object->modelType==shard->slot.modelType&&
+   sd.shader==NativeEngineModelShader::Legacy&&!sd.sourceWorld.cullEnabled&&!sd.sourceSurface.blend.enabled,
+   "Visible shatter retained original transform/material/primitive state differs");
   ValidateNativeEngineModelDraw(sd);auto& original=impl->RequireOriginal(sd);const auto& object=*sd.object;const bool modern=sd.shader==NativeEngineModelShader::GL4;
   Require(sd.raster.observed&&sd.raster.viewport,"Original forward source raster is missing");const auto& viewport=*sd.raster.viewport;
   Require(viewport.width<=uint32_t(INT32_MAX)&&viewport.height<=uint32_t(INT32_MAX),"Original forward viewport exceeds GLsizei");
@@ -203,14 +254,28 @@ std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::Prepare(Runti
   }else{
    if(!modernLights){const std::array<uint32_t,4> noLoop{};modernLights=[lease.Device()newBufferWithBytes:noLoop.data() length:sizeof(noLoop) options:MTLResourceStorageModeShared];Require(modernLights,"Cannot allocate original GL4 no-light-loop header");lease.AddAllocation(modernLights);}lights=modernLights;
   }
-  auto [it,inserted]=sharedGeometry.try_emplace(object.model.get());if(inserted)it->second=geometry(lease,object.model);Require(it->second.size()==object.pieces.size(),"Original forward shared piece slots differ");
-  for(size_t piece=0;piece<object.pieces.size();++piece){const auto& mesh=it->second[piece];if((!modern&&!object.pieces[piece].visible)||!mesh.indexCount)continue;
+  std::vector<EngineDeferredPieceBuffers>* meshes=nullptr;
+  if(!shard){auto [it,inserted]=sharedGeometry.try_emplace(object.model.get());if(inserted)it->second=geometry(lease,object.model);Require(it->second.size()==object.pieces.size(),"Original forward shared piece slots differ");meshes=&it->second;}
+  else Require(shard->sourcePiece<object.pieces.size()&&object.pieces[shard->sourcePiece].visible&&
+   std::count_if(object.pieces.begin(),object.pieces.end(),[](const auto& pose){return pose.visible;})==1,
+   "Visible shatter must contain only its exact source piece");
+  for(size_t piece=0;piece<object.pieces.size();++piece){
+   if(shard&&piece!=shard->sourcePiece)continue;
+   const auto mesh=shard?impl->ShatterGeometry(lease,*shard):(*meshes)[piece];
+   if((!modern&&!object.pieces[piece].visible)||!mesh.indexCount)continue;
+   size_t byteOffset=0,byteLength=0;
+   if(shard){
+    const auto range=NativeVisibleShatterByteRange(shard->geometry.first,shard->geometry.count,
+     shard->geometry.publication->source->indices.size(),mesh.indices.length);
+    Require(range&&range->count==mesh.indexCount,"Visible shatter exact global index draw range is out of bounds");
+    byteOffset=range->offset;byteLength=range->length;
+   }
    Require(mesh.vertices&&mesh.indices&&mesh.indices.length>=size_t(mesh.indexCount)*4,"Original forward shared geometry is incomplete");lease.AddAllocation(mesh.vertices);lease.AddAllocation(mesh.indices);
    Uniform u=common;engineoriginal::PieceUniform(u,sd,piece);auto uniforms=uniformArena.Copy(lease,&u,sizeof(u));
    auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=3;descriptor.maxTextureBindCount=9;descriptor.maxSamplerStateBindCount=6;descriptor.initializeBindings=YES;
    auto table=impl->argumentPool.Acquire(lease,descriptor,p.argumentOwners,nullptr);Require(table,"Cannot allocate original forward argument table");[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:uniforms.Address() atIndex:1];[table setAddress:lights.gpuAddress atIndex:2];
    for(unsigned slot=0;slot<6;++slot){const auto& image=draw.images[slot];if(!image.texture)continue;unsigned texture=slot<2?(image.depthImage?slot+2:slot):slot==2?4:slot==3?(image.depthImage?6:5):slot+3;[table setTexture:image.texture.gpuResourceID atIndex:texture];[table setSamplerState:image.sampler.gpuResourceID atIndex:slot];}
-   draw.pieces.push_back({mesh,table});
+   draw.pieces.push_back({mesh,table,byteOffset,byteLength});
   }
   p.draws.push_back(std::move(draw));
  }

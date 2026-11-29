@@ -778,10 +778,10 @@ bool CInitScript::Init()
 	asIScriptModule* mod = script->GetEngine()->GetModule(CScriptManager::mainName.c_str());
 	int r = mod->SetDefaultNamespace("Main"); ASSERT(r >= 0);
 	mainInfo.update = script->GetFunc(mod, "void AiUpdate()");
-	mainInfo.luaMessage = script->GetFunc(mod, "void AiLuaMessage(const string& in)");
-	mainInfo.receiveMessage = script->GetFunc(mod, "void AiMessage(const string& in, int)");
-	mainInfo.unitFinished = script->GetFunc(mod, "void AiUnitFinished(CCircuitUnit@)");
-	mainInfo.unitDestroyed = script->GetFunc(mod, "void AiUnitDestroyed(CCircuitUnit@)");
+	mainInfo.luaMessage = script->GetOptionalFunc(mod, "AiLuaMessage", "void AiLuaMessage(const string& in)");
+	mainInfo.receiveMessage = script->GetOptionalFunc(mod, "AiMessage", "void AiMessage(const string& in, int)");
+	mainInfo.unitFinished = script->GetOptionalFunc(mod, "AiUnitFinished", "void AiUnitFinished(CCircuitUnit@)");
+	mainInfo.unitDestroyed = script->GetOptionalFunc(mod, "AiUnitDestroyed", "void AiUnitDestroyed(CCircuitUnit@)");
 	asIScriptFunction* main = script->GetFunc(mod, "void AiMain()");
 	if (main == nullptr) {
 		return false;

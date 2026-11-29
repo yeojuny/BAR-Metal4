@@ -1,0 +1,71 @@
+--- a/luaui/barwidgets.lua
++++ b/luaui/barwidgets.lua
+@@ -515,6 +515,39 @@
+ 	zipOnlyFiles[filename:lower()] = name
+ end
+ 
++-- Shipped helper modules are imported by their owning widgets. They are not
++-- standalone widget entry points and must not execute in a second widget
++-- environment during discovery. Keep raw/user discovery and all unlisted
++-- widget validation unchanged (including genuine missing GetInfo errors).
++local gameWidgetLibraries = {
++	["luaui/rmlwidgets/gui_decal_placer/dp_preview_bake.lua"] = "105a7d391c4be43915cce0c4a432f2e3c954a3f6894fc9aa17a0ebf25a3261c2f3449545381248d0add2843e076514317f64998e3cbef877a2dad787dfac9f8f",
++	["luaui/rmlwidgets/gui_terraform_brush/env_presets.lua"] = "f4dc4586bee843ffdfdfafe909e9973f6bc631ef0d9f005cc837fe1a24ca58d8c9c0bff992652a74c0a9c8b63ff83670cf10a841f113afcae763146c92cd4be5",
++	["luaui/rmlwidgets/gui_terraform_brush/newmap_archetypes.lua"] = "f7577fbcb90684491a54ebb5a59ae2e79f955a0c9785bcfa901a80374f70f7924397bbcc8b19615b3aa7b830709fd8c4ffa3db4b6fbe2784e29a2be21e9e17e8",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_blockout.lua"] = "e17cd523d7ef70f74df9462b06079cb4e9685cdd9073d2be2712ff8c143e1c30bc9500ed036fe3743339a0516755e96dedea8efef58a6766e330123cbec88823",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_clone.lua"] = "24a2b7c12865b4e69bd97155dc84449ed4456fa49d694daf5b9b5236e317cb616f78b977a551f70e4b90cd8ee54ba1489664e3bebc8898381284ec26f645f885",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_decals.lua"] = "ef99a7204018660c5d7f0dc5ac7ffc35233d99994f4807e98fdbabb5474440b65b3d9255cee027ba0c3452fc01686a19d033e4f7906b005d3d483e5d09ee68ec",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_diffuse.lua"] = "1433e1aaf5250d07949e7ddea530ac8c47724312e72260e3e04e60860046572ea9e803eed2173aa5d1107a0a007013ba1af8313affbfa29ef2cc4e60c524eaf1",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_environment.lua"] = "53151b43eabdfe7cd8c3a9ba2372864bf0f17c9b86dafd15a992ae809171fd632936a440fb9cfe7d94065df6f08ed41821b60578a4d8afb3b604187910c122e7",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_features.lua"] = "979d2d4b0661b6ca14028b096f6ebe6b9aa7fe351881e383863d4b87ada6f8cf8ac8804ca4fe816840bee84690a2699f874179f02f2e4a037cab1c9a1ffc6cd2",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_grass.lua"] = "997f57843eb97ecf1027fe707c772bf15097e43f3b180181fb11102388f158d269100783a841c6ae2ec7cee59bd033320990ee01f1fda511dd563825ea44ea51",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_guide.lua"] = "78370dfa9d4cebc7283a78b76116e61974470839ffe933fd4224889b7fdff71bee8c78529edc5b18c24c9b55abb0990d367920030c5209686851ba8171530daa",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_lights.lua"] = "1cd5bf33eb92fec01f262dcbe6b3385400f83193cedc85828585802fba98cbc7d58381429b708e6eedbb523530d35032c0e1faffbdaddeaa72191dce59566360",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_map_library.lua"] = "5bcb78353fe6234a85b588ec11a755a228e022189d0febca66a27b974a51440234a65b0c97a23034025f008fad6af2f0cf1be941e730fb7e7506e01af1d25529",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_metal.lua"] = "33b709e3ba8dec6de39c90c5d0d0a6741e9ec55aab48589688a498021086b60031976d745e5b7819d0387139613f160bfc00fa79ea0c51d961e2947bef94637c",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_noise.lua"] = "46a0715c3b21cfd4e33b6749f3a3e5a0a30a141d9eb7480bdf55c6c4851a2cedce6124373ab265d811b7de111d5af39788df0e1906f41a0b71e7bb3886e5cd25",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_splat.lua"] = "7d034274c53b547b4a622543cf86497377b1b7e08a1e2b68ed64c09b52403bd7b072f9888fe8e5c10226cde26ed166f13dfc65a7a4dab155e24b00ac440fce61",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_startpos.lua"] = "066585bd31b03226042ad290ffb1e671318a50fa4f64eec59cefc477fba4a7f0cef0b54b4685a9cd41ee06f56f898d8b9a4c27692a60f4f08b483e0fa9e30b2f",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_strings.lua"] = "98acd4fa3b4788604eaffe2631313ea029914f4f32443f4cb83f8a22ec67a5426035c7cd83a18bb0984d37cd72140ac27d98b7e5bafe68a87968ae9c3e1ae145",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_surface.lua"] = "33f465a0196eb182eab646a53f3c611037781a67a3f2f8e637fa832f30317e529c895da77dda8dfcff7efb9cf66c22423163e7b5749ad0189edaca7820252a47",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_tileset.lua"] = "d9740070554fa6522e59e670b5d5e4cce7f5f196477de9e7c04f03a6f5f59574bb068bf9f833fc3f174ebe2a4977a01f75f6dccc80932a2cfdbde1bc78a90c9d",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_units.lua"] = "29cde8ab8f1bc9585a9207cfd6fcc564a39546a12c3571397eec01e82a68230488d95c807fb9441a76adca325cc466d9b21a97dc8871c2b273ec9e84b7264de0",
++	["luaui/rmlwidgets/gui_terraform_brush/tf_weather.lua"] = "1dfffb06a236ce2593973dfc623fb3738039867d82eb7d18c626041dbbde3e18a12657c311e8039146544ec76e18e8607711d106886ffb29fde065fbb3713f1f",
++	["luaui/rmlwidgets/gui_unit_library/blueprints.lua"] = "29ee697820a55c1f11520212384b46922b8b2353830dde95eb568f4d35a105aa39c11ad07141d933fdb1d43d56905ea6afec6fc24d9063be428da43099dde5e7",
++	["luaui/rmlwidgets/gui_unit_library/unit_catalogue.lua"] = "4dc0beff89aaf8fe7503a7b611b029238117d2302314e9bcca99838c818dde5b9d36753380409303f56171f523b6b9b5c204ddab2a4a8408b60532a02e98534f",
++	["luaui/widgets/cmd_terraform_brush_mapgen.lua"] = "b5fd634a7d7bf0c90d7f2c35dfcb255dc9db0ae82f3b45afab68ba7c06cc1a86ddc21ba9c31ae51ea9732ca9a9099b27a3212420711c2ae1cea8e4522d1bd20f",
++	["luaui/widgets/cmd_terraform_brush_png.lua"] = "538fcf3d00625f557cdee42fdd45d70166e32cb66efb4e2da4ba1e94f3550502c50f9f9cd44b7032334756840d0997fbf76e72f51aa0c3a32edbeb92173e1e39",
++}
++
+ local function loadWidgetFiles(folder, vfsMode)
+ 	local fromZip = vfsMode ~= vfsRaw
+ 	local widgetFiles = vfsDirList(folder, "*.lua", vfsMode)
+@@ -524,9 +557,14 @@
+ 	end
+ 
+ 	for _, file in ipairs(widgetFiles) do
+-		local gameName = not fromZip and zipOnlyFiles[(file:lower():gsub("\\", "/"))] ---@as boolean|string
+-
+-		if gameName then
++		local indexedPath = (file:lower():gsub("\\", "/"))
++		local gameName = not fromZip and zipOnlyFiles[indexedPath] ---@as boolean|string
++
++		local libraryIdentity = fromZip and gameWidgetLibraries[indexedPath]
++		local libraryText = libraryIdentity and vfsLoadFile(file, vfsMode)
++		if libraryText and VFS.CalculateHash(libraryText, 1) == libraryIdentity then
++			spEcho("Widget discovery: declared game library " .. file .. " (loaded by its owner)")
++		elseif gameName then
+ 			-- Not loaded at all, since loading runs its code before its name can be checked.
+ 			spEcho("Ignoring user copy: " .. file .. "  (the game provides " .. gameName .. ")")
+ 		else
+--- a/modinfo.lua
++++ b/modinfo.lua
+@@ -2,7 +2,7 @@
+ 	name = "Beyond All Reason",
+ 	description = "Beyond All Reason",
+ 	shortName = "BYAR", -- 'BAR' is used by original bar project still
+-	version = "test-31691-a617033-native220-official-logfix07-jammer9794",
++	version = "test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01",
+ 	mutator = "Local08 intent-restored source corrections",
+ 	game = "Beyond All Reason",
+ 	shortGame = "BYAR",

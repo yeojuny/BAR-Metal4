@@ -1,0 +1,30 @@
+{
+  "checkpoint": "dfb063dd2c297823a5b4b97effce4c4014dd26c9",
+  "officialPR": 9794,
+  "baseSDP": "711691d27b577726d52997e6c8666ba4",
+  "baseSDPSHA256": "c1822dcf8df397ee18949a28aea3706b697ebe946f499e51e7669ecdb3a4858b",
+  "newSDP": "0448a12896a3ae20b99ca3217fe0e02d",
+  "newSDPSHA256": "64eec28dbc5379f044995ff7ac1a2005995d4708f1d082477d29aae1275b2cca",
+  "gameVersion": "Beyond All Reason test-31691-a617033-native220-official-logfix07-jammer9794",
+  "changed_members": {
+    "luarules/gadgets/unit_jammed_fix.lua": {
+      "original_git_blob": "32fcf0a99c3284ffd13a0c596e8c248ec99a63eb",
+      "candidate_git_blob": "9b8af1d29117e2faa229a1f2c67757e4ceacc4dd",
+      "original_sha256": "f7c05a72a97679b4f4ddffb24665e889209cdafa7626ca75e6fa66c9591b685f",
+      "candidate_sha256": "bf6f3e953734721a1f65c744980e2c0e3127d997b819d6a7911f0a061001bc1b"
+    },
+    "modinfo.lua": {
+      "original_git_blob": "1fa483d3c43f54cd597095a7ba9a4da286f15974",
+      "candidate_git_blob": "497e41cb8996dca4affbbbd8b4a464b4db1a93a9",
+      "original_sha256": "f7020290484fe8b878eceefd4f4ad9fade61ae46dc08987e8fa5f27c2c29c3f8",
+      "candidate_sha256": "14b07c14e09d2c545af29b726c45cada59cab9cdbf536e1d02c5570b7c850557"
+    }
+  },
+  "status": "applied_verified_exact",
+  "gameplayChanges": [
+    "luarules/gadgets/unit_jammed_fix.lua"
+  ],
+  "identityOnly": [
+    "modinfo.lua"
+  ]
+}

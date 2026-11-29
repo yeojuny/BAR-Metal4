@@ -1,0 +1,1 @@
+Exact upstream BAR PR #9794 lifecycle backport. Source: private checkpoint dfb063dd2c297823a5b4b97effce4c4014dd26c9. The only gameplay change is unit_jammed_fix.lua; modinfo.lua receives a new content identity. Do not use this package in historical replays. See pins.json.
