@@ -94,6 +94,10 @@ if ($mode eq 'prepare') {
     # Exact official Rapid tag, official BAR master; do not inherit certificate bypass or repo overrides.
     local %ENV=%ENV; delete @ENV{qw(PRD_DISABLE_CERT_CHECK PRD_RAPID_USE_STREAMER PRD_HTTP_SEARCH_URL)};
     $ENV{PRD_RAPID_REPO_MASTER}=$master;
+    # Match the official BAR lobby transport defaults. This downloader's
+    # literal "false" selects verified HTTPS pool-object downloads.
+    $ENV{PRD_RAPID_USE_STREAMER}='false';
+    $ENV{PRD_HTTP_SEARCH_URL}='https://files-cdn.beyondallreason.dev/find';
     require_ok(-x $downloader,"Bundled downloader missing");
     print "BAR Metal4: downloading the pinned official BAR game. This can take several minutes.\n";
     run($downloader,'--filesystem-writepath',$assets,'--download-game',$tag);
