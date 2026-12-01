@@ -23,7 +23,7 @@ inline constexpr Entry entries[] = {
     {"luaui/widgets/gfx_guishader.lua", "LuaUI/NativeWidgets/gfx_guishader.lua", "9243d80f279a8b81c73ab2e69e315f555b39bcfc6a83e1387d42d176517928bc800c3ce2c0490eefb3bd564a45a83b29cd2a8cbd0c12044d43c451abab6af34b"},
     {"luaui/widgets/gui_pausescreen.lua", "LuaUI/NativeWidgets/gui_pausescreen.lua", "68f3565c57897e71f61b68439f41d1fd71b594eaf01cbf016fa6695a8c7ce044f26c5b79251cc9dbd6c46c25ef9147b6faff29a5d2900e1329a5f5809d5f3ab1"},
     {"luaui/widgets/gfx_deferred_rendering_gl4.lua", "LuaUI/NativeWidgets/gfx_deferred_rendering_gl4.lua", "95eb5c87efbecb39f2192330715bb6f0f664efc18c61adae4b57644903746c7ad43ccf8fb603167ea10b5f6e859d359897f2ccffc36f5e1b9af0e2affbe156dd"},
-    {"luaui/widgets/gui_options.lua", "LuaUI/NativeWidgets/gui_options.lua", "c89f7cb37dc95c39254e8800369180ced6e5627b94908f4f0763033d8ab17edd9af33eeb30a002b514e553e4e680d03cf5559b700f519c65b90e185711e9c625"},
+    {"luaui/widgets/gui_options.lua", "LuaUI/NativeWidgets/gui_options.lua", "702239c1ebf00817eab048bb52695f2313391a7f9981355458aab3089923f72353dca0e479806cb8c10c22eeffd7a6365657a7b79053fa895a512e34a3fbd4f6"},
     {"luaui/widgets/gui_gridmenu.lua", "LuaUI/NativeWidgets/gui_gridmenu.lua", "2adfb52eea62907ac08d12aa3931b3c1137cd0a3a4a64e977f61574c0a1e6a9428ae34e7e0fa4a69c05b28bf6f7ebee1ac88315e72bbfbd911faa6014a0264c4"},
     {"luaui/widgets/gui_info.lua", "LuaUI/NativeWidgets/gui_info.lua", "4feecff3684531f7111f4a4af5e42ba8828b037b99242a22807e0f385de33c4a4e47bf9f21c04f1ea7377667cdb8b62186e1fb4c9d46323a59af4daec348396f"},
     {"luaui/widgets/map_startbox.lua", "LuaUI/NativeWidgets/map_startbox.lua", "1e67d792b9a9d8cd4acfe1282d03603b54336535bdd4330be5e0097b5764225c99167280241087c50c1838dfb448b73a97c42e38486a5fb438ab40012ab116d4"},

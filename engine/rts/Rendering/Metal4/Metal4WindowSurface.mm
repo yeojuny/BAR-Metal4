@@ -46,7 +46,7 @@ uint32_t NativeExtent(CGFloat extent)
 
 struct Metal4WindowSurface::Impl {
 	Impl(SDL_Window* engineWindow, const Metal4SurfaceConfig& config, id<MTLDevice> suppliedDevice):
-		window(engineWindow), state(engineWindow != nullptr ? SDL_GetWindowID(engineWindow) : 0, config.renderWidth, config.renderHeight)
+		window(engineWindow), state(engineWindow != nullptr ? SDL_GetWindowID(engineWindow) : 0, config.renderWidth, config.renderHeight, config.renderAuthority)
 	{
 		MainThread();
 		Require(window != nullptr && state.Snapshot().windowID != 0, "Metal surface requires a live direct SDL3 engine window");
@@ -219,12 +219,12 @@ bool Metal4WindowSurface::CaptureRefreshUnchanged() const
  return impl->CaptureRefreshUnchanged();
 }
 
-bool Metal4WindowSurface::SetRenderSize(uint32_t widthPixels, uint32_t heightPixels)
+bool Metal4WindowSurface::SetRenderSize(uint32_t widthPixels, uint32_t heightPixels, scene::NativeRenderAuthority authority)
 {
 	MainThread();
 	Require(impl != nullptr, "Metal window surface is detached or moved from");
 	impl->RequireLive();
-	const bool changed = impl->state.SetRenderSize(widthPixels, heightPixels);
+	const bool changed = impl->state.SetRenderSize(widthPixels, heightPixels, authority);
 	impl->ApplyRenderSize();
 	return changed;
 }

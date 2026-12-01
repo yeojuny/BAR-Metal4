@@ -54,9 +54,25 @@ function M.configure(options, modes, displays, selectedDisplay, category)
 			retinaOption.description = "Render at the display's backing pixel resolution in Automatic fullscreen or borderless mode. Turning this off uses the logical window size within the render limit."
 			-- Geometry describes only the current window. A display change can arrive on the next refresh.
 			local geometry = selectedDisplay == appliedDisplay and selectedMode() == activeMode and Spring.GetNativeDisplayGeometry()
+			if #choices > 0 then resolution.options[1] = "Automatic" end
 			if #choices > 0 and geometry and ((geometry.backingWidth or 0) > 4096 or (geometry.backingHeight or 0) > 4096) then
-				resolution.options[1] = "Automatic (Retina unavailable)"
-				retinaOption.description = string.format("This display's %.0f × %.0f backing size exceeds the 4096 px limit. Automatic fits the logical window within the render limit and keeps your preference for other displays.", geometry.backingWidth, geometry.backingHeight)
+				local w, h = geometry.automaticRetinaWidth or 0, geometry.automaticRetinaHeight or 0
+				local noCustom = Spring.GetConfigInt("NativeFullscreenRenderWidth", 0) == 0
+					and Spring.GetConfigInt("NativeFullscreenRenderHeight", 0) == 0
+				if w > 0 and h > 0 and noCustom then
+					local native = w == geometry.backingWidth and h == geometry.backingHeight
+					resolution.options[1] = string.format("Automatic (%d × %d %s)", w, h, native and "Retina available" or "scaled Retina")
+					if native then
+						retinaOption.description = string.format("With Retina enabled, use this window’s actual %d × %d backing pixels.", w, h)
+					else
+						retinaOption.description = string.format("With Retina enabled, scale %d × %d backing to %d × %d within the automatic pixel, device and MSAA budget.", geometry.backingWidth, geometry.backingHeight, w, h)
+					end
+				elseif not noCustom then
+					retinaOption.description = "Choose Automatic in fullscreen to clear saved custom render pixels before using extended Retina."
+				else
+					resolution.options[1] = "Automatic (extended Retina unavailable)"
+					retinaOption.description = string.format("This window’s %d × %d backing does not fit the automatic device budget. The logical fallback and your Retina preference are preserved.", geometry.backingWidth, geometry.backingHeight)
+				end
 			end
 		end
 	end

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include "Metal4DisplayGeometry.h"
 #include <cstdint>
 #include "Rendering/Backend/NativeSourceFrameCredits.h"
 #include <stdexcept>
@@ -54,10 +55,10 @@ namespace rendering::scene {
 // Experimental main-thread bridge from the real engine lifecycle to native
 // world capture/presentation. The caller owns SDL video and the SDL_Window.
 // This does not establish LuaMenu, sound, or full gameplay capabilities.
-void Initialize(SDL_Window* window, uint32_t renderWidth, uint32_t renderHeight);
+void Initialize(SDL_Window* window, NativeRenderExtent render);
 // The engine's display policy owns these pixels; the surface never infers them
 // from Retina backing size. No-op before Initialize or for an unchanged extent.
-void SetRenderSize(uint32_t renderWidth, uint32_t renderHeight);
+void SetRenderSize(NativeRenderExtent render);
 void HandleEvent(const SDL_Event& event);
 // Actual window and chosen render pixels; backing scale never enters this map.
 // Hidden/zero-size windows retain their last observed logical extent for RTTs.

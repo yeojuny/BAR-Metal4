@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include "Metal4DisplayGeometry.h"
 #include <cstdint>
 #include <stdexcept>
 
@@ -41,9 +42,10 @@ struct Metal4SurfaceObservation {
 // render dimensions; only the owner's explicit pixel setter may change them.
 class Metal4SurfaceState {
 public:
-	Metal4SurfaceState(uint32_t windowID, uint32_t renderWidth, uint32_t renderHeight)
+	Metal4SurfaceState(uint32_t windowID, uint32_t renderWidth, uint32_t renderHeight,
+		scene::NativeRenderAuthority authority = scene::NativeRenderAuthority::Standard)
 	{
-		ValidateRenderSize(renderWidth, renderHeight);
+		ValidateRenderSize(renderWidth, renderHeight, authority);
 		state.windowID = windowID;
 		state.renderWidth = renderWidth;
 		state.renderHeight = renderHeight;
@@ -67,10 +69,11 @@ public:
 		return changed;
 	}
 
-	bool SetRenderSize(uint32_t width, uint32_t height)
+	bool SetRenderSize(uint32_t width, uint32_t height,
+		scene::NativeRenderAuthority authority = scene::NativeRenderAuthority::Standard)
 	{
 		RequireAttached();
-		ValidateRenderSize(width, height);
+		ValidateRenderSize(width, height, authority);
 		const bool changed = state.renderWidth != width || state.renderHeight != height;
 		state.renderWidth = width;
 		state.renderHeight = height;
@@ -96,9 +99,14 @@ public:
 	}
 
 private:
-	static void ValidateRenderSize(uint32_t width, uint32_t height)
+	static void ValidateRenderSize(uint32_t width, uint32_t height, scene::NativeRenderAuthority authority)
 	{
-		if (width == 0 || height == 0 || width > 4096 || height > 4096)
+		if (authority == scene::NativeRenderAuthority::BudgetedAutomaticRetina) {
+			if (!scene::WithinAutomaticRetinaEnvelope(width, height))
+				throw std::runtime_error("Metal surface automatic Retina extent exceeds its axis/pixel envelope");
+			return;
+		}
+		if (width == 0 || height == 0 || width > scene::LegacyMaxRenderDimension || height > scene::LegacyMaxRenderDimension)
 			throw std::runtime_error("Metal surface render size requires explicit pixels in 1..4096");
 	}
 

@@ -273,9 +273,9 @@ struct Session {
  int cpuReadFallback220=0; // 1 setup failed before publication; 2 disabled after failure.
  std::shared_ptr<NativeFrameCompletionMailbox> completionMailbox;
  std::shared_ptr<const NativeFrameBeginReceipt> lastFailedBeginReceipt;
-	explicit Session(SDL_Window* window, uint32_t width, uint32_t height)
+	explicit Session(SDL_Window* window, NativeRenderExtent render)
 		: requestedMSAA(globalRendering->msaaLevel)
-		, surface(AttachMetal4RendererSurface(window, MakeConfig(width, height)))
+		, surface(AttachMetal4RendererSurface(window, MakeConfig(render)))
 		, renderer(std::make_unique<Metal4WorldRenderer>(surface,requestedMSAA))
 		, loadingScreen(std::make_unique<Metal4ScreenPresenter>(surface,renderer->ActualMainSampling().samples)) {
 		RememberLogicalExtent();
@@ -507,11 +507,12 @@ struct Session {
 	std::shared_ptr<const NativeOpaqueModelFrame> opaqueSourcePending;
 	bool reportedFirstStartBoxWorld=false,reportedFirstStartBoxMiniMap=false;
 
-	static Metal4SurfaceConfig MakeConfig(uint32_t width, uint32_t height)
+	static Metal4SurfaceConfig MakeConfig(NativeRenderExtent render)
 	{
 		Metal4SurfaceConfig config;
-		config.renderWidth = width;
-		config.renderHeight = height;
+		config.renderWidth = render.width;
+		config.renderHeight = render.height;
+		config.renderAuthority = render.authority;
 		// The original DOF consumer reads the actual color attachment during
 		// ordinary play and actual copy-dependent source work.
 		config.framebufferOnly = false;
@@ -1020,13 +1021,13 @@ NativeSourceFrameCredits::Lease AcquireWorldFrameCredit(uint64_t draw){
  });
 }
 
-void Initialize(SDL_Window* window, uint32_t renderWidth, uint32_t renderHeight)
+void Initialize(SDL_Window* window, NativeRenderExtent render)
 {
 	if (session)
 		throw std::runtime_error("The experimental Metal4 scene is already attached");
 	// Publish only after successful construction, so failed initialization leaves
 	// Shutdown and the caller's window teardown safe and idempotent.
-	auto next = std::make_unique<Session>(window, renderWidth, renderHeight);
+	auto next = std::make_unique<Session>(window, render);
 	InitializeMetalInfoMaintenance();
 	session = std::move(next);
 	SetNativeGroundDecalImageProvider([](const std::string& path) {
@@ -1063,7 +1064,7 @@ void Initialize(SDL_Window* window, uint32_t renderWidth, uint32_t renderHeight)
 		return session->capture.CaptureModel(model);
 	});
 	LOG_L(L_WARNING, "[Metal4Scene] Experimental live scene: native world presentation and real SDL input; original graphics coverage and full gameplay acceptance remain incomplete");
-	LOG("[Metal4Scene] Render extent %ux%u pixels with logical window and input coordinates", renderWidth, renderHeight);
+	LOG("[Metal4Scene] Render extent %ux%u pixels with logical window and input coordinates", render.width, render.height);
 }
 
 void InitializeOriginalShadowPrograms()
@@ -1188,15 +1189,15 @@ std::shared_ptr<const NativeOpaqueModelFrame> CaptureOriginalOpaqueModels()
  }catch(...){recorder.EndWorldStage();throw;}
 }
 
-void SetRenderSize(uint32_t renderWidth, uint32_t renderHeight)
+void SetRenderSize(NativeRenderExtent render)
 {
 	if (!session) return;
 	const auto before = session->surface.Snapshot();
-	if (before.renderWidth == renderWidth && before.renderHeight == renderHeight) return;
+	if (before.renderWidth == render.width && before.renderHeight == render.height) return;
 	RequireRetiredGPUWork();
-	session->surface.SetRenderSize(renderWidth, renderHeight);
+	session->surface.SetRenderSize(render.width, render.height, render.authority);
 	LOG("[Metal4Scene] Render resize %ux%u -> %ux%u; previous GPU work retired",
-		before.renderWidth, before.renderHeight, renderWidth, renderHeight);
+		before.renderWidth, before.renderHeight, render.width, render.height);
 }
 
 NativeDisplayGeometry GetNativeDisplayGeometry()
@@ -1204,8 +1205,22 @@ NativeDisplayGeometry GetNativeDisplayGeometry()
 	if (!session || !Threading::IsMainThread()) return {};
 	const auto observed = session->surface.Snapshot();
 	if (!observed.attached) return {};
+	NativeRenderExtent forecast;
+	const NativeRenderExtent backing{observed.presentationBackingWidth, observed.presentationBackingHeight};
+	if (IsOversizedAutomaticBacking(backing.width, backing.height) && configHandler && globalRendering && globalRendering->sdlWindow) {
+		const int width = configHandler->GetInt("NativeFullscreenRenderWidth");
+		const int height = configHandler->GetInt("NativeFullscreenRenderHeight");
+		const auto flags = SDL_GetWindowFlags(globalRendering->sdlWindow);
+		const bool fullscreen = globalRendering->fullScreen && (flags & SDL_WINDOW_FULLSCREEN) != 0;
+		const bool borderless = globalRendering->borderless && (flags & SDL_WINDOW_BORDERLESS) != 0;
+		if (width == 0 && height == 0 && (fullscreen || borderless)) {
+			const auto selected = SelectNativeRenderExtent(observed.logicalWidth, observed.logicalHeight, fullscreen, borderless,
+				width, height, backing, DeviceAutomaticRetinaBudget(globalRendering->msaaLevel));
+			if (selected.authority == NativeRenderAuthority::BudgetedAutomaticRetina) forecast = selected;
+		}
+	}
 	return {true, observed.logicalWidth, observed.logicalHeight, observed.renderWidth, observed.renderHeight,
-		observed.presentationBackingWidth, observed.presentationBackingHeight};
+		backing.width, backing.height, forecast.width, forecast.height};
 }
 
 void HandleEvent(const SDL_Event& event)

@@ -1197,6 +1197,19 @@ Metal4WindowSurface AttachMetal4RendererSurface(SDL_Window* window, const Metal4
 	return Metal4WindowSurfaceNativeAccess::AttachWithDevice(window, SharedRuntime().Device(), config);
 }
 
+scene::NativeRetinaBudget scene::DeviceAutomaticRetinaBudget(int requestedSamples)
+{
+	MainThread();
+	const auto& runtime = SharedRuntime();
+	const auto capabilities = runtime.Capabilities();
+	// The shared runtime device does not change. Do not nudge resolution when
+	// available memory fluctuates mid-game, or remeasure on every UI frame.
+	static const auto recommended = runtime.Device().recommendedMaxWorkingSetSize;
+	static const auto maxBuffer = runtime.Device().maxBufferLength;
+	return scene::SelectAutomaticRetinaBudget(capabilities.directMetal4, capabilities.appleGPU,
+		capabilities.unifiedMemory, capabilities.maxTextureDimension2D, maxBuffer, recommended, requestedSamples);
+}
+
 bool Metal4RendererCanSafelyDetachSurface()
 {
 	return SharedRuntime().CanSafelyDetach();

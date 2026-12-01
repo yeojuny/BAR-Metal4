@@ -147,6 +147,8 @@ bool LuaUnsyncedRead::PushEntries(lua_State* L)
 		number("windowWidth", geometry.logicalWidth); number("windowHeight", geometry.logicalHeight);
 		number("renderWidth", geometry.renderWidth); number("renderHeight", geometry.renderHeight);
 		number("backingWidth", geometry.backingWidth); number("backingHeight", geometry.backingHeight);
+		number("automaticRetinaWidth", geometry.automaticRetinaWidth);
+		number("automaticRetinaHeight", geometry.automaticRetinaHeight);
 		number("viewWidth", globalRendering->viewSizeX); number("viewHeight", globalRendering->viewSizeY);
 		number("viewX", globalRendering->viewPosX); number("viewY", globalRendering->viewPosY);
 		number("mouseTopOffset", globalRendering->viewWindowOffsetY);

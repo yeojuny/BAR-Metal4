@@ -17,6 +17,7 @@ struct Metal4SurfaceConfig {
 	Metal4SurfacePixelFormat pixelFormat = Metal4SurfacePixelFormat::BGRA8Unorm;
 	bool displaySync = true;
 	bool framebufferOnly = true;
+	scene::NativeRenderAuthority renderAuthority = scene::NativeRenderAuthority::Standard;
 };
 
 struct Metal4SurfaceEventResult {
@@ -49,7 +50,8 @@ public:
 	bool Refresh();
 	// Main-thread observation only; never writes state or CAMetalLayer.
 	bool CaptureRefreshUnchanged() const;
-	bool SetRenderSize(uint32_t widthPixels, uint32_t heightPixels);
+	bool SetRenderSize(uint32_t widthPixels, uint32_t heightPixels,
+		scene::NativeRenderAuthority authority = scene::NativeRenderAuthority::Standard);
 	bool RequestClose();
 	Metal4SurfaceSnapshot Snapshot() const;
 	void Detach();

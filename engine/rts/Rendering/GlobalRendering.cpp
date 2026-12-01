@@ -132,12 +132,20 @@ rendering::scene::NativeRenderExtent WindowRenderExtent(const CGlobalRendering& 
 	const int width = configHandler->GetInt("NativeFullscreenRenderWidth");
 	const int height = configHandler->GetInt("NativeFullscreenRenderHeight");
 	rendering::scene::NativeRenderExtent backing{};
+	rendering::scene::NativeRetinaBudget budget;
 	if (configHandler->GetBool("NativeAutomaticRetina") && (window.borderless || (window.fullScreen && width == 0 && height == 0))) {
 		const auto size = recoil::mac::WindowBackingSize(window.sdlWindow);
 		backing = {uint32_t(size[0]), uint32_t(size[1])};
+		if (width == 0 && height == 0 && rendering::scene::IsOversizedAutomaticBacking(backing.width, backing.height)) {
+			const auto flags = SDL_GetWindowFlags(window.sdlWindow);
+			const bool actualFullscreen = window.fullScreen && (flags & SDL_WINDOW_FULLSCREEN) != 0;
+			const bool actualBorderless = window.borderless && (flags & SDL_WINDOW_BORDERLESS) != 0;
+			if (actualFullscreen || actualBorderless)
+				budget = rendering::scene::DeviceAutomaticRetinaBudget(window.msaaLevel);
+		}
 	}
 	return rendering::scene::SelectNativeRenderExtent(uint32_t(window.winSizeX), uint32_t(window.winSizeY),
-		window.fullScreen, window.borderless, width, height, backing);
+		window.fullScreen, window.borderless, width, height, backing, budget);
 }
 }
 CONFIG(bool, NativeAutomaticRetina).defaultValue(false).description("Use the current macOS window backing pixels at automatic fullscreen or borderless resolution.");
@@ -651,7 +659,7 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 		SetWindowAttributes(sdlWindow);
 		UpdateNativeWindowGeometry();
 		const auto render = WindowRenderExtent(*this);
-		rendering::scene::Initialize(sdlWindow, render.width, render.height);
+		rendering::scene::Initialize(sdlWindow, render);
 	} catch (...) {
 		rendering::scene::Shutdown();
 		SDL_DestroyWindow(sdlWindow);
@@ -1624,7 +1632,7 @@ void CGlobalRendering::UpdateWindow()
 		if (nativeRenderExtentPending.exchange(false, std::memory_order_relaxed) && sdlWindow &&
 			(SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MINIMIZED) == 0) {
 			const auto render = WindowRenderExtent(*this);
-			rendering::scene::SetRenderSize(render.width, render.height);
+			rendering::scene::SetRenderSize(render);
 		}
 #endif
 		return;
@@ -2153,7 +2161,7 @@ void CGlobalRendering::UpdateNativeWindowGeometry()
 	UpdateScreenMatrices();
 	const auto render = WindowRenderExtent(*this);
 	if ((SDL_GetWindowFlags(sdlWindow) & SDL_WINDOW_MINIMIZED) == 0)
-		rendering::scene::SetRenderSize(render.width, render.height);
+		rendering::scene::SetRenderSize(render);
 	LOG("[GR::%s] SDL logical window %dx%d, safe view %dx%d at %d,%d, mouseTopOffset=%d; native render %ux%u",
 		__func__, winSizeX, winSizeY, viewSizeX, viewSizeY, viewPosX, viewPosY, viewWindowOffsetY, render.width, render.height);
 }
