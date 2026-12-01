@@ -1,0 +1,23 @@
+{
+  "baseSHA256": "5ac794a004a8d3a60fd5a5455515c018828d1c29c5ecd2fbcb3bce948b50ea36",
+  "baselineSDP": "c01da4fc5d8da54d49fed89168cac647",
+  "entryCount": 18612,
+  "files": {
+    "pool/46/3af01aab28522f1b36089350bbfb65.gz": {
+      "crc32": 3446905479,
+      "member": "modinfo.lua",
+      "raw_md5": "463af01aab28522f1b36089350bbfb65",
+      "sha256": "46df2a2915e93625543ce224c86b2e81ced22b465871d500f82a06494f430312",
+      "size": 425
+    },
+    "pool/eb/be3205f5a00f7b12cad9b3fd9abdb4.gz": {
+      "crc32": 1279525920,
+      "member": "luarules/gadgets/gfx_raptor_scum_gl4.lua",
+      "raw_md5": "ebbe3205f5a00f7b12cad9b3fd9abdb4",
+      "sha256": "752c4abafd24e304aaee079da8a48bd8d6daf881bb8f3dbb358b4cc971070524",
+      "size": 37564
+    }
+  },
+  "targetSDP": "34c7f8003d28697b4414f5e2726c6bc9",
+  "targetSHA256": "a6fb7ec819c89422ba44f9ed55ea7d6b2d9acf26ca776b42c4a5e85731f6eca9"
+}

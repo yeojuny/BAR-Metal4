@@ -1,0 +1,88 @@
+--- a/luarules/gadgets/gfx_raptor_scum_gl4.lua
++++ b/luarules/gadgets/gfx_raptor_scum_gl4.lua
+@@ -620,7 +620,7 @@
+ 	end
+ 
+ 	local function initGL4(shaderConfig, DPATname)
+-		if gl.CreateShader == nil then
++		if not (gl.CreateShader and gl.GetVBO and gl.GetVAO) then
+ 			headless = true
+ 			return
+ 		end
+@@ -670,7 +670,14 @@
+ 		scumVBO.vertexVBO = planeVBO
+ 		scumVBO.indexVBO = planeIndexVBO
+ 
+-		scumVBO.VAO = InstanceVBOTable.makeVAOandAttach(scumVBO.vertexVBO, scumVBO.instanceVBO, scumVBO.indexVBO)
++		if planeVBO and planeIndexVBO then
++			scumVBO.VAO = InstanceVBOTable.makeVAOandAttach(planeVBO, scumVBO.instanceVBO, planeIndexVBO)
++		end
++		if not scumVBO.VAO then
++			goodbye("Failed to create scum plane VAO")
++			return
++		end
++		return true
+ 	end
+ 
+ 	local scumRemoveQueue = {} -- maps gameframes to list of scums that will be removed
+@@ -799,6 +806,7 @@
+ 			posy = posy or Spring.GetGroundHeight(posx, posz)
+ 			scum = {
+ 				posx = posx,
++				posy = posy,
+ 				posz = posz,
+ 				radius = radius,
+ 				spawnframe = gf,
+@@ -844,7 +852,7 @@
+ 		end
+ 
+ 		--Spring.Echo(scumID, growthrate, radius, gf)
+-		if not headless then
++		if scumVBO then
+ 			pushElementInstance(
+ 				scumVBO, -- push into this Instance VBO Table
+ 				{
+@@ -877,6 +885,7 @@
+ 
+ 	local lastoverlapframe = 0
+ 	local function UpdateScumOverlaps()
++		if not scumVBO then return 0, 0 end
+ 		local overlapped = {} -- keys are scumID, value is that its either overlapped or not.
+ 		local scumRadii = {} -- keys are scumID, value is current radius
+ 
+@@ -931,7 +940,7 @@
+ 	local usestencil = false
+ 
+ 	function gadget:DrawWorldPreUnit()
+-		if headless then
++		if headless or not scumVBO or not scumVBO.VAO then
+ 			return
+ 		end
+ 		if debugmode then
+@@ -1015,7 +1024,7 @@
+ 			numscums = numscums - 1
+ 		end
+ 		UpdateBins(instanceID, true)
+-		if scumVBO.instanceIDtoIndex[instanceID] and not headless then
++		if scumVBO and scumVBO.instanceIDtoIndex[instanceID] then
+ 			popElementInstance(scumVBO, instanceID)
+ 		end
+ 	end
+@@ -1121,7 +1130,7 @@
+ 	end
+ 
+ 	function gadget:Initialize()
+-		initGL4(shaderConfig, "scum")
++		if not initGL4(shaderConfig, "scum") and not headless then return end
+ 
+ 		gadgetHandler:AddSyncAction("ScumCreated", HandleScumCreated)
+ 		gadgetHandler:AddSyncAction("ScumRemoved", HandleScumRemoved)
+@@ -1137,7 +1146,7 @@
+ 		gadgetHandler:RemoveSyncAction("ScumCreated")
+ 		gadgetHandler:RemoveSyncAction("ScumRemoved")
+ 
+-		gadgetHandler:RemoveChatAction("scumhighrestextures", ScumTextures)
++		gadgetHandler:RemoveChatAction("scumtextures", ScumTextures)
+ 		gadgetHandler:RemoveChatAction("scumreloadshader", ScumReloadShader)
+ 		gadgetHandler:RemoveChatAction("scumstats", ScumStats)
+ 		gadgetHandler:RemoveChatAction("scumdraw", ScumDrawToggle)

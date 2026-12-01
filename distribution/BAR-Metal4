@@ -242,6 +242,10 @@ if ! /usr/bin/perl "$recipe/prepare-official-engine-base.pl" prepare "$BAR_ASSET
   /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare Recoil base resources" message "Check your internet connection and the official-content-prepare.log in BAR-Metal4 Application Support logs; try again."' >/dev/null 2>&1 || true
   exit 1
 fi
+if ! /usr/bin/perl "$resources/prepare-raptor-content.pl" "$BAR_ASSETS_PATH" "$resources/raptor-content-delta" >>"$prepare_log" 2>&1; then
+  /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare the Raptor update" message "Existing game content was preserved. Check the official-content-prepare.log and retry."' >/dev/null 2>&1 || true
+  exit 1
+fi
 if [ "${1:-}" = "--prepare-content-only" ]; then
   exit 0
 fi

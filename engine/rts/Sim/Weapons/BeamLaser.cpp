@@ -345,7 +345,8 @@ void CBeamLaser::FireInternal(float3 curDir)
 		if (!weaponDef->waterweapon) {
 			// terminate beam at water surface if necessary
 			if ((curDir.y < 0.0f) && ((curPos.y + curDir.y * beamLength) <= 0.0f)) {
-				beamLength = curPos.y / -curDir.y;
+				// A muzzle already below water has no forward air segment.
+				beamLength = std::max(curPos.y / -curDir.y, 0.0f);
 
 				hitUnit = nullptr;
 				hitFeature = nullptr;
