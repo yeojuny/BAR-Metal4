@@ -2,7 +2,7 @@
 
 This packet is for investigating where the measured throughput gap arises. It includes the stock comparisons, the failed locked-display diagnostic controls, the unlocked collector OFF/ON runs, both command-buffer traces, and the follow-up CPU, wait, GPU-stage and resource-lineage studies. The test was on one Mac on November 5, 2026 Pacific. It predates the separate local Native 233 benchmark.
 
-[English feedback-wait analysis](FEEDBACK-ANALYSIS.md) · [Archived original comparison record](original/README.md) · [Data inventory and hashes](DATA-MANIFEST.json) · [Independent review questions](REVIEW.md)
+[English feedback-wait analysis](FEEDBACK-ANALYSIS.md) · [English translation of the original comparison](COMPARISON-EN.md) · [Data inventory and hashes](DATA-MANIFEST.json) · [Independent review questions](REVIEW.md)
 
 ## What ran
 
