@@ -1,5 +1,9 @@
 # Experimental native Metal4 app
 
+[Current English installation instructions](../README.md#install-the-current-downloadable-build)
+
+> The rest of this page describes the historical pre-performance package, not the current Homebrew app or data installer.
+
 Requires Apple Silicon and macOS 27 or newer; the requesting user's other Mac runs 27.2. Install using the cask command in the README. Existing source-only formula remains for contributors.
 
 The cask installs `BAR Metal4.app`, a relocatable launcher containing the unchanged pre-performance BAR lobby and engine. The separate `bar-metal4-content` formula supplies the exact local26 game SDP and required pool objects plus the local07 test map. First launch copies content into the app's own writable state. It does not ship a developer account, credentials, saved settings, logs, replays, shader cache or the subsequent performance campaign.
