@@ -10,6 +10,7 @@
 #include "MapInfo.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/Backend/NativeMapTexturePublication.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingBatch.h"
 #endif
 #include "MetalMap.h"
 #include "Rendering/Env/MapRendering.h"
@@ -504,9 +505,23 @@ void CReadMap::UpdateDraw(bool firstCall)
 
 	const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	{
+		using Batch = rendering::NativeTerrainShadingBatch;
+		const bool allow = Batch::Enabled();
+		const auto* smf = allow ? dynamic_cast<const CSMFReadMap*>(this) : nullptr;
+		Batch shadeBatch(smf, unsigned(N), allow);
+		for (int i = 0; i < N; ++i) {
+			shadeBatch.Next(unsigned(i));
+			UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
+		}
+		shadeBatch.SealBeforeCallbacks();
+	} // End the exact writer scope before callbacks can read StandardShading.
+#else
 	for (int i = 0; i < N; i++) {
 		UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
 	};
+#endif
 	UpdateHeightMapUnsyncedPost();
 
 	for (int i = 0; i < N; i++) {

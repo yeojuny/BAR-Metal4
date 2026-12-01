@@ -4,6 +4,7 @@
 #include "Rendering/Backend/NativeTextureContext.h"
 #include "Rendering/Backend/NativeUITextureHistory.h"
 #include "Rendering/EngineBridge/NativeTerrainImagePublication.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingBatch.h"
 #include "Rendering/Backend/WorldFrameData.h"
 #include <optional>
 #include <stdexcept>
@@ -618,6 +619,9 @@ void CSMFReadMap::UpdateHeightMapUnsynced(const SRectangle& update)
 	UpdateHeightMapTexture(update);
 	UpdateHeightBoundsUnsynced(update);
 	UpdateFaceNormalsUnsynced(update);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	rendering::NativeTerrainShadingBatch::ExactWriter shadingWriter(this);
+#endif
 	UpdateVisNormalsAndShadingTexture(update);
 }
 

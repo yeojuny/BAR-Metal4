@@ -3,6 +3,8 @@
 #include "Metal4MiniMapNative.h"
 #include "Rendering/EngineBridge/NativeTerrainImagePublication.h"
 #include <array>
+#include <cstdlib>
+#include <vector>
 #include <optional>
 #include <new>
 
@@ -13,15 +15,25 @@ struct Resource final:NativeTerrainShadingResource {
 	uint64_t context=0,storage=0,revision=0;
 	bool validation=false;
 	mutable std::shared_ptr<PreparedMiniMap> plan;
+	mutable std::vector<std::shared_ptr<PreparedMiniMap>> prefix;
 	mutable std::shared_ptr<const Resource> prior;
 	mutable std::shared_ptr<const NativeTerrainShadingBacking> priorSource;
 	mutable uint64_t preparedSubmission=0,encodingSubmission=0,encodedSubmission=0;
 	mutable bool completed=false;
 };
+// Another lease can hold an encoded, not-yet-completed named image. Use the
+// runtime's normal retirement (including real event and feedback), never
+// mutate the prior image or mark the work complete here.
+void RetireForeignShadingIfPending(RuntimeLease& lease,const Resource& r,uint64_t submission)
+{
+	if(!r.completed&&r.encodingSubmission&&r.encodingSubmission!=submission&&lease.PreparingWhilePending())
+		lease.RetirePreviousSubmission();
+}
 void Register(RuntimeLease& lease,const Resource& resource,uint64_t submission)
 {
 	Require(resource.texture&&submission,"Original shading version lacks its actual output/submission");
 	lease.AddAllocation(resource.texture);
+	RetireForeignShadingIfPending(lease,resource,submission);
 	if(resource.completed)return;
 	Require(!resource.encodingSubmission||resource.encodingSubmission==submission,
 		"Original shading version belongs to another unretired submission");
@@ -29,6 +41,7 @@ void Register(RuntimeLease& lease,const Resource& resource,uint64_t submission)
 	// plan can be re-registered; encoded work is retained and cannot be retried.
 	resource.preparedSubmission=submission;
 	Require(resource.plan!=nullptr,"Original shading version lost its pending producer");
+	for(auto& p:resource.prefix)p->RegisterInfoResources(lease);
 	resource.plan->RegisterInfoResources(lease);
 	if(resource.prior)Register(lease,*resource.prior,submission);
 }
@@ -36,7 +49,7 @@ std::shared_ptr<const Resource> Prepare(RuntimeLease& lease,MiniMapGPU& producer
 	const std::shared_ptr<const NativeTerrainShadingBacking>& source,uint64_t context,uint64_t submission,
 	bool validation,double& shaderMs)
 {
-	Require(source&&source->source&&source->source->heights&&source->originalReadMap&&source->originalProgram&&
+	Require(source&&bool(source->source)!=bool(source->partial)&&(source->partial||source->source->heights)&&source->originalReadMap&&source->originalProgram&&
 		source->storageGeneration&&source->contentVersion&&source->originalWriteRevision&&
 		source->content==NativeTextureContent::ProducerVersion,"Original shading version has no actual FBO write/input owner");
 	if(source->resource){
@@ -48,24 +61,74 @@ std::shared_ptr<const Resource> Prepare(RuntimeLease& lease,MiniMapGPU& producer
 	auto resource=std::make_shared<Resource>();resource->context=context;resource->storage=source->storageGeneration;
 	resource->validation=validation;
 	resource->revision=source->originalWriteRevision;resource->preparedSubmission=submission;
-	if(source->prior){
-		Require(source->prior->storageGeneration==source->storageGeneration&&source->prior->originalReadMap==source->originalReadMap&&
-			source->prior->originalWriteRevision+1==source->originalWriteRevision,
-			"Original partial shading lost its immediately preceding image version");
-		resource->priorSource=source->prior;
-		resource->prior=Prepare(lease,producer,resource->priorSource,context,submission,validation,shaderMs);
-	}
-	const auto& heights=*source->source->heights;
-	Require(heights.width&&heights.height&&heights.width<=lease.Capabilities().maxTextureDimension2D&&
-		heights.height<=lease.Capabilities().maxTextureDimension2D,"Original shading allocation exceeds actual device extent");
+	const auto width=source->partial?source->partial->heights.fullWidth:source->source->heights->width;
+	const auto height=source->partial?source->partial->heights.fullHeight:source->source->heights->height;
+
+ // Delayed, unpublished intermediate versions are recipes, not GPU images.
+ // Do not update their resource/completion state: an independently held alias
+ // can still resolve its exact older image, even later in this same lease.
+ std::vector<const NativeTerrainShadingBacking*> inOrder;
+ const auto full=[&](const NativeTerrainShadingBacking& node) {
+  return node.writtenRect==std::array<int32_t,4>{0,0,int32_t(width),int32_t(height)};
+ };
+ const auto sameOwner=[&](const NativeTerrainShadingBacking& n) {
+  return n.storageGeneration==source->storageGeneration&&n.originalReadMap==source->originalReadMap&&
+   n.originalProgram==source->originalProgram&&n.contentVersion&&n.originalWriteRevision&&
+   n.content==NativeTextureContent::ProducerVersion&&bool(n.source)!=bool(n.partial)&&(!n.source||n.source->heights)&&
+   (n.partial?n.partial->heights.fullWidth:n.source->heights->width)==width&&
+   (n.partial?n.partial->heights.fullHeight:n.source->heights->height)==height;
+ };
+ const char* compact=std::getenv("BAR_NATIVE_TERRAIN_SHADING_FLAT_PROBE");
+ if(compact&&std::string_view(compact)=="1") {
+  const auto* at=source.get();
+  bool valid=false;
+  for(unsigned steps=0;steps<4096;++steps){
+   if(full(*at)){valid=true;break;}
+   // Intermediate full-source allocations are intentionally not coalesced
+   // until stock ownership and its input-cache behavior have been audited.
+   if(!at->partial||!at->prior)break;
+   const auto* p=at->prior.get();
+   if(!sameOwner(*p)||p->originalWriteRevision+1!=at->originalWriteRevision)break;
+   if(p->resource) {
+    auto anchor=std::dynamic_pointer_cast<const Resource>(p->resource);
+    if(anchor)RetireForeignShadingIfPending(lease,*anchor,submission);
+    if(!anchor||!anchor->completed||anchor->context!=context||anchor->storage!=p->storageGeneration||
+        anchor->revision!=p->originalWriteRevision||anchor->validation!=validation)break;
+    resource->priorSource=at->prior;
+    resource->prior=std::move(anchor);
+    Register(lease,*resource->prior,submission);
+    valid=true;break;
+   }
+   inOrder.push_back(p);at=p;
+  }
+  if(!valid)inOrder.clear();
+  else if(!inOrder.empty()||resource->prior||full(*source))goto got_basis;
+ }
+ if(source->prior){
+  Require(source->prior->storageGeneration==source->storageGeneration&&source->prior->originalReadMap==source->originalReadMap&&
+   source->prior->originalWriteRevision+1==source->originalWriteRevision,
+   "Original partial shading lost its immediately preceding image version");
+  resource->priorSource=source->prior;
+  resource->prior=Prepare(lease,producer,resource->priorSource,context,submission,validation,shaderMs);
+ }
+got_basis:
+	Require(width&&height&&width<=lease.Capabilities().maxTextureDimension2D&&
+		height<=lease.Capabilities().maxTextureDimension2D,"Original shading allocation exceeds actual device extent");
 	auto descriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-		width:heights.width height:heights.height mipmapped:NO];
+		width:width height:height mipmapped:NO];
 	descriptor.storageMode=MTLStorageModePrivate;descriptor.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite|MTLTextureUsageRenderTarget;
 	resource->texture=[lease.Device() newTextureWithDescriptor:descriptor];
 	Require(resource->texture!=nil,"Cannot allocate retained original shading image version");lease.AddAllocation(resource->texture);
 	// The initial allocation remains undefined outside its actual first write.
 	// Subsequent versions inherit the previous output before this exact rect.
-	resource->plan=producer.PrepareShadingImage(lease,source->source,resource->texture,source->writtenRect,validation,shaderMs);
+	const auto write=[&](const NativeTerrainShadingBacking& n) {
+		return n.partial ?
+			producer.PrepareShadingPartial(lease,n.partial,resource->texture,n.writtenRect,validation,shaderMs) :
+			producer.PrepareShadingImage(lease,n.source,resource->texture,n.writtenRect,validation,shaderMs);
+	};
+	resource->prefix.reserve(inOrder.size());
+	for(auto i=inOrder.rbegin();i!=inOrder.rend();++i)resource->prefix.push_back(write(**i));
+	resource->plan=write(*source);
 	source->resource=resource;return resource;
 }
 void Readable(const Resource& resource,uint64_t submission)
@@ -92,6 +155,7 @@ void Encode(const Resource& resource,uint64_t submission,id<MTL4CommandBuffer> c
 		[encoder barrierAfterStages:MTLStageBlit beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];
 	}
 	Require(resource.plan!=nullptr,"Original partial shading has no actual write plan");
+	for(auto& p:resource.prefix)p->EncodeDependencies(command);
 	resource.plan->EncodeDependencies(command);resource.encodedSubmission=submission;
 }
 void Complete(const Resource& resource,const NativeTerrainShadingBacking& source,uint64_t submission)
@@ -99,9 +163,11 @@ void Complete(const Resource& resource,const NativeTerrainShadingBacking& source
 	if(resource.completed)return;
 	Require(resource.encodedSubmission==submission&&submission,"Original shading completion precedes its actual common write/retirement");
 	if(resource.prior){Require(resource.priorSource!=nullptr,"Original shading prior input lifetime was lost");Complete(*resource.prior,*resource.priorSource,submission);}
-	Require(resource.plan!=nullptr,"Original shading completion lost its producer owner");resource.plan->DidComplete();
+	Require(resource.plan!=nullptr,"Original shading completion lost its producer owner");
+	for(auto& p:resource.prefix)p->DidComplete();
+	resource.plan->DidComplete();
 	resource.completed=true;
-	source.RetirePrior();resource.prior.reset();resource.priorSource.reset();resource.plan.reset();
+	source.RetirePrior();resource.prior.reset();resource.priorSource.reset();resource.plan.reset();resource.prefix.clear();
 }
 struct Owner {
 	std::shared_ptr<const NativeCUSTextureObject> object;

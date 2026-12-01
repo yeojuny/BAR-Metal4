@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4SensorPreviewNative.h"
+#include "Metal4SensorPreviewBufferCache.h"
 #include "NativeSensorPreviewShaders.h"
 #include "NativeJammerPreviewShaders.h"
 #include "Metal4ScreenNative.h"
@@ -105,13 +106,13 @@ struct SensorPreviewGPU::Impl {
 	using Key=std::tuple<const Libraries*,NativeSensorPreviewProgramKind,unsigned,unsigned,MTLPixelFormat,unsigned,bool,uint64_t,bool>;
 	struct Pipeline {std::weak_ptr<const Libraries> owner;__strong id<MTLRenderPipelineState> value=nil;};
 	std::map<Key,Pipeline> pipelines;
-	struct Buffer {std::weak_ptr<const void> owner;__strong id<MTLBuffer> value=nil;};
-	std::unordered_map<const void*,Buffer> buffers;
+	SensorPreviewBufferCache<id<MTLBuffer>> buffers;
 	template<class T>id<MTLBuffer> Cached(RuntimeLease& lease,std::shared_ptr<const T> owner,const void* bytes,size_t size)
 	{
-		Require(bool(owner),"Original Preview bytes lost their immutable owner");auto& entry=buffers[owner.get()];
-		if(entry.owner.lock().get()!=owner.get())entry={owner,PreviewUpload(lease,bytes,size)};
-		Require(entry.value.length==size,"Original Preview immutable byte extent changed");lease.AddAllocation(entry.value);return entry.value;
+		Require(bool(owner),"Original Preview bytes lost their immutable owner");
+		auto value=buffers.Acquire(owner,[&]{return PreviewUpload(lease,bytes,size);});
+		Require(value.length==size,"Original Preview immutable byte extent changed");lease.AddAllocation(value);
+		return value;
 	}
 	std::shared_ptr<const Libraries> LibrariesFor(RuntimeLease& lease,const NativeSensorPreviewProgramSource& source,double& milliseconds)
 	{
@@ -179,7 +180,7 @@ struct SensorPreviewGPU::Impl {
 };
 SensorPreviewGPU::SensorPreviewGPU():impl(std::make_unique<Impl>()){}
 SensorPreviewGPU::~SensorPreviewGPU()=default;
-void SensorPreviewGPU::ClearResources(){impl->buffers.clear();impl->pipelines.clear();std::erase_if(impl->programs,[](const auto& x){return x.second.expired();});std::erase_if(impl->libraries,[](const auto& x){return x.second.expired();});}
+void SensorPreviewGPU::ClearResources(){impl->buffers.Clear();impl->pipelines.clear();std::erase_if(impl->programs,[](const auto& x){return x.second.expired();});std::erase_if(impl->libraries,[](const auto& x){return x.second.expired();});}
 std::shared_ptr<const NativeSensorPreviewProgramConsumer> SensorPreviewGPU::CompileOriginalStages(RuntimeLease& lease,const NativeSensorPreviewProgramSource& source,double& milliseconds)
 {
 	ValidateNativeSensorPreviewProgramSource(source);

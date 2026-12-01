@@ -180,6 +180,22 @@ export BAR_NATIVE_REMAINING_ROUTE_CENSUS='0'
 export BAR_NATIVE_RESIDENCY_FULL_TIMING='0'
 export BAR_NATIVE_SHADOW_TERRAIN_CACHE_COUNTERS='0'
 export BAR_NATIVE_WORLD_ENCODING176='0'
+# Keep the three parts of exact SMF terrain history ownership in one mode.
+# The stock-memory mode is for comparison/rollback of TERRAIN only. It does
+# not undo independent SensorPreview and S3O lifetime repairs.
+case "${BAR_METAL4_TERRAIN_MEMORY_MODE:-compact}" in
+  compact)
+    export BAR_NATIVE_TERRAIN_SHADING_CLIP=1
+    export BAR_NATIVE_TERRAIN_SHADING_STANDARD_DETACH=1
+    export BAR_NATIVE_TERRAIN_SHADING_FLAT_PROBE=1
+    ;;
+  stock)
+    export BAR_NATIVE_TERRAIN_SHADING_CLIP=0
+    export BAR_NATIVE_TERRAIN_SHADING_STANDARD_DETACH=0
+    export BAR_NATIVE_TERRAIN_SHADING_FLAT_PROBE=0
+    ;;
+  *) echo "BAR_METAL4_TERRAIN_MEMORY_MODE must be compact or stock" >&2; exit 2 ;;
+esac
 # The existing BEGIN diagnostic path continues to use one pending submission.
 if [ "${BAR_METAL4_HANDOFF_MODE:-prepare}" = begin ]; then
   export BAR_NATIVE_MAX_PENDING_GAME_FRAMES=1

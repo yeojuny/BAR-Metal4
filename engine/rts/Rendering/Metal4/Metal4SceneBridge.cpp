@@ -304,9 +304,9 @@ struct Session {
 		mapTextureSourceAttached=true;
 		NativeTerrainImagePublicationServices terrainImages;
 		terrainImages.resolveActualImage=[this](const std::string& path,bool reload){return capture.CaptureTextureSource(path,reload);};
-		terrainImages.captureShading=[this](const void* actualMap,uint64_t revision){
+		terrainImages.captureShading=[this](const void* actualMap,uint64_t revision,std::array<int32_t,4> rect,NativeTerrainShadingWriteOptions options){
 			if(!actualMap)throw std::runtime_error("Original SMF shading writer has no actual read-map owner");
-			return capture.CaptureTerrainShadingSource(*static_cast<const CSMFReadMap*>(actualMap),revision);
+			return capture.CaptureTerrainShadingSource(*static_cast<const CSMFReadMap*>(actualMap),revision,rect,options);
 		};
 		terrainImages.resolveBorrowed=[this](const void* owner,NativeTerrainImageRole role,uint32_t provenance){
 			return ResolveBorrowedTerrainImage(owner,role,provenance);

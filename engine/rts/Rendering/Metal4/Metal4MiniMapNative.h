@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+namespace rendering {struct NativeTerrainShadingPartialSource;}
 namespace rendering::metal4 {
 // Appended to the shared screen shader; uses that vertex/layout/clip contract.
 const char* MiniMapScreenShaderSource();
@@ -47,6 +48,9 @@ public:
 	// is shaded by the existing MiniMapShade program, with no base/info upload.
 	std::shared_ptr<PreparedMiniMap> PrepareShadingImage(RuntimeLease&,
 		std::shared_ptr<const NativeMiniMapBackground>,id<MTLTexture> destination,
+		std::array<int32_t,4> writtenRect,bool validation,double& shaderMs);
+	std::shared_ptr<PreparedMiniMap> PrepareShadingPartial(RuntimeLease&,
+		std::shared_ptr<const NativeTerrainShadingPartialSource>,id<MTLTexture> destination,
 		std::array<int32_t,4> writtenRect,bool validation,double& shaderMs);
 	// Shared global combiner producer. No shading/base upload or independent
 	// temporal history: caller supplies the real ordered RGB10A2 target.

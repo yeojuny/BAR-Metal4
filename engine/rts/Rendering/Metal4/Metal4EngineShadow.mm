@@ -11,6 +11,7 @@
 #include "NativeEngineShadowShaders.h"
 #include "NativeGenericShadowShaders.h"
 #include "Rendering/Backend/NativeGenericShadowData.h"
+#include <array>
 #include <map>
 #include <set>
 #include <algorithm>
@@ -19,7 +20,6 @@
 #include <cmath>
 #include <tuple>
 #include <string>
-#include <chrono>
 #include <cstdlib>
 #include <string_view>
 #include "System/Log/ILog.h"
@@ -54,14 +54,22 @@ bool CompactProjectileShadowRanges()
  }();
  return enabled;
 }
-
+bool DenseProjectileShadowRanges()
+{
+ static const bool enabled=[]{
+  const char* value=std::getenv("BAR_NATIVE_PROJECTILE_SHADOW_DENSE");
+  return value&&value[0]=='1'&&value[1]=='\0';
+ }();
+ return enabled;
+}
 class ProjectileShadowRangeCache {
 public:
  EngineDeferredPieceBuffers Acquire(id<MTLDevice> device,const std::shared_ptr<const NativeShadowPieceGeometry>& source,
-  uint32_t firstIndex,uint32_t indexCount)
+  uint32_t firstIndex,uint32_t indexCount,bool allowDense)
  {
+  ProjectileShadowRangeProbe probe;
   if(owner!=source||ownerDevice!=device){
-   entries.clear();cachedBytes=0;use=0;
+   entries.clear();negative.clear();cachedBytes=0;use=0;
    owner=source;ownerDevice=device;
   }
   const auto key=std::pair{firstIndex,indexCount};
@@ -69,19 +77,39 @@ public:
    entry->second.lastUse=++use;
    return entry->second.mesh;
   }
+  // Only immutable, fully validated range failures can enter this cache. The
+  // source/device reset above is the same identity gate as for positive hits.
+  // No Metal allocation, geometry token, or failed exception is kept here.
+  if(allowDense&&negative.contains(key))return {};
+
   const auto range=RebaseProjectileShadowRange(source->indices,firstIndex,indexCount,
-   source->vertices.size(),sizeof(WorldModelVertex),device.maxBufferLength);
-  if(!range)return {};
+    source->vertices.size(),sizeof(WorldModelVertex),device.maxBufferLength,allowDense?&probe:nullptr,allowDense);
+  if(!range){
+   if(allowDense&&(probe.path==ProjectileShadowRangePath::IndexBudget||probe.path==ProjectileShadowRangePath::VertexBudget)){
+    if(negative.size()<EntryLimit)negative.emplace(key);
+   }
+   return {};
+  }
 
   EngineDeferredPieceBuffers mesh;
-  mesh.vertices=Buffer(device,source->vertices.data()+range->firstVertex,
-   range->vertexCount*sizeof(WorldModelVertex),@"Compact projectile shadow vertices");
-  mesh.indices=Buffer(device,range->indices.data(),range->indices.size()*sizeof(uint32_t),
-   @"Compact projectile/shatter shadow indices");
+  const auto packedBytes=range->vertexCount*sizeof(WorldModelVertex);
+  {
+   if(range->sourceVertices.empty()){
+    mesh.vertices=Buffer(device,source->vertices.data()+range->firstVertex,
+     packedBytes,@"Compact projectile shadow vertices");
+   }else{
+    const auto packed=GatherProjectileShadowVertices(std::span<const WorldModelVertex>(source->vertices),*range);
+    mesh.vertices=Buffer(device,packed.data(),packedBytes,@"Compact projectile shadow vertices");
+   }
+   mesh.indices=Buffer(device,range->indices.data(),range->indices.size()*sizeof(uint32_t),
+    @"Compact projectile/shatter shadow indices");
+  }
   mesh.indexCount=indexCount;
   const auto vertexBytes=std::max(size_t(mesh.vertices.length),size_t(mesh.vertices.allocatedSize));
   const auto indexBytes=std::max(size_t(mesh.indices.length),size_t(mesh.indices.allocatedSize));
-  if(vertexBytes>ByteLimit||indexBytes>ByteLimit-vertexBytes)return mesh;
+  if(vertexBytes>ByteLimit||indexBytes>ByteLimit-vertexBytes){
+   return mesh;
+  }
   const auto bytes=vertexBytes+indexBytes;
   // Prepared draws and the lease own their immutable Metal allocations.
   // Eviction releases only the cache reference, even with work in flight.
@@ -98,8 +126,10 @@ public:
  }
 private:
  static constexpr size_t ByteLimit=16u*1024u*1024u,EntryLimit=512;
+ using Key=std::pair<uint32_t,uint32_t>;
  struct Entry {EngineDeferredPieceBuffers mesh;size_t bytes;uint64_t lastUse;};
- std::map<std::pair<uint32_t,uint32_t>,Entry> entries;
+ std::map<Key,Entry> entries;
+ std::set<Key> negative;
  std::shared_ptr<const NativeShadowPieceGeometry> owner;
  __strong id<MTLDevice> ownerDevice=nil;
  size_t cachedBytes=0;
@@ -427,7 +457,7 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::Prepare(RuntimeLease& lea
    uint32_t firstIndex=d.firstIndex;
    if(compact){
     if(cached.owner&&(cached.owner!=d.pieceGeometry||cached.buffers.vertices.device!=lease.Device()))cached={};
-    mesh=impl->projectileRanges.Acquire(lease.Device(),d.pieceGeometry,d.firstIndex,d.indexCount);
+    mesh=impl->projectileRanges.Acquire(lease.Device(),d.pieceGeometry,d.firstIndex,d.indexCount,DenseProjectileShadowRanges());
     if(mesh.vertices)firstIndex=0;
    }
    if(!mesh.vertices){
@@ -457,7 +487,8 @@ std::shared_ptr<PreparedEngineShadow> EngineShadowGPU::Prepare(RuntimeLease& lea
    NSError* error=nil;auto table=impl->argumentPool.AcquireShape(lease,2,2,1,result->impl->argumentOwners,&error);Require(table,"Cannot create original shadow argument table: "+Error(error));lease.Retain(table);[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:bytes.gpuAddress atIndex:1];
    if(draw.image.texture){[table setTexture:draw.image.texture.gpuResourceID atIndex:draw.image.depthImage?1:0];[table setSamplerState:draw.image.sampler.gpuResourceID atIndex:0];}draw.pieces.push_back({mesh,table});
   }result->impl->draws.push_back(std::move(draw));
- }return result;
+ }
+ return result;
 }
 std::shared_ptr<const ShadowTerrainPreparation> EngineShadowGPU::PrepareTerrainGeometry(std::shared_ptr<const NativeTerrainShadowFrame> source)
 {

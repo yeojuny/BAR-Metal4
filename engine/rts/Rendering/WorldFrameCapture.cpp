@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "WorldFrameCapture.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingInputs.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingLatest.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/Metal4/Metal4SceneBridge.h"
 #include "Rendering/Backend/NativeWaterGroundSourceData.h"
@@ -763,27 +765,47 @@ void WorldFrameCapture::Reset()
 	state = std::make_unique<State>();
 }
 
-std::shared_ptr<const NativeMiniMapBackground> WorldFrameCapture::CaptureTerrainShadingSource(
-	const CSMFReadMap& actualMap,std::uint64_t writeRevision)
+
+NativeTerrainShadingCapture WorldFrameCapture::CaptureTerrainShadingSource(
+	const CSMFReadMap& actualMap,std::uint64_t writeRevision,std::array<int32_t,4> rect,NativeTerrainShadingWriteOptions options)
 {
 	if(!writeRevision || !sunLighting || !waterRendering || !ISky::GetSky() || !ISky::GetSky()->GetLight())
 		throw content_error("Original SMF shading write lacks its actual source inputs");
-	// Use the explicit original owner: constructor-time writes may precede
-	// assignment of the global readMap. The same existing cache serves frames.
-	state->CacheTerrainHeights(&actualMap);
-	auto source=std::make_shared<NativeMiniMapBackground>();
-	source->sourceRevision=source->updateSerial=writeRevision;
-	source->squaresX=mapDims.mapx;source->squaresZ=mapDims.mapy;
-	source->paddedSquaresX=mapDims.pwr2mapx;source->paddedSquaresZ=mapDims.pwr2mapy;
-	source->base=actualMap.GetNativeMiniMapImage();source->heights=state->terrainHeights;
-	source->lighting.groundAmbient=CopyFour(sunLighting->groundAmbientColor);
-	source->lighting.groundDiffuse=CopyFour(sunLighting->groundDiffuseColor);
-	source->lighting.lightDirection=CopyFour(ISky::GetSky()->GetLight()->GetLightDir());
-	source->lighting.waterBase=CopyVector(waterRendering->baseColor);
-	source->lighting.waterAbsorb=CopyVector(waterRendering->absorb);
-	source->lighting.waterMinimum=CopyVector(waterRendering->minColor);
-	source->lighting.waterLevel=CGround::GetWaterPlaneLevel();
-	return source;
+ // Retain the actual original write's lighting, not a guessed final state.
+ const auto captureLighting=[&]{auto lighting=NativeMiniMapLighting{};
+ lighting.groundAmbient=CopyFour(sunLighting->groundAmbientColor);
+ lighting.groundDiffuse=CopyFour(sunLighting->groundDiffuseColor);
+ lighting.lightDirection=CopyFour(ISky::GetSky()->GetLight()->GetLightDir());
+ lighting.waterBase=CopyVector(waterRendering->baseColor);
+ lighting.waterAbsorb=CopyVector(waterRendering->absorb);
+ lighting.waterMinimum=CopyVector(waterRendering->minColor);
+ lighting.waterLevel=CGround::GetWaterPlaneLevel();return lighting;};
+ const auto w=uint32_t(mapDims.mapxp1),h=uint32_t(mapDims.mapyp1);
+ // Keep full validation on the first actual write and preserve the exact
+ // final complete standard view separately from the named write history.
+ const auto captureFull=[&]()->std::shared_ptr<const NativeMiniMapBackground>{
+  state->CacheTerrainHeights(&actualMap);
+  auto source=std::make_shared<NativeMiniMapBackground>();
+  source->sourceRevision=source->updateSerial=writeRevision;
+  source->squaresX=mapDims.mapx;source->squaresZ=mapDims.mapy;
+  source->paddedSquaresX=mapDims.pwr2mapx;source->paddedSquaresZ=mapDims.pwr2mapy;
+  source->base=actualMap.GetNativeMiniMapImage();source->heights=state->terrainHeights;
+  source->lighting=captureLighting();
+  return source;
+ };
+ auto full=(options.validateFull||options.keepLatest)?captureFull():nullptr;
+ if(options.allowClip&&w&&h&&uint64_t(w)*h<=std::numeric_limits<size_t>::max()/sizeof(float)){
+  const auto* p=full?full->heights->corners.data():actualMap.GetCornerHeightMapUnsynced();
+  if(p)if(auto patch=NativeTerrainShadingWindow::Capture(std::span<const float>(p,size_t(w)*h),w,h,rect)){
+   auto source=std::make_shared<NativeTerrainShadingPartialSource>();
+   source->writeRevision=writeRevision;source->heights=std::move(*patch);
+   source->base=full?full->base:actualMap.GetNativeMiniMapImage();
+   source->lighting=full?full->lighting:captureLighting();
+   return {std::move(full),std::move(source)};
+  }
+ }
+ if(!full)full=captureFull();
+ return {std::move(full),nullptr};
 }
 
 std::shared_ptr<const WorldTerrainHeights> WorldFrameCapture::PrepareMapHeights()

@@ -12,6 +12,8 @@ class CFeature;
 class CSMFReadMap;
 
 namespace rendering {
+struct NativeTerrainShadingCapture;
+struct NativeTerrainShadingWriteOptions;
 struct NativeEngineModelObject;
 struct NativeMiniMapBackground;
 
@@ -34,8 +36,9 @@ public:
 	std::shared_ptr<const NativeWorldEnvironmentFrame> PrepareEnvironmentBeforePreUnit();
 	std::shared_ptr<const WorldTerrainHeights> PrepareMapHeights();
 	// Actual SMF writer shares the existing height and texture source cache.
-	std::shared_ptr<const NativeMiniMapBackground> CaptureTerrainShadingSource(
-		const CSMFReadMap& actualSourceMap,std::uint64_t actualWriteRevision);
+	NativeTerrainShadingCapture CaptureTerrainShadingSource(
+		const CSMFReadMap& actualSourceMap,std::uint64_t actualWriteRevision,
+		std::array<int32_t,4> actualWriteRect,NativeTerrainShadingWriteOptions);
 	// Retain the already captured original color graph before choosing legacy
 	// consumers. Its alpha graph is attached at the unchanged later boundary.
 	WorldFrame Capture(NativeWaterScenePass pass = NativeWaterScenePass::Main,

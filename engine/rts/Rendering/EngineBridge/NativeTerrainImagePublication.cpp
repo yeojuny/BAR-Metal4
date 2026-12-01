@@ -1,5 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "NativeTerrainImagePublication.h"
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include "NativeTerrainShadingBatch.h"
+#endif
 #include "Rendering/Backend/NativeSMFTextureData.h"
 #include "Rendering/Backend/NativeUIRecorder.h"
 #include "Rendering/Backend/NativeMiniMapData.h"
@@ -196,20 +199,44 @@ void NativeTerrainImagePublication::ShadingWritten(const void* map,const Shader:
 		"Original SMF shading write rectangle differs from its actual target allocation");
 	Require(found->second.writeRevision<std::numeric_limits<uint64_t>::max(),"Original SMF shading content revision overflow");
 	const auto revision=found->second.writeRevision+1;
-	const auto source=services.captureShading(map,revision);
-	Require(source&&source->heights&&source->heights->width==object->allocation.width&&source->heights->height==object->allocation.height,
+	NativeTerrainShadingWriteOptions options;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	options=NativeTerrainShadingBatch::WriteOptions(map);
+#endif
+	auto inputs=services.captureShading(map,revision,rect,options);
+	const bool compact=bool(inputs.partial);
+	const bool full=inputs.full&&inputs.full->heights&&inputs.full->sourceRevision==revision&&
+		inputs.full->updateSerial==revision&&inputs.full->heights->width==object->allocation.width&&
+		inputs.full->heights->height==object->allocation.height;
+	const bool separateLatest=compact&&options.keepLatest;
+	Require((!inputs.full||full)&&(!options.keepLatest||full)&&(!options.validateFull||full)&&
+		(compact?(options.allowClip&&inputs.partial->writeRevision==revision&&inputs.partial->heights.ValidFor(rect)&&
+			inputs.partial->heights.fullWidth==object->allocation.width&&inputs.partial->heights.fullHeight==object->allocation.height):full),
 		"Original SMF shading write lacks its same actual retained height/input owner");
-	auto backing=std::make_shared<NativeTerrainShadingBacking>();backing->source=source;backing->originalReadMap=map;
+	auto backing=std::make_shared<NativeTerrainShadingBacking>();
+	if(!compact)backing->source=std::move(inputs.full);
+	backing->partial=std::move(inputs.partial);backing->originalReadMap=map;
 	backing->originalProgram=program;backing->originalWriteRevision=revision;backing->writtenRect=rect;backing->sourceDrawFrame=frame;
 	backing->prior=std::dynamic_pointer_cast<const NativeTerrainShadingBacking>(object->backing);
 	backing->storageGeneration=object->identity;backing->contentVersion=object->version+1;backing->content=NativeTextureContent::ProducerVersion;
 	// This is an actual FBO attachment write. It never binds the output as a sampler.
 	registry->PublishContent(object->name,{},std::move(backing));found->second.writeRevision=revision;
+	if(separateLatest)found->second.standardLatest.Publish(revision,std::move(inputs.full));
+	else if(!compact)found->second.standardLatest.Clear();
+	// An already captured full StandardShading view owns its immutable input.
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	NativeTerrainShadingBatch::Published(map,compact,!compact||separateLatest);
+#endif
 }
 std::shared_ptr<const NativeMiniMapBackground> NativeTerrainImagePublication::ShadingSource(const void* map) const
 {
 	Check();const auto found=slots.find(Key{map,NativeTerrainImageRole::Shading});if(found==slots.end())return {};
 	const auto backing=std::dynamic_pointer_cast<const NativeTerrainShadingBacking>(images.Lookup(found->second.source)->backing);
+	if(backing&&backing->partial){
+	  auto exact=found->second.standardLatest.Exact(backing->originalWriteRevision);
+	  Require(exact&&exact->heights,"StandardShading cannot read an intermediate compact SMF write before its exact batch seal");
+	  return exact;
+	}
 	return backing?backing->source:nullptr;
 }
 std::shared_ptr<const WorldTexture> NativeTerrainImagePublication::BitmapUploaded(const void* map,const void* originalTexture,NativeTerrainImageRole role,

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "NativeMicroThreeWitness.h"
 #include "Metal4MiniMapNative.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingInputs.h"
 #include "Metal4TransientUpload177.h"
 #include "Metal4CoverageCache178.h"
 #ifdef RECOIL_METAL4_LIVE_SCENE
@@ -118,7 +119,47 @@ fragment float4 MiniMapGameInfoFragment(InfoVarying in [[stage_in]],constant Inf
 }
 
 )MSL";
+const char* SHADERS_CLIP=R"MSL(
+#include <metal_stdlib>
+using namespace metal;
+struct ShadeUniform { float4 ambient,diffuse,light,waterBase,waterAbsorb,waterMinimum,parameters;uint4 writtenRect; };
+struct ShadeClipUniform { ShadeUniform shade;uint4 domain; }; // full dimensions, absolute clip origin
+float3 TerrainVertexClip(int2 point,texture2d<float,access::read> heights,uint4 domain) {
+ point=clamp(point,int2(0),int2(domain.xy));
+ const int2 local=point-int2(domain.zw);
+ const bool pointInMap=all(point<int2(domain.xy));
+ const bool sourceProven=all(local>=int2(0))&&all(local<int2(heights.get_width(),heights.get_height()));
+ float h=(pointInMap&&sourceProven)?heights.read(uint2(local)).r:0;
+ return float3(point.x*8,h,point.y*8);
+}
+kernel void MiniMapShadeClip(uint2 point [[thread_position_in_grid]],constant ShadeClipUniform& clip [[buffer(0)]],
+	texture2d<float,access::read> heights [[texture(0)]],texture2d<float,access::write> result [[texture(1)]]) {
+	constant ShadeUniform& u=clip.shade;
+	point+=u.writtenRect.xy;
+	if(any(point>=u.writtenRect.zw)||point.x>=result.get_width()||point.y>=result.get_height())return;
+	const int2 p=int2(point);const float3 center=TerrainVertexClip(p,heights,clip.domain);
+	const float3 bl=TerrainVertexClip(p+int2(-1,-1),heights,clip.domain)-center,bm=TerrainVertexClip(p+int2(0,-1),heights,clip.domain)-center;
+	const float3 br=TerrainVertexClip(p+int2(1,-1),heights,clip.domain)-center,ml=TerrainVertexClip(p+int2(-1,0),heights,clip.domain)-center;
+	const float3 mr=TerrainVertexClip(p+int2(1,0),heights,clip.domain)-center,tl=TerrainVertexClip(p+int2(-1,1),heights,clip.domain)-center;
+	const float3 tm=TerrainVertexClip(p+int2(0,1),heights,clip.domain)-center,tr=TerrainVertexClip(p+int2(1,1),heights,clip.domain)-center;
+	const float3 n=normalize(cross(tr,mr)+cross(mr,br)+cross(br,bm)+cross(bm,bl)+cross(bl,ml)+cross(ml,tl)+cross(tl,tm)+cross(tm,tr));
+	const float ndl=max(dot(n,u.light.xyz),0.f),h=center.y;
+	const float3 lighting=min((u.ambient.rgb+u.diffuse.rgb*ndl)*(210.f/255.f),float3(1));
+	float4 output=float4(lighting,1);
+	if(h<u.parameters.x) {
+		const float depth=u.parameters.x-h;
+		const float3 water=clamp(u.waterBase.rgb-u.waterAbsorb.rgb*clamp(depth,0.f,1024.f),u.waterMinimum.rgb,float3(1));
+		const float intensity=min((ndl+.2f)*2.f,1.f);
+		output.rgb=h>u.parameters.x-10.f?water*intensity*(depth*.1f)+lighting*(1-depth*.1f):water*intensity;
+		output.a=clamp((255-10*depth)/255,0.f,1.f);
+	}
+	result.write(output,point);
+}
+)MSL";
+
 struct ShadeUniform {simd_float4 ambient,diffuse,light,waterBase,waterAbsorb,waterMinimum,parameters;simd_uint4 writtenRect;};
+struct ShadeClipUniform {ShadeUniform shade;simd_uint4 domain;};
+static_assert(sizeof(ShadeUniform)==128 && sizeof(ShadeClipUniform)==144);
 struct InfoUniform {simd_float4 alwaysColor,losColor,radarColor,jammerColor,radarColor2,parameters;};
 simd_float4 Vec(const std::array<float,4>& v) {return {v[0],v[1],v[2],v[3]};}
 simd_float4 Vec(const std::array<float,3>& v) {return {v[0],v[1],v[2],0};}
@@ -211,6 +252,8 @@ struct MiniMapGPU::Impl {
  TransientUploadPool177 uploads177{"minimap"};
 	__strong id<MTLLibrary> library=nil;bool validation=false;
 	__strong id<MTLComputePipelineState> shadePipeline=nil,coveragePipeline=nil,radarPipeline=nil;
+	__strong id<MTLComputePipelineState> clippedShadePipeline=nil;
+	__strong id<MTLLibrary> clippedShadeLibrary=nil;
 	__strong id<MTLRenderPipelineState> infoPipeline=nil,gameInfoPipeline=nil;
 	std::shared_ptr<const WorldTerrainHeights> heightOwner;
 	std::shared_ptr<const PreparedMiniMapHeight> heightResource;
@@ -219,8 +262,8 @@ struct MiniMapGPU::Impl {
 	std::shared_ptr<bool> shadeReady,infoReady;
 	std::weak_ptr<const NativeMiniMapInfo> lastInfo;
 	uint64_t infoModeGeneration=0;
-	id<MTLComputePipelineState> Compute(RuntimeLease& lease,NSString* name) {
-		MTL4ComputePipelineDescriptor* d=[MTL4ComputePipelineDescriptor new];MTL4LibraryFunctionDescriptor* f=[MTL4LibraryFunctionDescriptor new];f.library=library;f.name=name;d.computeFunctionDescriptor=f;
+	id<MTLComputePipelineState> Compute(RuntimeLease& lease,NSString* name,id<MTLLibrary> source=nil) {
+		MTL4ComputePipelineDescriptor* d=[MTL4ComputePipelineDescriptor new];MTL4LibraryFunctionDescriptor* f=[MTL4LibraryFunctionDescriptor new];f.library=source?source:library;f.name=name;d.computeFunctionDescriptor=f;
 		MTL4PipelineOptions* options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);d.options=options;
 		NSError* error=nil;auto pipeline=[lease.Compiler() newComputePipelineStateWithDescriptor:d compilerTaskOptions:nil error:&error];Require(pipeline!=nil,"Cannot compile native minimap compute pipeline: "+Error(error));return pipeline;
 	}
@@ -240,7 +283,7 @@ struct MiniMapGPU::Impl {
 		d.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;
 		candidate.infoPipeline=lease.NewRenderPipeline(d,&error);Require(candidate.infoPipeline!=nil,"Cannot compile native minimap info blend pipeline: "+Error(error));
 		fs=[MTL4LibraryFunctionDescriptor new];fs.library=candidate.library;fs.name=@"MiniMapGameInfoFragment";d.fragmentFunctionDescriptor=fs;
-		candidate.gameInfoPipeline=lease.NewRenderPipeline(d,&error);Require(candidate.gameInfoPipeline!=nil,"Cannot compile original selected game LOS combiner: "+Error(error));library=candidate.library;shadePipeline=candidate.shadePipeline;coveragePipeline=candidate.coveragePipeline;radarPipeline=candidate.radarPipeline;infoPipeline=candidate.infoPipeline;gameInfoPipeline=candidate.gameInfoPipeline;validation=validate;shaderMs+=Milliseconds(start);
+		candidate.gameInfoPipeline=lease.NewRenderPipeline(d,&error);Require(candidate.gameInfoPipeline!=nil,"Cannot compile original selected game LOS combiner: "+Error(error));library=candidate.library;clippedShadeLibrary=nil;clippedShadePipeline=nil;shadePipeline=candidate.shadePipeline;coveragePipeline=candidate.coveragePipeline;radarPipeline=candidate.radarPipeline;infoPipeline=candidate.infoPipeline;gameInfoPipeline=candidate.gameInfoPipeline;validation=validate;shaderMs+=Milliseconds(start);
 	}
 };
 MiniMapGPU::MiniMapGPU():impl(std::make_unique<Impl>()){}
@@ -254,6 +297,8 @@ void MiniMapGPU::Initialize(RuntimeLease& lease,bool validation,double& shaderMs
 void MiniMapGPU::ClearResources() {impl->uploads177.Clear();
 	auto cleared=std::make_unique<Impl>();
 	cleared->library=impl->library;cleared->validation=impl->validation;
+	cleared->clippedShadePipeline=impl->clippedShadePipeline;
+	cleared->clippedShadeLibrary=impl->clippedShadeLibrary;
 	cleared->shadePipeline=impl->shadePipeline;cleared->coveragePipeline=impl->coveragePipeline;
 	cleared->radarPipeline=impl->radarPipeline;cleared->infoPipeline=impl->infoPipeline;cleared->gameInfoPipeline=impl->gameInfoPipeline;
 	impl=std::move(cleared);
@@ -486,6 +531,51 @@ std::shared_ptr<PreparedMiniMap> MiniMapGPU::PrepareShadingImage(RuntimeLease& l
 	return result;
 }
 
+std::shared_ptr<PreparedMiniMap> MiniMapGPU::PrepareShadingPartial(RuntimeLease& lease,
+ std::shared_ptr<const NativeTerrainShadingPartialSource> source,id<MTLTexture> destination,
+ std::array<int32_t,4> rect,bool validation,double& shaderMs)
+{
+ Require(source&&source->heights.ValidFor(rect)&&source->writeRevision&&destination,
+  "Compact SMF shading lacks its exact original partial source and rectangle");
+ const auto& h=source->heights;const auto& l=source->lighting;
+ Require(destination.textureType==MTLTextureType2D&&destination.pixelFormat==MTLPixelFormatRGBA8Unorm&&
+  destination.width==h.fullWidth&&destination.height==h.fullHeight&&destination.mipmapLevelCount==1,
+  "Compact SMF shading output differs from its exact original RGBA8 extent");
+ for(const auto& v4:{l.groundAmbient,l.groundDiffuse,l.lightDirection})
+  for(float v:v4)Require(std::isfinite(v),"Nonfinite original partial shading input");
+ for(const auto& v3:{l.waterBase,l.waterAbsorb,l.waterMinimum})
+  for(float v:v3)Require(std::isfinite(v),"Nonfinite original partial shading input");
+ Require(std::isfinite(l.waterLevel),"Nonfinite original partial shading water plane");
+ impl->Pipelines(lease,validation,shaderMs);
+ if(impl->clippedShadePipeline==nil){
+  const auto start=Clock::now();
+  MTL4LibraryDescriptor* d=[MTL4LibraryDescriptor new];d.source=String(SHADERS_CLIP);d.name=@"Exact SMF partial shading";
+  NSError* error=nil;auto lib=lease.NewLibrary(d,&error);
+  Require(lib!=nil,"Cannot compile exact compact SMF shading source: "+Error(error));
+  auto pipe=impl->Compute(lease,@"MiniMapShadeClip",lib);
+  impl->clippedShadeLibrary=lib;impl->clippedShadePipeline=pipe;
+  shaderMs+=Milliseconds(start);
+ }
+ lease.Retain(impl->clippedShadeLibrary);lease.Retain(impl->clippedShadePipeline);
+ // This private plan texture cannot replace the shared full $heightmap or
+ // its exact MiniMapGPU::Impl::height/heightResource/heightOwner cache.
+ auto clip=Texture(lease,MTLPixelFormatR32Float,h.width,h.height,false,MTLTextureUsageShaderRead,MTLStorageModeShared);
+ [clip replaceRegion:MTLRegionMake2D(0,0,h.width,h.height) mipmapLevel:0 withBytes:h.values.data() bytesPerRow:size_t(h.width)*sizeof(float)];
+ auto result=std::shared_ptr<PreparedMiniMap>(new PreparedMiniMap());
+ auto& r=*result->impl;
+ r.height=clip;r.shade=destination;r.infoAllocations=[NSMutableArray new];
+ [r.infoAllocations addObject:clip];[r.infoAllocations addObject:destination];lease.AddAllocation(destination);
+ impl->uploads177.BeginBatch(lease.Device());
+ const ShadeClipUniform u{{Vec(l.groundAmbient),Vec(l.groundDiffuse),Vec(l.lightDirection),Vec(l.waterBase),Vec(l.waterAbsorb),Vec(l.waterMinimum),
+  {l.waterLevel,0,0,0},{uint32_t(rect[0]),uint32_t(rect[1]),uint32_t(rect[2]),uint32_t(rect[3])}},
+  {h.fullWidth,h.fullHeight,h.x,h.z}};
+ const auto buffer=UploadTransient177(lease,impl->uploads177,r.uploads177,&u,sizeof(u),[&]{return Upload(lease,&u,sizeof(u));});
+ [r.infoAllocations addObject:buffer];
+ auto args=Arguments(lease,1,2);[args setAddress:buffer.gpuAddress atIndex:0];
+ [args setTexture:clip.gpuResourceID atIndex:0];[args setTexture:destination.gpuResourceID atIndex:1];
+ r.before.push_back({impl->clippedShadePipeline,args,destination,false,uint32_t(rect[2]-rect[0]),uint32_t(rect[3]-rect[1])});
+ return result;
+}
 std::shared_ptr<PreparedMiniMap> MiniMapGPU::PrepareInfoImage(RuntimeLease& lease,
 	std::shared_ptr<const NativeMiniMapInfo> source,std::shared_ptr<const NativeMiniMapCoverage> radarGround,bool radarGroundGlobal,
 	id<MTLTexture> target,uint32_t squaresX,uint32_t squaresZ,bool clear,bool validation,double& shaderMs)

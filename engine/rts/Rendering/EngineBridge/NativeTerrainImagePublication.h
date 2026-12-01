@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "NativeTerrainImageSource.h"
+#include "NativeTerrainShadingInputs.h"
+#include "Rendering/EngineBridge/NativeTerrainShadingLatest.h"
 #include "Rendering/Textures/TextureCreationParams.hpp"
 #include <functional>
 #include <map>
@@ -49,6 +51,7 @@ struct NativeTerrainBorrowedSquareWrite {
 struct NativeTerrainShadingBacking final:NativeTextureBacking {
 	mutable std::shared_ptr<const NativeTerrainShadingResource> resource;
 	std::shared_ptr<const NativeMiniMapBackground> source;
+	std::shared_ptr<const NativeTerrainShadingPartialSource> partial;
 	const void* originalReadMap=nullptr;
 	const Shader::IProgramObject* originalProgram=nullptr; // Provenance only; never dereference after source capture.
 	uint64_t originalWriteRevision=0;
@@ -68,7 +71,7 @@ struct NativeTerrainImagePublicationServices {
 	// Null is allowed ONLY when that actual publisher proves an object0 bind.
 	// Missing service/Unobserved must throw; raw provenance0 alone is no proof.
 	std::function<std::shared_ptr<const NativeCUSTextureObject>(const void*,NativeTerrainImageRole,uint32_t)> resolveBorrowed;
-	std::function<std::shared_ptr<const NativeMiniMapBackground>(const void*,uint64_t)> captureShading;
+	std::function<NativeTerrainShadingCapture(const void*,uint64_t,std::array<int32_t,4>,NativeTerrainShadingWriteOptions)> captureShading;
 	// Actual destination publisher only. No decoder, cache or terrain-owned
 	// replacement is permitted. Missing owner/cell/mip implementation must throw.
 	std::function<void(const NativeTerrainBorrowedSquareWrite&)> publishBorrowedSquare;
@@ -125,6 +128,7 @@ private:
 		// Only the original CreateGrassTex raw alias may write through. This is
 		// never granted to borrowed Lua/UI/external publisher objects.
 		std::optional<NativeTerrainImageKey> rawWriteThrough;
+		NativeTerrainShadingLatest<NativeMiniMapBackground> standardLatest;
 	};
 	std::map<Key,Slot,Less> slots;
 	struct InfoLineage {uint64_t currentMap=0,invalidatedMap=0;};

@@ -25,10 +25,17 @@ void CS3OParser::Kill() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	LOG_L(L_INFO, "[S3OParser::%s] allocated %u pieces", __func__, numPoolPieces);
 
-	// reuse piece innards when reloading
-	// piecePool.clear();
 	for (unsigned int i = 0; i < numPoolPieces; i++) {
-		piecePool[i].Clear();
+		auto& piece = piecePool[i];
+		piece.Clear();
+#if defined(RECOIL_METAL4_LIVE_SCENE)
+		// At world teardown, keep the pooled piece objects but return the
+		// empty CPU geometry storage. Reload can assign different models to
+		// the slots, so capacity otherwise accumulates across worlds.
+		std::vector<SVertexData>{}.swap(piece.GetVerticesVec());
+		std::vector<uint32_t>{}.swap(piece.GetIndicesVec());
+		std::vector<uint32_t>{}.swap(piece.GetShatterIndicesVec());
+#endif
 	}
 
 	numPoolPieces = 0;
