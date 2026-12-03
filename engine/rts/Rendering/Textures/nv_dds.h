@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <assert.h>
 
+class CFileHandler;
+
 namespace nv_dds
 {
     // surface description flags
@@ -247,6 +249,7 @@ namespace nv_dds
 
             void clear();
             bool load(std::string filename, bool flipImage = true);
+            bool load(CFileHandler& file, const std::string& filename, bool flipImage);
             bool save(std::string filename, bool flipImage = true) const;
 
             bool upload_texture1D() const;

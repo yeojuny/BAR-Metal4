@@ -286,25 +286,20 @@ void CDDSImage::create_textureCubemap(unsigned int format, unsigned int componen
 // flipImage - specifies whether image is flipped on load, default is true
 bool CDDSImage::load(string filename, bool flipImage)
 {
-	RECOIL_DETAILED_TRACY_ZONE;
-	assert(filename.length() != 0);
-
-	// clear any previously loaded images
-	clear();
-
-
-	// open file
-#if 0
-	FILE *fp = nowide::fopen(filename.c_str(), "rb");
-#else
-	CFileHandler file(filename);
-
-	std::vector<uint8_t> fileBuf;
-	int filePos = 0;
-
-	if (!file.FileExists())
-		return false;
-#endif
+ assert(filename.length() != 0);
+ clear();
+ CFileHandler file(filename);
+ return load(file,filename,flipImage);
+}
+bool CDDSImage::load(CFileHandler& file, const string& filename, bool flipImage)
+{
+ RECOIL_DETAILED_TRACY_ZONE;
+ assert(filename.length() != 0);
+ clear();
+ if (!file.FileExists()) return false;
+ file.Seek(0);
+ std::vector<uint8_t> fileBuf;
+ int filePos = 0;
 
 	// read in file marker, make sure its a DDS file
 	char filecode[4];

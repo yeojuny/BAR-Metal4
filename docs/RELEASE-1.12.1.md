@@ -1,0 +1,14 @@
+# BAR Metal4 1.12.1
+
+Scope: native named DDS loading now decodes the already-validated archive member instead of reopening and inflating it again. The original decoder, channel/mip structure, vertical flip, raw-file fallback, presentation behavior, graphical presets and game content are unchanged. This release does not include the independent PiP packet patch or any gameplay/renderer trials.
+
+## Build and content inputs
+
+- Corresponding source parent: the public v1.11.82 assembly c53a367b557710b7d0a1c4d7d70e7011a3a28d66 (full Git tree f67184f41471a89573b9fb65fb237b85f02eb5bb); verify its engine tree is b6b3d1585d984311a16917c9ae4a490bc50baf30. This release's engine tree is 00cebffd3243131759b371c25e77edd1ebf4c505.
+- Use the Apple Silicon Metal4 native target in docs/REPRODUCING.md, on a compatible macOS/Xcode SDK with the listed dependencies. Follow distribution/official-content-recipe/SOURCE-RECONSTRUCTION.md for upstream assets omitted from the source repository; retain all official pinning, attribution and licenses.
+- For a clean build, configure engine with CMake/Ninja and build engine-metal4-scene. The release candidate was built by recompiling the changed native DDS loader/UI objects and their direct affected units (NativeBasicWaterCapture, WorldFrameCapture, Sim Unit) in the existing verified .82 graph, and relinking with the .82 simulation/content baseline. Every affected translation unit uses the same DDS header; no timing probes, preload experiments, or PiP modifications are in the executable. The full independent clean-machine byte-for-byte build has not been validated.
+- Stage using the verified release/v1.11.82 ARM64 ZIP SHA256 31b69cefe33bef6f95b24d6dcc0f8ca97417c838cf1dc094af71adbd4459ec05. Preserve the signed app's launcher/dependencies/official-content files. Replace the native engine and Info.plist with this version, use the built engine SHA, actual corresponding source commit and engine tree in its native-engine manifest, preserving inherited compatibility flags. Keep out-of-bundle library import paths absent; bundled imports use @loader_path. Remove debug symbols and verify no local machine paths. Sign ad hoc; verify deep/strict. Package with ditto -c -k --keepParent, record SHA-256 and test a clean re-extraction. Do not run the test assembly over a live user installation.
+
+## Validation scope
+
+On Studio Full Metal Plate, the duplicate archived DDS reopen was removed and the repeat-launch first visible gap fell from roughly 0.62 s to about 0.005 s. Seth's Ravine confirmed archive DDS decode savings but did not establish a repeatable whole-start gain. Initial launch of the pure DDS candidate showed a roughly 2 s prewarm/first-frame gap; there was no matched first-use stock shader-cache control. This is not a blanket first-use or universal stutter fix.

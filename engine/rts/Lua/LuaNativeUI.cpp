@@ -377,7 +377,11 @@ std::shared_ptr<ScreenTexture> DDSTexture(const std::string& name)
 	nv_dds::CDDSImage dds;
 	// Preserve the original CBitmap DDS orientation, including its legacy
 	// tiny-mip compressed flip behavior, by using the same loader operation.
-	Require(dds.load(name,name.find("unitpics")==std::string::npos),"original VFS DDS loader failed");
+	const bool flipImage = name.find("unitpics") == std::string::npos;
+	// Read above validates this buffered archive object in full. Reuse it rather
+	// than reopening and decompressing the same archive member.
+	Require(file.IsBuffered() ? dds.load(file, name, flipImage) : dds.load(name, flipImage),
+		"original VFS DDS loader failed");
 	Require(dds.get_type()==nv_dds::TextureFlat && dds.get_depth()==1 && dds.get_num_mipmaps()+1==layout.mips.size(),"DDS loader image/mip contract mismatch");
 	auto result=std::make_shared<ScreenTexture>();
 	switch (layout.format) {
