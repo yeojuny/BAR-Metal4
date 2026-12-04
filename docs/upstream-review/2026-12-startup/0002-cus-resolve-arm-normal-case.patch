@@ -1,0 +1,34 @@
+--- a/luarules/gadgets/cus_gl4.lua
++++ b/luarules/gadgets/cus_gl4.lua
+@@ -1142,12 +1142,21 @@
+ -- so e.g. raptors may have been drawn with incorrect textures all along, due to them being keyed
+ 
+ local knowntrees = require("modelmaterials_gl4/known_feature_trees")
++local canonicalArmNormal = "unittextures/arm_normal.dds"
++local aliasArmNormal = "unittextures/Arm_normal.dds"
++local useCanonicalArmNormal = VFS.FileExists(canonicalArmNormal, VFS.ZIP_ONLY)
++ and not VFS.FileExists(canonicalArmNormal, VFS.RAW_ONLY)
++ and not VFS.FileExists(aliasArmNormal, VFS.RAW_ONLY)
++local function resolvedNormalPath(path)
++ if useCanonicalArmNormal and path == aliasArmNormal then return canonicalArmNormal end
++ return path
++end
+ local function initBinsAndTextures()
+ 	-- init features first, to gain access to stored wreck textures!
+ 	Spring.Echo("[CUS GL4] Init Feature bins")
+ 	for featureDefID, featureDef in pairs(FeatureDefs) do
+ 		if featureDef.model then -- this is kind of a hack to work around specific modelless features metalspots found on Otago 1.4
+-			local normalTex = GetNormal(nil, featureDef)
++			local normalTex = resolvedNormalPath(GetNormal(nil, featureDef))
+ 			local textureTable = {
+ 				[0] = string.format("%%-%s:%i", featureDefID, 0),
+ 				[1] = string.format("%%-%s:%i", featureDefID, 1),
+@@ -1200,7 +1209,7 @@
+ 		if unitDef.model then
+ 			local lowercasetex1 = string.lower(unitDef.model.textures.tex1 or "")
+ 			local lowercasetex2 = string.lower(unitDef.model.textures.tex2 or "")
+-			local normalTex = GetNormal(unitDef, nil)
++			local normalTex = resolvedNormalPath(GetNormal(unitDef, nil))
+ 			local lowercasenormaltex = string.lower(normalTex or "")
+ 
+ 			-- bin units according to what faction's texture they use
