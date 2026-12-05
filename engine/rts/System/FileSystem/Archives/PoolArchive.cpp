@@ -2,6 +2,10 @@
 
 #include "PoolArchive.h"
 
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <CommonCrypto/CommonDigest.h>
+#endif
+
 #include <algorithm>
 #include <stdexcept>
 #include <sstream>
@@ -267,6 +271,14 @@ int CPoolArchive::GetFileImpl(uint32_t fid, std::vector<std::uint8_t>& buffer)
 		LOG_L(L_WARNING, "[PoolArchive::%s] could read file \"%s\" only after %d tries", __func__, path.c_str(), readTry);
 	}
 
+#if defined(__APPLE__) && defined(__aarch64__)
+	// This changes only the digest implementation. Archive reads and checksum
+	// construction still use exactly the same bytes and SHA-512 digest.
+	static_assert(CC_SHA512_DIGEST_LENGTH == sizeof(f.shasum));
+	static_assert(sizeof(CC_LONG) >= sizeof(f.size));
+	if (CC_SHA512(buffer.data(), static_cast<CC_LONG>(f.size), f.shasum.data()) != nullptr)
+		return 1;
+#endif
 	sha512::calc_digest(buffer.data(), buffer.size(), f.shasum.data());
 	return 1;
 }

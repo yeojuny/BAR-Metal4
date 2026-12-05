@@ -124,7 +124,21 @@ struct VertexArray {
 	void AddFeatures(sol::object ids){Add(ids,NativeCUSObjectKind::Feature);}
 	void AddUnitDefs(sol::object ids){Add(ids,NativeCUSObjectKind::UnitDefinition);}
 	void ClearSubmission(){Check(!deleted,"CUS source VAO deleted");objects.clear();submissions.clear();uniformBins.clear();roster.reset();}
-	void RemoveFromSubmission(int index){Check(!deleted&&index>=0&&size_t(index)<objects.size(),"CUS source removal index differs");uniformBins[index].swap(uniformBins.back());uniformBins.pop_back();objects[index]=objects.back();objects.pop_back();submissions[index]=submissions.back();submissions.pop_back();roster.reset();}
+	void RemoveFromSubmission(int index){
+  Check(!deleted&&index>=0&&size_t(index)<objects.size(),"CUS source removal index differs");
+  const size_t last=objects.size()-1;
+  if(size_t(index)!=last) {
+   Check(instances&&submissions.size()==objects.size()&&uniformBins.size()==objects.size(),
+     "CUS source removal lost its coupled instance storage");
+   // Lua may skip a refresh of a dying tail object. The retained draw must
+   // still use that object's exact authored bytes, not the removed index's.
+   instances->value->CopyNativeInstanceRow(size_t(index),last);
+   uniformBins[index].swap(uniformBins.back());
+   objects[index]=objects.back();
+   submissions[index]=std::move(submissions.back());
+  }
+  uniformBins.pop_back();objects.pop_back();submissions.pop_back();roster.reset();
+ }
 	void Delete(){deleted=true;objects.clear();submissions.clear();uniformBins.clear();roster.reset();vertices.reset();indices.reset();instances.reset();}
 	void Submit(){
 		const auto actualProgram=context->Active();

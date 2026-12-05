@@ -1732,6 +1732,22 @@ void LuaVBOImpl::ReplaceNativeContents(std::span<const uint8_t> bytes)
  nativeSnapshotSource.InvalidateContents();
 }
 
+void LuaVBOImpl::CopyNativeInstanceRow(size_t destination, size_t source)
+{
+ if (!vboOwner || vbo == nullptr || bufferData == nullptr || !nativeSnapshotSource.IsDefined())
+  throw std::logic_error("CUS instance move requires owned native buffer");
+ const auto& layout=nativeSnapshotSource.Definition();
+ if (layout.kind!=rendering::NativeBufferKind::Vertex || layout.stride!=sizeof(SInstanceData) ||
+     rendering::CheckedNativeBufferByteSize(layout)!=bufferSizeInBytes)
+  throw std::invalid_argument("CUS instance move buffer layout differs");
+ const auto dst=rendering::CheckedNativeElementOffset(layout,destination,1);
+ const auto src=rendering::CheckedNativeElementOffset(layout,source,1);
+ auto* bytes=static_cast<uint8_t*>(bufferData);
+ if (dst==src || std::memcmp(bytes+dst,bytes+src,layout.stride)==0) return;
+ nativeSnapshotSource.InvalidateRange(dst,layout.stride);
+ std::memcpy(bytes+dst,bytes+src,layout.stride);
+}
+
 rendering::NativeBufferSnapshotRef LuaVBOImpl::CaptureNativeSnapshot() const
 {
 	if (!vboOwner || vbo == nullptr || bufferData == nullptr || !nativeSnapshotSource.IsDefined())

@@ -763,6 +763,20 @@ struct TerrainSourceGPU::Impl {
 	std::shared_ptr<const int> factory=std::make_shared<const int>(0);
 	uint64_t nextGeneration=0;
 	std::vector<std::pair<NativeTextureSampling,id<MTLSamplerState>>> samplers;
+	__strong id<MTLTexture> incompleteSplatImage=nil;
+	uint32_t incompleteSplatReported=0;
+	id<MTLTexture> IncompleteSplatImage(RuntimeLease& lease) {
+		if(incompleteSplatImage==nil) {
+			auto* descriptor=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:1 height:1 mipmapped:NO];
+			descriptor.storageMode=MTLStorageModeShared;descriptor.usage=MTLTextureUsageShaderRead;
+			incompleteSplatImage=[lease.Device() newTextureWithDescriptor:descriptor];
+			Require(incompleteSplatImage!=nil,"Cannot create original incomplete DNTS sample resource");
+			const uint8_t rgba[]={0,0,0,255};
+			[incompleteSplatImage replaceRegion:MTLRegionMake2D(0,0,1,1) mipmapLevel:0 withBytes:rgba bytesPerRow:sizeof(rgba)];
+		}
+		lease.AddAllocation(incompleteSplatImage);
+		return incompleteSplatImage;
+	}
 	id<MTLSamplerState> Sampler(RuntimeLease& lease,const NativeTextureSampling& state,bool shadow) {
 		// compareMode distinguishes shadow/nonshadow entries; reject a type
 		// mismatch before lookup so a cached sampler cannot bypass this check.
@@ -877,6 +891,35 @@ std::shared_ptr<PreparedTerrainSource> TerrainSourceGPU::Prepare(RuntimeLease& l
 			Require(!unitType||*unitType==kind,"Original terrain active samplers of different GL types alias one source unit");
 			unitType=kind;
 			const auto sourceTarget=kind==ImageKind::Cube?NativeCUSTextureTarget::Cube:NativeCUSTextureTarget::Image2D;
+			const bool splatNormal=slot>=NativeTerrainUniformSlot::splatDetailNormalTex1&&slot<=NativeTerrainUniformSlot::splatDetailNormalTex4;
+			const auto& observed=(*draw.images.Units()[unsigned(unit)])[size_t(sourceTarget)];
+			// Map/DNTS may bind only a prefix of the four GLSL sampler2D inputs.
+			// OpenGL 4.6 compatibility section 11.1.3.5 specifies RGBA=(0,0,0,1)
+			// for a lookup from incomplete storage. This is a return value, not
+			// map data; source swizzle, LOD, and border state do not modify it.
+			// Do not use this route for unobserved, written, or real bindings.
+			if(splatNormal&&kind==ImageKind::Color2D&&observed.knowledge==NativeCUSBindingKnowledge::DefaultObject&&
+				observed.defaultStorageKnownEmpty&&!observed.object) {
+				NativeTextureSampling constantSampling;
+				constantSampling.minFilter=constantSampling.magFilter=0x2600; // NEAREST; no mips
+				constantSampling.wrapS=constantSampling.wrapT=constantSampling.wrapR=0x812F; // CLAMP_TO_EDGE
+				CUSSourceImage image{
+					.texture=impl->IncompleteSplatImage(lease),
+					.sampler=impl->Sampler(lease,constantSampling,false),
+					.owner=impl->factory,
+				};
+				ImageParameters(parameters,constantSampling,image,vertex);
+				boundedSplatInputs=false;
+				const uint32_t bit=1u<<(size_t(slot)-size_t(NativeTerrainUniformSlot::splatDetailNormalTex1));
+				if(!(impl->incompleteSplatReported&bit)) {
+					impl->incompleteSplatReported|=bit;
+					LOG_L(L_INFO,"[NativeTerrain] %s (unit %d): observed incomplete default DNTS returns RGBA 0,0,0,1",name,unit);
+				}
+				ready.images.push_back(std::move(image));
+				return;
+			}
+			RequireNamedTerrainInput(observed.knowledge==NativeCUSBindingKnowledge::BoundObject&&observed.object,
+				"Original terrain sampler lacks supported observed source storage: ",name);
 			const auto& binding=RequireNativeTerrainImage(draw.images,unsigned(unit),sourceTarget);
 			const auto& sampling=binding.object->sampling;
 			auto sampler=impl->Sampler(lease,sampling,kind==ImageKind::Shadow);

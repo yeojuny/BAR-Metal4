@@ -4,6 +4,9 @@
 #include <bit>
 #include <utility>
 #include <cstring>
+#if defined(USE_MIMALLOC) && USE_MIMALLOC
+#include <mimalloc.h>
+#endif
 #include <memory>
 
 #include <IL/il.h>
@@ -219,6 +222,15 @@ public:
 		if (memArray.empty()) {
 			freeList.reserve(32);
 			freeList.emplace_back(0, size);
+
+#if defined(USE_MIMALLOC) && USE_MIMALLOC
+			// Preserve the zeroed backing without touching unused pages up front.
+			if (auto* ptr = static_cast<uint8_t*>(mi_zalloc_aligned(size, 64)); ptr != nullptr) {
+				memArray = std::span(ptr, size);
+				LOG_L(L_INFO, "[TexMemPool] startup lazy zero active");
+				return;
+			}
+#endif
 
 			const size_t oldSize = Size();
 			memArray = std::span(

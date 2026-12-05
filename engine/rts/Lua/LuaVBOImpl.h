@@ -67,6 +67,8 @@ public:
 	// Publish an actual completed native producer, with immutable old snapshots.
 	// Full logical storage only; callers retain all untouched bytes explicitly.
 	void ReplaceNativeContents(std::span<const uint8_t> bytes);
+	// Moves existing authored instance bytes with the corresponding native command.
+	void CopyNativeInstanceRow(size_t destination, size_t source);
 	rendering::NativeBufferSnapshotRef CaptureNativeSnapshot() const;
 	rendering::NativeBufferRange CaptureNativeRange(uint32_t binding, size_t first, size_t count,
 		uint32_t maxBindings, size_t offsetAlignment = 1) const;
