@@ -7,7 +7,20 @@ import { BrowserWindow, Menu } from "electron";
 // Electron installs a default menu whose accelerators still fire when the bar is hidden: reload,
 // dev tools, native fullscreen and closing the window among them.
 export function installApplicationMenu() {
-    Menu.setApplicationMenu(null);
+    if (process.platform !== "darwin") {
+        Menu.setApplicationMenu(null);
+        return;
+    }
+
+    // Restore native editing in focused text inputs without the browser's
+    // reload, dev tools, or fullscreen accelerators.
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+        { role: "appMenu" },
+        { label: "Edit", submenu: [
+            { role: "undo" }, { role: "redo" }, { type: "separator" },
+            { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" },
+        ] },
+    ]));
 }
 
 export function suppressBrowserBehaviours(window: BrowserWindow, appUrl: string, devToolsAllowed: () => boolean) {
