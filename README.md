@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download the current v1.12.21 pre-release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.21), or install the same Apple Silicon build with Homebrew:
+[Download the current v1.12.22 pre-release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.22), or install the same Apple Silicon build with Homebrew:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -21,6 +21,7 @@ The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use P
 
 ## Test releases and source
 
+- [v1.12.22 changelog and corresponding source](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.22/docs/RELEASE-1.12.22.md) covers verified content-path, lobby, and native resource-lifetime fixes.
 - [v1.12.21 changelog and corresponding source](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.21/docs/RELEASE-1.12.21.md) restores the native macOS lobby Edit menu and retains separate Download and Start actions.
 - [v1.12.2 changelog and corresponding source](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.2/docs/RELEASE-1.12.2.md) describes the crash fix, map compatibility, and loader and memory changes.
 - [v1.12.1 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.1) cover archive DDS buffer reuse.
