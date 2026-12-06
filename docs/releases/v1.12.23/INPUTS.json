@@ -1,0 +1,19 @@
+{
+  "version": "1.12.23",
+  "sourceBase": "cf2b1c9a5a699562511cdcc1290a73df8c37e426",
+  "sourceEngineTree": "bcfa34d6e2444380c2c4c424518ada479d43bed4",
+  "validatedNativeEngineSHA256": "e00bdcc36b5193b06f28cfadcf67a46e5b8c65da6fb5e06ea50b93add8aec7f6",
+  "integratedPatchSHA256": "e9c51314a7be2291d2d7d23d56f7b0bb04904e5ee68133f45f2e9de3613663d2",
+  "nativeSourceChanges": {
+    "engine/rts/Rendering/Metal4/Metal4CUSSource.mm": "a0c151230a88d0afecf97403b602e8843361dc67212a08bb464b699472af9f41",
+    "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm": "f88198f32f73a977ab483f5b8abe5cad2901e05e0a8bb725097c7b71d1cd9b42",
+    "engine/rts/Rendering/Metal4/Metal4WorldParticles.mm": "222167c70d6a275eb145845704150c78a2edec458a9c5ecf48f9713deef27816",
+    "engine/rts/Rendering/Metal4/Metal4DeferredLights.mm": "07c5e0ef78ad2c8a9c042cef6fa574b7d74f543879ef974c2776e9e4493cf738",
+    "engine/rts/Rendering/Metal4/Metal4LoadingLibrary.h": "5f2a3ac2f3d9362641d4951ebac41a7bddb5ce2498c2e15c55e76a2ad61e8737",
+    "engine/rts/Rendering/Metal4/Metal4DeferredLights.h": "3cc88063046fb47d86c35d88bba953d5b4a60010c87c43d98f6a8c2afdcc5d8d",
+    "engine/rts/Rendering/Backend/NativeWorldParticleGeometry.cpp": "c1ce77cb34b7790c153903c4ae2477cfe930c78b15b03096c5ed8e7833dbc390"
+  },
+  "lobbyASARSHA256": "19abc5f8f6fd26e42022f03fa21332386ad0352c969f9cc8d39725ea990a5735",
+  "sourceInventory": "SOURCE-FILES.sha256 hashes exact Git blob bytes for every tracked path except the manifest itself. A symlink is hashed as the bytes of its target.",
+  "buildPolicy": "Same arm64 optimization policy as 1.12.22; Water4, UI, LTO, PGO, and CPU tuning unchanged."
+}

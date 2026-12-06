@@ -1,3 +1,4 @@
+#include "Metal4LoadingLibrary.h"
 #include "Metal4SharedProgramPilot.h"
 #include "Metal4PublishedRequestCache.h"
 #include "Metal4RetiredArguments.h"
@@ -337,6 +338,7 @@ struct CUSSourceGPU::Impl {
  NativeCUSGeometryReadCache geometryReads;
  std::map<std::pair<const NativeCUSGeneratedProgram*,bool>,std::shared_ptr<const Libraries>> libraries;
  std::map<std::pair<const NativeCUSGeneratedProgram*,bool>,id<MTLLibrary>> identityFragments194;
+ std::map<std::pair<const NativeCUSGeneratedProgram*,bool>,LoadingLibrary> unitIdentityWarm;
  std::map<std::vector<uint64_t>,id<MTLRenderPipelineState>> pipelines;
  std::map<pipelinekey246::CUSKey,id<MTLRenderPipelineState>> fixedPipelines246;
  std::unordered_map<const void*,std::weak_ptr<const Program>> programs;
@@ -401,15 +403,34 @@ struct CUSSourceGPU::Impl {
   }
   ms+=Milliseconds(start);libraries.emplace(std::pair{&p,forceFragmentRelaxed},out);return out;
  }
- id<MTLLibrary> IdentityFragment194(RuntimeLease& lease,const NativeCUSGeneratedProgram& p,double& ms,bool forceFragmentRelaxed=false)
+ MTL4LibraryDescriptor* IdentityDescriptor(const NativeCUSGeneratedProgram& p,bool forceFragmentRelaxed)
  {
-  if(auto it=identityFragments194.find({&p,forceFragmentRelaxed});it!=identityFragments194.end())return it->second;
-  const auto start=Clock::now();auto d=[MTL4LibraryDescriptor new];
+  auto d=[MTL4LibraryDescriptor new];
   d.name=String(std::string("Original CUS identity channels194 ")+p.family+" pass"+std::to_string(p.originalPass));
   d.source=String(NativeCUSIdentityFragment194(ModelMaterialFragment156(p.fragment.metalSource,p.fragment.textureMask),p.fragment.textureMask));
   auto options=[MTLCompileOptions new];options.mathMode=(CUSRelaxedMathRevisit()||CUSFragmentRelaxedRevisit()||forceFragmentRelaxed)?MTLMathModeRelaxed:MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);d.options=options;
-  NSError* error=nil;auto library=lease.NewLibrary(d,&error);Require(library,"Cannot compile exact CUS identity channels194: "+Error(error));
-  identityFragments194.emplace(std::pair{&p,forceFragmentRelaxed},library);ms+=Milliseconds(start);return library;
+  return d;
+ }
+ void WarmUnitIdentity(RuntimeLease& lease,const NativeCUSGeneratedProgram& p)
+ {
+  // Pass 0 is the forward unit pass; pass 1 writes the model G-buffer.
+  // If a later draw has different attachment/math policy, its cache key differs.
+  if(std::string_view(p.family)!="unit" || (p.originalPass!=0 && p.originalPass!=1)) return;
+  const bool relaxed=p.originalPass==1 && CUSDeferredFragmentRelaxedRevisit();
+  const auto key=std::pair{&p,relaxed};
+  if(!identityFragments194.contains(key))
+   unitIdentityWarm[key].Queue(lease,[&]{return IdentityDescriptor(p,relaxed);});
+ }
+ id<MTLLibrary> IdentityFragment194(RuntimeLease& lease,const NativeCUSGeneratedProgram& p,double& ms,bool forceFragmentRelaxed=false)
+ {
+  const auto key=std::pair{&p,forceFragmentRelaxed};
+  if(auto it=identityFragments194.find(key);it!=identityFragments194.end())return it->second;
+  const auto start=Clock::now();NSError* error=nil;
+  auto make=[&]{return IdentityDescriptor(p,forceFragmentRelaxed);};
+  auto warm=unitIdentityWarm.find(key);auto library=warm==unitIdentityWarm.end()?lease.NewLibrary(make(),&error):warm->second.Consume(lease,make,&error);
+  Require(library,"Cannot compile exact CUS identity channels194: "+Error(error));
+  if(warm!=unitIdentityWarm.end())unitIdentityWarm.erase(warm);
+  identityFragments194.emplace(key,library);ms+=Milliseconds(start);return library;
  }
  id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const Program& p,const CUSSourceTarget& target,const ScreenBlendState& blend,const std::array<bool,4>& mask,bool validation,double& ms,bool coverage=false,bool identityChannels194=false,ModelSamplerPolicy219 samplerPolicy=ModelSamplerPolicy219::Generic,bool indirect=false)
  {
@@ -515,6 +536,7 @@ std::shared_ptr<const NativeCUSProgramConsumer> CUSSourceGPU::LinkOriginalStages
  auto program=std::make_shared<Program>();program->generated=generated;program->source=source;
  program->vertexUniformPlan=std::make_unique<NativeCUSProgramUniformPlan>(generated->vertex);
  program->fragmentUniformPlan=std::make_unique<NativeCUSProgramUniformPlan>(generated->fragment);
+ impl->WarmUnitIdentity(lease,*generated);
  program->libraries=impl->Library(lease,*generated,ms);
  if(SharedCUSPilotEnabled()&&identity.family=="unit"&&identity.pass==0){
   auto interface=std::make_shared<sharedpilot::ProgramInterface>();

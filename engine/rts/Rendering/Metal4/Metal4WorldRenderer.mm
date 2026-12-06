@@ -2231,7 +2231,7 @@ std::shared_ptr<const NativeDeferredLightProgramConsumer> Metal4WorldRenderer::C
   [this,device,&runtime](const auto& captured,const NativeRendererAccessGate::Scope&)->std::shared_ptr<const NativeDeferredLightProgramConsumer>{@autoreleasepool {
    RuntimeLease lease(RuntimeLease::Retirement::RequireAlreadyRetired,runtime);
    Require(device==lease.Device(),"Captured DeferredLight compiler device changed");
-   double milliseconds=0;return impl->deferredLightsGPU.LinkOriginalStages(lease,*captured,milliseconds);
+   double milliseconds=0;return impl->deferredLightsGPU.LinkOriginalStages(lease,*captured,milliseconds,impl->mainSampling?impl->mainSampling->samples:0);
   }});
 }
 std::shared_ptr<const NativeUnitStencilProgramConsumer> Metal4WorldRenderer::CompileOriginalUnitStencilProgram(const NativeUnitStencilProgramSource& source)

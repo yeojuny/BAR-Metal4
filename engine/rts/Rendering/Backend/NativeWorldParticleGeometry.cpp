@@ -5,6 +5,16 @@
 #include <stdexcept>
 
 namespace rendering {
+namespace {
+template<typename T> void ReserveParticleAppend(std::vector<T>& destination, std::size_t required) {
+ const auto capacity=destination.capacity();
+ if (required<=capacity) return;
+ if (required>destination.max_size()) throw std::length_error("Native particle capacity exceeds vector limit");
+ const auto extra=capacity/2;
+ const auto grown=extra<=destination.max_size()-capacity ? capacity+extra : destination.max_size();
+ destination.reserve(required>grown?required:grown);
+}
+}
 void AppendNativeParticleGeometry(NativeWorldParticleFrame& frame,
 	std::span<const NativeWorldParticleVertex> vertices,
 	std::span<const std::uint32_t> indices, NativeWorldParticleRange range)
@@ -39,9 +49,9 @@ void AppendNativeParticleGeometry(NativeWorldParticleFrame& frame,
 	}
 	// Reserve every vector before publication. Allocation failure may change
 	// capacity, but cannot partially append logical geometry/pass contents.
-	frame.vertices.reserve(frame.vertices.size()+vertices.size());
-	frame.indices.reserve(frame.indices.size()+indices.size());
-	frame.ranges.reserve(frame.ranges.size()+1);
+	ReserveParticleAppend(frame.vertices,frame.vertices.size()+vertices.size());
+	ReserveParticleAppend(frame.indices,frame.indices.size()+indices.size());
+	ReserveParticleAppend(frame.ranges,frame.ranges.size()+1);
 	const auto base = static_cast<std::uint32_t>(frame.vertices.size());
 	range.firstIndex = static_cast<std::uint32_t>(frame.indices.size());
 	range.indexCount = static_cast<std::uint32_t>(indices.size());

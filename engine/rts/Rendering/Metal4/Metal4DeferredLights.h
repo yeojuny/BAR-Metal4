@@ -43,7 +43,7 @@ public:
 	~DeferredLightsGPU();
 	// CreateShader verifies both actual source stages before Lua can activate it.
 	std::shared_ptr<const NativeDeferredLightProgramConsumer> LinkOriginalStages(
-		RuntimeLease&, const NativeDeferredLightProgramSource&, double& milliseconds);
+		RuntimeLease&, const NativeDeferredLightProgramSource&, double& milliseconds,unsigned mainSamples);
 	std::unique_ptr<PreparedDeferredLights> Prepare(RuntimeLease&,
 		std::shared_ptr<const NativeDeferredLightFrame>, const DeferredLightTarget&,
 		const ImageResolver&, bool validation, double& milliseconds);

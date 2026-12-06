@@ -1,3 +1,4 @@
+#include "Metal4LoadingLibrary.h"
 #include "Metal4PublishedRequestCache.h"
 #include "Metal4PublicationProbe.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
@@ -54,6 +55,8 @@ struct LinkedProgram {
  mutable std::map<std::pair<bool,unsigned>,id<MTLLibrary>> directFragments;
  mutable std::map<std::pair<bool,unsigned>,WarmFragmentEntry878> warm878;
  mutable unsigned warmIssued878=0;
+ mutable LoadingLibrary loadingCone;
+
 };
 struct WarmRequest878 {const LinkedProgram* program;bool attached;unsigned profile;unsigned pointNoiseBits;};
 float Define(const NativeDeferredLightProgramSource& source, const char* name)
@@ -253,6 +256,14 @@ bool AdoptWarmFragment878(RuntimeLease& lease,const LinkedProgram& program,std::
  program.warm878.erase(w);return true;
 }
 
+// This is a preparation hint, not the profile selected for drawing. The original
+// draw still derives its key from its real uniforms, attachments and MSAA.
+constexpr unsigned PackProfile(unsigned mode,unsigned depth,unsigned kind,unsigned count) {
+ return mode|(depth<<4)|(kind<<7)|(count<<9);
+}
+// Original single-sample mode six, both depth inputs flipped (depth 1+3),
+// cone (kind two), no point-noise or fixed sample-count bits.
+constexpr unsigned LoadingConeProfile=PackProfile(6,1+3,2,0);
 unsigned DeferredProfile(const DrawUniforms& u,unsigned samples,unsigned m){
  if(!m||samples!=1||InterventionFastMathEnabled())return 0;
  const unsigned depth=UsesDirect(m)?CanonicalDepthProfile(u,samples):0;
@@ -268,7 +279,7 @@ unsigned DeferredProfile(const DrawUniforms& u,unsigned samples,unsigned m){
   if(u.screenSpaceShadows!=0&&u.screenSpaceShadows!=16&&u.screenSpaceShadows!=32&&u.screenSpaceShadows!=64)return 0;
   count=unsigned(u.screenSpaceShadows);
  }
- return m|(depth<<4)|(kind<<7)|(count<<9);
+ return PackProfile(m,depth,kind,count);
 }
 void ValidateImage(const NativeCUSTextureBinding& binding, const DeferredLightImage& resolved, unsigned slot)
 {
@@ -448,10 +459,13 @@ struct DeferredLightsGPU::Impl {
    if(f==program.directFragments.end()){
     if(AdoptWarmFragment878(lease,program,fragmentKey))f=program.directFragments.find(fragmentKey);
     else {
-     auto ld=DirectFragmentDescriptor878(program,attached,directProfile);
-     const auto t0=WarmNow878();NSError* error=nil;auto library=lease.NewLibrary(ld,&error);Require(library,"Cannot compile canonical DeferredLight fragment: "+Error(error));
+     auto make=[&]{return DirectFragmentDescriptor878(program,attached,directProfile);};
+     const auto t0=WarmNow878();NSError* error=nil;
+     auto library=(!attached && directProfile==LoadingConeProfile)?
+       program.loadingCone.Consume(lease,make,&error):lease.NewLibrary(make(),&error);
+     Require(library,"Cannot compile canonical DeferredLight fragment: "+Error(error));
      f=program.directFragments.emplace(fragmentKey,library).first;
-     if(WarmWitness878())LOG("[DeferredLightWarm878] event=sync profile=%u attached=%u source=%s compile_ns=%llu",directProfile,unsigned(attached),program.source.fragmentSHA512.c_str(),(unsigned long long)(WarmNow878()-t0));
+     if(WarmWitness878())LOG("[DeferredLightWarm878] event=%s profile=%u attached=%u source=%s compile_ns=%llu",(!attached&&directProfile==LoadingConeProfile)?"loading_lookup":"sync",directProfile,unsigned(attached),program.source.fragmentSHA512.c_str(),(unsigned long long)(WarmNow878()-t0));
     }
     if(warmRequests&&WarmDeferred878()&&Mode(directProfile)==6u)
      try{warmRequests->push_back({&program,attached,directProfile,pointNoiseBits});}catch(...){/* optional cache preparation */}
@@ -492,12 +506,15 @@ DeferredLightsGPU::DeferredLightsGPU(): impl(std::make_unique<Impl>()) {}
 DeferredLightsGPU::~DeferredLightsGPU() = default;
 void DeferredLightsGPU::ClearResources() { impl->argumentPool.Clear(); impl->uniformPool=ScreenUploadPool{}; impl->buffers.clear(); impl->meshes.clear(); impl->programs.clear(); }
 std::shared_ptr<const NativeDeferredLightProgramConsumer> DeferredLightsGPU::LinkOriginalStages(
-	RuntimeLease& lease, const NativeDeferredLightProgramSource& source, double& milliseconds)
+	RuntimeLease& lease, const NativeDeferredLightProgramSource& source, double& milliseconds,unsigned mainSamples)
 {
 	ValidateNativeDeferredLightProgramSource(source);
 	const auto start = Clock::now();
 	auto program = std::make_shared<LinkedProgram>();
 	program->source = source;
+ if(mainSamples==1 && WarmDeferred878() && DeferredVariant()==6 && !InterventionFastMathEnabled())
+  program->loadingCone.Queue(lease,[&]{return DirectFragmentDescriptor878(*program,false,LoadingConeProfile);});
+
 	auto descriptor = [MTL4LibraryDescriptor new];
 	descriptor.name = @"Original31657 Deferred rendering GL4";
 	descriptor.source = String(SourceText(source));

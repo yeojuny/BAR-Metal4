@@ -1,3 +1,4 @@
+#include "Metal4LoadingLibrary.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4WorldParticles.h"
 #include "Metal4RankAtlasBorrow.h"
@@ -404,7 +405,9 @@ struct WorldParticlesGPU::Impl {
 		__strong id<MTLRenderPipelineState> alpha=nil,groundPipeline=nil;
 		MTLPixelFormat format=MTLPixelFormatInvalid;bool validation=false;
 	};
-	std::map<std::tuple<bool,MTLPixelFormat,bool,unsigned,bool>,ParticleProgram> particlePrograms; // Actual depth presence and output count are part of PSO identity.
+	LoadingLibrary particleWarm[2][2];
+ __strong id<MTLLibrary> particleLibraries[2][2]{};
+ std::map<std::tuple<bool,MTLPixelFormat,bool,unsigned,bool>,ParticleProgram> particlePrograms; // Actual depth presence and output count are part of PSO identity.
 	__strong id<MTLLibrary> luaLibrary=nil,engineLibrary=nil;
 	__strong id<MTLRenderPipelineState> luaPipeline=nil,enginePipeline=nil;
 	__strong id<MTLDepthStencilState> luaDepth=nil,luaGhostDepth=nil,luaNoStencilDepth=nil,luaGhostNoStencilDepth=nil;
@@ -427,13 +430,36 @@ void WorldParticlesGPU::ClearResources()
 	impl->infoGPU=std::make_unique<MiniMapGPU>();
 	impl->lastInfoNormal=true;
 }
+namespace {
+bool ReuseParticleSingleCell()
+{
+	static const bool reuseSingleCell=[] {
+		const char* value=std::getenv("BAR_NATIVE_PARTICLE_REUSE_SINGLE_CELL");
+		return value&&std::strcmp(value,"1")==0;
+	}();
+ return reuseSingleCell;
+}
+MTL4LibraryDescriptor* ParticleFragmentDescriptor(bool hasDepth,bool singleCell)
+{
+ auto ld=[MTL4LibraryDescriptor new];ld.source=String(std::string("#define PARTICLE_HAS_DEPTH ")+(hasDepth?"1\n":"0\n")+(singleCell?"#define PARTICLE_REUSE_SINGLE_CELL 1\n":"")+SHADER);ld.name=@"Original engine projectile atlas/animation/fog/soft-depth shaders";
+ return ld;
+}
+}
 void WorldParticlesGPU::InitializeLuaNano(RuntimeLease& lease,MTLPixelFormat colorFormat,bool validation,double& shaderMilliseconds,unsigned outputSamples)
 {
+
 	const auto key=std::make_tuple(colorFormat,validation,lease.SampleShadingKey(outputSamples));
 	if(auto found=impl->nanoPrograms.find(key);found!=impl->nanoPrograms.end()) {
 		std::tie(impl->luaLibrary,impl->engineLibrary,impl->luaPipeline,impl->enginePipeline,impl->luaDepth,impl->luaGhostDepth,impl->luaNoStencilDepth,impl->luaGhostNoStencilDepth)=found->second;
 		impl->nanoFormat=colorFormat;impl->nanoValidation=validation;return;
 	}
+ // Only these two source-level defines vary. Color formats, MSAA and validation
+ // still use their own PSO keys; they do not require recompiling an identical library.
+ for(bool depth:{false,true})for(bool cell:{false,true}){
+  if(cell&&(!ReuseParticleSingleCell()||outputSamples!=1))continue;
+  if(!impl->particleLibraries[depth][cell])
+   impl->particleWarm[depth][cell].Queue(lease,[=]{return ParticleFragmentDescriptor(depth,cell);});
+ }
 	const auto start=Clock::now();
 	auto lua=Library(lease,nano::LUA_SHADER,"Original test30770 Lua nano NoGS cube/octa/halo");
 	auto engine=Library(lease,nano::ENGINE_SHADER,"Original engine analytic nano NoGS cube/halo");
@@ -466,11 +492,8 @@ std::unique_ptr<PreparedWorldParticles> WorldParticlesGPU::Prepare(RuntimeLease&
 	Require(viewCamera.clipDepth!=ClipDepthConvention::Unsupported,"Original world particles require actual camera clip depth");
 	ValidateNativeWorldParticlePass(frame,viewCamera);
 	Require(!frame.softenRequested||terrainDepth!=nil,"Original soft particles require the real terrain-only depth copy");
-	static const bool reuseSingleCell=[] {
-		const char* value=std::getenv("BAR_NATIVE_PARTICLE_REUSE_SINGLE_CELL");
-		return value&&std::strcmp(value,"1")==0;
-	}();
-	const bool checkSingleCell=reuseSingleCell&&outputSamples==1;
+
+	const bool checkSingleCell=ReuseParticleSingleCell()&&outputSamples==1;
 	std::vector<uint8_t> singleCellRanges;
 	if(checkSingleCell)singleCellRanges.reserve(frame.ranges.size());
 	for(const auto& range:frame.ranges) {
@@ -488,8 +511,8 @@ std::unique_ptr<PreparedWorldParticles> WorldParticlesGPU::Prepare(RuntimeLease&
 	const auto programFor=[&](bool singleCell)->Impl::ParticleProgram& {
 		auto& particleProgram=impl->particlePrograms[std::make_tuple(hasDepth,colorFormat,validation,lease.SampleShadingKey(outputSamples),singleCell)];
 		if(particleProgram.alpha==nil||particleProgram.format!=colorFormat||particleProgram.validation!=validation) {
-			const auto start=Clock::now();NSError* error=nil;auto ld=[MTL4LibraryDescriptor new];ld.source=String(std::string("#define PARTICLE_HAS_DEPTH ")+(hasDepth?"1\n":"0\n")+(singleCell?"#define PARTICLE_REUSE_SINGLE_CELL 1\n":"")+SHADER);ld.name=@"Original engine projectile atlas/animation/fog/soft-depth shaders";
-			auto library=lease.NewLibrary(ld,&error);Require(library!=nil,"Cannot compile original particle MSL: "+Error(error));
+			const auto start=Clock::now();NSError* error=nil;auto& library=impl->particleLibraries[hasDepth][singleCell];
+   if(!library)library=impl->particleWarm[hasDepth][singleCell].Consume(lease,[=]{return ParticleFragmentDescriptor(hasDepth,singleCell);},&error);Require(library!=nil,"Cannot compile original particle MSL: "+Error(error));
 			auto vertex=[MTL4LibraryFunctionDescriptor new];vertex.library=library;vertex.name=@"ParticleVertexMain";auto fragment=[MTL4LibraryFunctionDescriptor new];fragment.library=library;fragment.name=@"ParticleFragmentMain";
 			const auto pipeline=[&](bool ground) {auto d=[MTL4RenderPipelineDescriptor new];d.rasterSampleCount=outputSamples;d.vertexFunctionDescriptor=vertex;d.fragmentFunctionDescriptor=fragment;d.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;
 				auto attachment=d.colorAttachments[0];attachment.pixelFormat=colorFormat;attachment.blendingState=MTL4BlendStateEnabled;
