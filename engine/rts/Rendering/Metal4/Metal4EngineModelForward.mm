@@ -175,6 +175,12 @@ struct EngineModelForwardGPU::Impl {
 };
 EngineModelForwardGPU::EngineModelForwardGPU():impl(std::make_unique<Impl>()){}
 EngineModelForwardGPU::~EngineModelForwardGPU()=default;
+void EngineModelForwardGPU::ClearWorldGeometry(const RuntimeCleanupLease&){
+ impl->shatterGeometry={};
+ impl->shatterPublication.reset();
+ impl->shatterContext=nullptr;
+ impl->shatterDevice=nil;
+}
 std::shared_ptr<const void> EngineModelForwardGPU::CompileOriginalProgram(RuntimeLease& lease,bool modern,bool shadows,const CUSSourceTarget& target,bool validation,double& ms){
  Require(target.colors[0]!=MTLPixelFormatInvalid&&target.depth==MTLPixelFormatDepth32Float&&(target.samples>=1&&target.samples<=32&&[lease.Device() supportsTextureSampleCount:target.samples])&&std::all_of(target.colors.begin()+1,target.colors.end(),[](auto f){return f==MTLPixelFormatInvalid;}),"Original forward construction requires its actual one-color/D32F target");
  NativeEngineModelDraw profile;profile.shader=modern?NativeEngineModelShader::GL4:NativeEngineModelShader::Legacy;profile.program.shadows=shadows;profile.sourceSurface.blend.enabled=false;

@@ -18,11 +18,15 @@ public:
 	ResidencyCommitTask() = default;
 	ResidencyCommitTask(const ResidencyCommitTask&) = delete;
 	ResidencyCommitTask& operator=(const ResidencyCommitTask&) = delete;
-	~ResidencyCommitTask() { try { Finish(); } catch (...) {} }
+	~ResidencyCommitTask() { if (!TimedOut()) { try { Finish(); } catch (...) {} } }
+	bool TimedOut() const noexcept { return pending && pending->timedOut; }
 	bool Active() const noexcept { return bool(pending); }
-	void Start(dispatch_queue_t queue, id<MTLResidencySet> residency, bool measure,Timing preset) {
-		if(pending || !queue || !residency)throw std::runtime_error("Invalid asynchronous residency commit");
+	void Start(dispatch_queue_t queue, id<MTLResidencySet> residency,
+	           NSHashTable* old, NSHashTable* next, bool measure,Timing preset) {
+		if(pending || !queue || !residency || !next)throw std::runtime_error("Invalid asynchronous residency commit");
 		auto job=std::make_shared<Job>();job->residency=residency;job->measure=measure;job->timing=preset;
+		// A late commit must own its allocations even when its caller has exited.
+		job->old220=old;job->next220=next;
 		job->dispatched=measure?Now():0;pending=job;
 		dispatch_async(queue, ^{
 			@autoreleasepool {
@@ -86,10 +90,16 @@ public:
    }
   });
  }
-	Timing Finish() {
+	Timing Finish(std::chrono::nanoseconds budget = std::chrono::seconds(30)) {
 		if(!pending)return {};
-		auto job=std::move(pending);const auto start=job->measure?Now():0;
-		dispatch_semaphore_wait(job->done,DISPATCH_TIME_FOREVER);
+		// The caller serializes Finish. On timeout do not read worker-owned timing/error,
+		// retry the wait, or admit another job. The block owns the set and snapshots.
+		const auto start=pending->measure?Now():0;
+		if (pending->timedOut || dispatch_semaphore_wait(pending->done, dispatch_time(DISPATCH_TIME_NOW, budget.count())) != 0) {
+			pending->timedOut = true;
+			throw std::runtime_error("Metal4 resource registration timed out before submission; renderer restart required");
+		}
+		auto job=std::move(pending);
 		if(job->measure)job->timing.joinNs=Now()-start;
 		if(job->error)std::rethrow_exception(job->error);
 		return job->timing;
@@ -104,6 +114,7 @@ private:
 		Timing timing;
 		uint64_t dispatched=0;
 		bool measure=false;
+		bool timedOut=false; // Caller-owned, never touched by the worker.
 	};
 	static uint64_t Now() noexcept {
 		return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

@@ -15,10 +15,12 @@ use File::Copy qw(copy);
 use File::Temp qw(tempdir tempfile);
 use Fcntl qw(:flock);
 use Cwd qw(abs_path);
+use FindBin qw($RealBin);
 
-my ($mode,$assets,$delta,$recipe,$downloader) = @ARGV;
-die "Usage: prepare-official-content.pl prepare|fixture ASSETS DELTA RECIPE DOWNLOADER\n"
-    unless defined($downloader) && ($mode eq 'prepare' || $mode eq 'fixture');
+my ($mode,$assets,$delta,$recipe,$downloader,$option) = @ARGV;
+die "Usage: prepare-official-content.pl prepare|fixture ASSETS DELTA RECIPE DOWNLOADER [--with-raptor]\n"
+    unless defined($downloader) && ($mode eq 'prepare' || $mode eq 'fixture') &&
+           (@ARGV==5 || (@ARGV==6 && $mode eq 'prepare' && $option eq '--with-raptor'));
 my $official_id = 'a7b2df69815a696e59ced8c58ae2c3f1';
 my $target_id = 'c01da4fc5d8da54d49fed89168cac647';
 my $official_sha = '053a58c79bb648b7fae454ca070d7c04a3792c93321b4d9146fa1167b9a6dcba';
@@ -82,6 +84,16 @@ my ($target_names,$target_objects)=read_sdp($target_file,$target_id,$target_sha)
 my $manifest=decode_json(pinned("$recipe/residual-members.json",$recipe_sha));
 pinned("$recipe/residual-code-only.patch",$manifest->{patchSHA256});
 pinned("$delta/versions.gz",$versions_sha);
+# This lexical closure shares only this invocation's checked IDs; its caller
+# still holds the original asset-root install lock. A fresh launch starts over.
+my $finish = sub {
+    return unless defined $option;
+    eval {
+        require "$RealBin/../prepare-raptor-content.pl";
+        BAR::RaptorContent::apply_delta($assets, dirname($delta).'/raptor-content-delta', $target_id, $target_objects);
+        1;
+    } or do { print STDERR ($@ || "Raptor preparation failed\n"); exit 78; };
+};
 my $official_file="$assets/packages/$official_id.sdp";
 if ($mode eq 'prepare') {
     if (-f $marker && -f "$assets/packages/$target_id.sdp" && -f $official_file &&
@@ -89,7 +101,7 @@ if ($mode eq 'prepare') {
         sha256_hex(slurp("$assets/packages/$target_id.sdp")) eq $target_sha &&
         sha256_hex(slurp($official_file)) eq $official_sha &&
         !grep {!-f pool_path($assets,$_)} keys(%$target_objects)) {
-        print "BAR Metal4: official content already verified.\n"; exit 0;
+        print "BAR Metal4: official content already verified.\n"; $finish->(); exit 0;
     }
     # Exact official Rapid tag, official BAR master; do not inherit certificate bypass or repo overrides.
     local %ENV=%ENV; delete @ENV{qw(PRD_DISABLE_CERT_CHECK PRD_RAPID_USE_STREAMER PRD_HTTP_SEARCH_URL)};
@@ -151,3 +163,4 @@ my $versions="$assets/rapid/repos-cdn.beyondallreason.dev/byar/versions.gz";
 unless (-f $versions) { atomic_write($versions,pinned("$delta/versions.gz",$versions_sha)); }
 atomic_write($marker,$expected_marker);
 print "BAR Metal4: verified complete target package $target_id.\n";
+$finish->();

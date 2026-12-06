@@ -30,12 +30,9 @@ export async function parseSdpFile(sdpFilePath: string, filePattern?: string): P
         const md5 = bufferStream.read(16).toString("hex");
         const crc32 = bufferStream.read(4).toString("hex");
         const filesizeBytes = bufferStream.readInt(4, true);
+        if (matcher && !matcher.match(fileName)) continue;
         const archivePath = await findContentFile(getPoolReadPaths(), path.join(md5.slice(0, 2), `${md5.slice(2)}.gz`));
-        if (matcher && matcher.match(fileName)) {
-            fileData.push({ fileName, md5, crc32, filesizeBytes, archivePath });
-        } else if (!matcher) {
-            fileData.push({ fileName, md5, crc32, filesizeBytes, archivePath });
-        }
+        fileData.push({ fileName, md5, crc32, filesizeBytes, archivePath });
     }
     return fileData;
 }
@@ -83,9 +80,8 @@ export async function getGameFiles(packageMd5: string, filePattern: string, pars
     const sdpEntries = await parseSdpFile(filePath, filePattern);
     const sdpFiles: Array<SdpFileMeta & { data?: Buffer }> = [];
     for (const sdpEntry of sdpEntries) {
-        const archiveFilePath = sdpEntry.archivePath;
-        const archiveFile = await fs.promises.readFile(archiveFilePath);
         if (parseData) {
+            const archiveFile = await fs.promises.readFile(sdpEntry.archivePath);
             const data = await gunzip(archiveFile);
             sdpFiles.push({ ...sdpEntry, data });
         } else {

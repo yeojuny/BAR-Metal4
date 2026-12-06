@@ -20,6 +20,8 @@ private:
 class EngineModelForwardGPU {
 public:
  EngineModelForwardGPU();~EngineModelForwardGPU();
+ // Map-local geometry only; compiled original programs outlive a world.
+ void ClearWorldGeometry(const RuntimeCleanupLease&);
  // Returns an owner only after a real original-profile PSO was compiled in
  // this same GPU/cache. Capture retains it and Prepare verifies its origin.
  std::shared_ptr<const void> CompileOriginalProgram(RuntimeLease&,bool modern,bool shadows,

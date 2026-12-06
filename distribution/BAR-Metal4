@@ -16,7 +16,29 @@ esac
 resources="$(CDPATH= cd -- "$(dirname -- "$0")/../Resources" && pwd)"
 state="${BAR_METAL4_STATE_DIRECTORY:-$HOME/Library/Application Support/BAR-Metal4}"
 export BAR_STATE_PATH="$state"
-export BAR_ASSETS_PATH="$state/assets"
+# All content preparation runs before Electron, so both must use the same
+# persisted selection. A missing external drive must not cause a fresh download.
+BAR_ASSETS_PATH="$state/assets"
+if [ -f "$state/config/settings.json" ]; then
+  if ! saved=$(/usr/bin/perl -MJSON::PP -e '
+    open my $f, q{<:raw}, shift or die $!; local $/;
+    my $p = decode_json(<$f>)->{assetsPath} // "";
+    die "Invalid saved assets location\n" if ref($p) || ($p ne "" && ($p eq "/" || substr($p,0,1) ne "/" || $p =~ /[\r\n\0]/));
+    binmode STDOUT, ":encoding(UTF-8)"; print $p;
+  ' -- "$state/config/settings.json"); then
+    echo "BAR Metal4: cannot read the saved assets location in $state/config/settings.json." >&2
+    exit 1
+  fi
+  if [ -n "$saved" ]; then
+    if [ ! -d "$saved" ]; then
+      echo "BAR Metal4: saved assets folder is unavailable: $saved. Reconnect the volume before launching." >&2
+      /usr/bin/osascript -e 'display alert "BAR assets folder unavailable" message "Reconnect the disk containing your saved BAR assets and try again. Your files have not been changed."' >/dev/null 2>&1 || true
+      exit 1
+    fi
+    BAR_ASSETS_PATH=$saved
+  fi
+fi
+export BAR_ASSETS_PATH BAR_METAL4_MANAGED_ASSETS_PATH=1
 export BAR_METAL4_EXPERIMENTAL_SINGLEPLAYER=1
 export MTL_DEBUG_LAYER=0
 export MTL_SHADER_VALIDATION=0
@@ -234,16 +256,17 @@ prepare_log="$state/logs/official-content-prepare.log"
 if [ ! -f "$BAR_ASSETS_PATH/.metal4-official-a617-c01da4fc-ready" ] || [ ! -f "$BAR_ASSETS_PATH/base/.metal4-recoil-01efdf4-ready" ]; then
   /usr/bin/osascript -e 'display notification "First launch may download the official BAR data and Recoil resources. Please wait." with title "BAR Metal4"' >/dev/null 2>&1 || true
 fi
-if ! /usr/bin/perl "$recipe/prepare-official-content.pl" prepare "$BAR_ASSETS_PATH" "$resources/pinned-content-delta" "$recipe" "$downloader" >"$prepare_log" 2>&1; then
+/usr/bin/perl "$recipe/prepare-official-content.pl" prepare "$BAR_ASSETS_PATH" "$resources/pinned-content-delta" "$recipe" "$downloader" --with-raptor >"$prepare_log" 2>&1 || {
+  code=$?
+  if [ "$code" -eq 78 ]; then
+    /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare the Raptor update" message "Existing game content was preserved. Check the official-content-prepare.log and retry."' >/dev/null 2>&1 || true
+    exit 1
+  fi
   /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare official BAR content" message "Check your internet connection, free disk space and the official-content-prepare.log in BAR-Metal4 Application Support logs. Existing data is retained; try again."' >/dev/null 2>&1 || true
   exit 1
-fi
+}
 if ! /usr/bin/perl "$recipe/prepare-official-engine-base.pl" prepare "$BAR_ASSETS_PATH" "$recipe/engine-base-members.json" >>"$prepare_log" 2>&1; then
   /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare Recoil base resources" message "Check your internet connection and the official-content-prepare.log in BAR-Metal4 Application Support logs; try again."' >/dev/null 2>&1 || true
-  exit 1
-fi
-if ! /usr/bin/perl "$resources/prepare-raptor-content.pl" "$BAR_ASSETS_PATH" "$resources/raptor-content-delta" >>"$prepare_log" 2>&1; then
-  /usr/bin/osascript -e 'display alert "BAR Metal4 could not prepare the Raptor update" message "Existing game content was preserved. Check the official-content-prepare.log and retry."' >/dev/null 2>&1 || true
   exit 1
 fi
 if [ "${1:-}" = "--prepare-content-only" ]; then

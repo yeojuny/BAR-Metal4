@@ -19,8 +19,8 @@ import { calcChecksum, holdChecksums } from "@main/utils/checksums";
 const log = logger("map-provider.ts");
 
 export class MapProvider extends PrDownloaderAPI<string, MapData> {
-    public mapNameFileNameLookup: { [springName: string]: string | undefined } = {};
-    public fileNameMapNameLookup: { [fileName: string]: string | undefined } = {};
+    public mapNameFileNameLookup: { [springName: string]: string | undefined } = Object.create(null);
+    private archiveNames = new Map<string, string>();
 
     public readonly onMapAdded: Signal<string> = new Signal();
     public readonly onMapDeleted: Signal<string> = new Signal();
@@ -47,8 +47,8 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
         for (const mapsDir of getMapsPaths()) {
             await fs.promises.mkdir(mapsDir, { recursive: true });
         }
-        this.mapNameFileNameLookup = {};
-        this.fileNameMapNameLookup = {};
+        this.mapNameFileNameLookup = Object.create(null);
+        this.archiveNames.clear();
         this.availableVersions.clear();
         await this.init();
     }
@@ -85,43 +85,50 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
             }
 
             for (const fileName of entries.filter((entry) => entry.endsWith(".sd7"))) {
+                // Updating an existing Map key keeps its original insertion position.
+                // Move shadowing entries to their true directory precedence for alias selection.
+                onDisk.delete(fileName);
                 onDisk.set(fileName, path.join(mapsDir, fileName));
             }
         }
 
-        for (const [fileName, springName] of Object.entries(this.fileNameMapNameLookup)) {
-            if (springName === undefined || onDisk.has(fileName)) {
-                continue;
+        // Membership is a property of a map name, not of any single archive.
+        // Build the complete index before notifying consumers. This also handles renames
+        // observed as a removal and addition in the same pass without toggling installation.
+        const archives = new Map<string, string>();
+        const names: typeof this.mapNameFileNameLookup = Object.create(null);
+        for (const [fileName, filePath] of onDisk) {
+            let springName = this.archiveNames.get(filePath);
+            if (springName === undefined) {
+                try {
+                    springName = await this.getMapNameFromFile(filePath);
+                } catch (err) {
+                    // May be a download still being written - leave it for a later pass.
+                    log.warn(`Could not identify ${filePath} yet: ${err}`);
+                    continue;
+                }
             }
-
-            delete this.fileNameMapNameLookup[fileName];
-            delete this.mapNameFileNameLookup[springName];
-            log.debug(`Map gone: ${springName}`);
-            this.onMapDeleted.dispatch(springName);
+            archives.set(filePath, springName);
+            names[springName] = fileName;
         }
 
-        for (const [fileName, filePath] of onDisk) {
-            if (this.fileNameMapNameLookup[fileName] !== undefined) {
-                continue;
+        const previous = this.mapNameFileNameLookup;
+        this.archiveNames = archives;
+        this.mapNameFileNameLookup = names;
+        for (const springName of Object.keys(previous)) {
+            if (names[springName] === undefined) {
+                log.debug(`Map gone: ${springName}`);
+                this.onMapDeleted.dispatch(springName);
             }
-
-            let springName: string;
-            try {
-                springName = await this.getMapNameFromFile(filePath);
-            } catch (err) {
-                // May be a download still being written - leave it for a later pass.
-                log.warn(`Could not identify ${filePath} yet: ${err}`);
-                continue;
+        }
+        for (const springName of Object.keys(names)) {
+            if (previous[springName] === undefined) {
+                log.debug(`Map found: ${springName}`);
+                this.onMapAdded.dispatch(springName);
             }
-
-            this.mapNameFileNameLookup[springName] = fileName;
-            this.fileNameMapNameLookup[fileName] = springName;
-            log.debug(`Map found: ${springName}`);
-            this.onMapAdded.dispatch(springName);
-
-            const defaultEngine = engineProvider.getDefaultEngine();
-            if (defaultEngine?.installed) {
-                calcChecksum(defaultEngine.id, springName);
+            if (previous[springName] !== names[springName]) {
+                const engine = engineProvider.getDefaultEngine();
+                if (engine?.installed) calcChecksum(engine.id, springName);
             }
         }
 

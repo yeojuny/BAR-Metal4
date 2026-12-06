@@ -570,7 +570,7 @@ Runtime::~Runtime()
 	StopTerrainUniformWorker220(queue);
 	StopResidencyWorker220(queue);
 	UnregisterPublishedRuntime(this);
-	if (!unsafePendingWork && frameSlot->residency != nil) {
+	if (!unsafePendingWork) { // Each individual slot may have been detached.
 		ClearFrameSlot158(*frameSlot);
 		if(frameSlot->spare)ClearFrameSlot158(*frameSlot->spare);
   if(frameSlot->third)ClearFrameSlot158(*frameSlot->third);
@@ -1058,11 +1058,12 @@ void RuntimeLease::StageResources(bool overlapEncoding)
 	// keeps its old meaning. The bounded resource probe measures this async path.
 	if(overlapEncoding && !census) {
 		const auto ownerStart=StartPreparationScope();
-		if (frame->slot->residentAllocations) DeferCompletedResidencyOwners(frame->WritableRetained(),frame->slot->residentAllocations,next,runtime.queue);
+		NSHashTable* old=frame->slot->residentAllocations;
+		if (old) DeferCompletedResidencyOwners(frame->WritableRetained(),old,next,runtime.queue);
 		InvalidateResidencyTable220(next);
 		frame->slot->residentAllocations=next;
 		EndPreparationScope(25,ownerStart);CountPreparationTrace(6,next.count);
-		frame->residencyCommit.Start(frame->slot->residencyWorker,frame->slot->residency,StartPreparationScope()!=0||fullTiming,preset);
+		frame->residencyCommit.Start(frame->slot->residencyWorker,frame->slot->residency,old,next,StartPreparationScope()!=0||fullTiming,preset);
 		return;
 	}
 	const auto prepCommitStart=StartPreparationScope();
@@ -1118,7 +1119,13 @@ void RuntimeLease::FinishResourceCommit()
 #endif
 		frame->keepResidency=frame->slot->residentAllocations.count<=4096 && frame->slot->residency.allocatedSize<=(uint64_t{2}<<30);
 		if(cpuPhaseStack.depth&&!cpuPhaseStack.context.buffer)SnapshotResourceMemory(Device(),cpuPhaseStack.slots[cpuPhaseStack.depth-1].sample.frame,frame->slot->allocator);
-	} catch (...) { runtime.poisoned=true;runtime.failedFrame=frame;throw; }
+	} catch (...) {
+		// A timed-out call cannot be cancelled inside the driver. Its isolated
+		// job owns the immutable tables and set; no teardown path may clear
+		// that set while the worker is still using it. No frame was submitted.
+		if (frame->residencyCommit.TimedOut()) frame->slot->residency = nil;
+		runtime.poisoned=true;runtime.failedFrame=frame;throw;
+	}
 }
 uint64_t RuntimeLease::ResidentBytes() const {
 	Require(!frame->residencyCommit.Active(),"Residency size requires completed registration");
@@ -1163,6 +1170,7 @@ void ReportAllocationPreparation148(const RuntimeFrameResources& frame,uint64_t 
 void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t frameIndex,
  id<MTLDrawable> drawable, std::function<void(const FrameMetrics&)> retire)
 {
+ Require(!runtime.poisoned, "Cannot submit a poisoned Metal4 request");
  FinishResourceCommit();
  std::shared_ptr<RuntimePendingSubmission> completedPredecessor186;
  const bool adjacentEligible=frame->orderedGameFrame&&runtime.pendingSubmission&&runtime.pendingSubmission->orderedGameFrame;

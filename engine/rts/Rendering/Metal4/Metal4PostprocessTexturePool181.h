@@ -2,8 +2,10 @@
 #pragma once
 #include "Rendering/Backend/NativePostprocessData.h"
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace rendering::metal4 {
@@ -60,7 +62,7 @@ public:
 			texture.width==key.width && texture.height==key.height && texture.textureType==MTLTextureType2D &&
 			texture.depth==1 && texture.mipmapLevelCount==1 && texture.sampleCount==1 && texture.arrayLength==1 &&
 			texture.storageMode==MTLStorageModePrivate && texture.usage==(MTLTextureUsageShaderRead|MTLTextureUsageRenderTarget);
-		if(exact && entries.size()<entryLimit && footprint<=byteLimit-bytes) {
+		if(exact && TryMakeRoom(key,footprint)) {
 			entries.push_back({key,slot,footprint});bytes+=footprint;
 			peakBytes=std::max(peakBytes,bytes);peakEntries=std::max(peakEntries,entries.size());
 		} else ++uncached;
@@ -73,6 +75,36 @@ public:
 	std::size_t peakBytes=0,peakEntries=0;
 private:
 	struct Entry {PostprocessTextureKey181 key;std::shared_ptr<PostprocessTextureStorage181> slot;std::size_t bytes=0;};
+	bool TryMakeRoom(const PostprocessTextureKey181& key,std::size_t footprint){
+		if(footprint>byteLimit || entryLimit==0)return false;
+		if(entries.size()<entryLimit && footprint<=byteLimit-bytes)return true;
+		// A previous resolution may fill both caps. Keep entries for live GPU jobs
+		// (shared token), future CPU readers (immutable version), or this extent.
+		const auto retiredOtherExtent=[&](const Entry& e){
+			return (e.key.width!=key.width || e.key.height!=key.height) &&
+				e.slot.use_count()==1 && e.slot->version.expired();
+		};
+		std::array<bool,EntryLimit> reclaim{};
+		std::size_t reclaimBytes=0,reclaimEntries=0;
+		for(std::size_t i=0;i<entries.size();++i){
+			const auto& e=entries[i];
+			if(!retiredOtherExtent(e))continue;
+			reclaim[i]=true;reclaimBytes+=e.bytes;++reclaimEntries;
+			if(entries.size()-reclaimEntries<entryLimit && footprint<=byteLimit-(bytes-reclaimBytes))break;
+		}
+		if(entries.size()-reclaimEntries>=entryLimit || footprint>byteLimit-(bytes-reclaimBytes))return false;
+		// Ownership can only retire further under Acquire's serialization. Select the
+		// same victims from the snapshot, so a concurrently expiring version cannot
+		// substitute a smaller entry for one we budgeted.
+		std::size_t retained=0;
+		for(std::size_t i=0;i<entries.size();++i){
+			if(reclaim[i])continue;
+			if(retained!=i)entries[retained]=std::move(entries[i]);
+			++retained;
+		}
+		entries.resize(retained);bytes-=reclaimBytes;
+		return true;
+	}
 	// Bounded linear lookup: arbitrary extents cannot create an unbounded key map.
 	std::vector<Entry> entries;
 	__strong id<MTLDevice> owner=nil;

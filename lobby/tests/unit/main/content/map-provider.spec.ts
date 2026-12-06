@@ -117,6 +117,44 @@ describe("MapProvider map index", () => {
         expect(added).toEqual(["quicksilver"]);
     });
 
+    it.each(["alpha.sd7", "beta.sd7"])("keeps the map installed if alias %s disappears", async (removed) => {
+        const parseName = vi.spyOn(provider as unknown as { getMapNameFromFile: (p: string) => Promise<string> }, "getMapNameFromFile").mockResolvedValue("Shared 1.0");
+        const added: string[] = [];
+        const deleted: string[] = [];
+        provider.onMapAdded.add(name => added.push(name));
+        provider.onMapDeleted.add(name => deleted.push(name));
+        dir.add("alpha.sd7");
+        dir.add("beta.sd7");
+        await provider.syncMaps();
+        expect(added).toEqual(["Shared 1.0"]);
+        dir.delete(removed);
+        await provider.syncMaps();
+        await provider.syncMaps();
+        expect(deleted).toEqual([]);
+        expect(provider.isVersionInstalled("Shared 1.0")).toBe(true);
+        expect(provider.mapNameFileNameLookup["Shared 1.0"]).toBe([...dir][0]);
+        expect(parseName).toHaveBeenCalledTimes(2);
+        dir.clear();
+        await provider.syncMaps();
+        expect(deleted).toEqual(["Shared 1.0"]);
+    });
+
+    it("keeps logical installation stable when an archive is renamed in one pass", async () => {
+        vi.spyOn(provider as unknown as { getMapNameFromFile: (p: string) => Promise<string> }, "getMapNameFromFile").mockResolvedValue("Shared");
+        const added = vi.fn();
+        const deleted = vi.fn();
+        provider.onMapAdded.add(added);
+        provider.onMapDeleted.add(deleted);
+        dir.add("old.sd7");
+        await provider.syncMaps();
+        dir.delete("old.sd7");
+        dir.add("new.sd7");
+        await provider.syncMaps();
+        expect(added).toHaveBeenCalledTimes(1);
+        expect(deleted).not.toHaveBeenCalled();
+        expect(provider.mapNameFileNameLookup["Shared"]).toBe("new.sd7");
+    });
+
     it("drops what has gone and reports it", async () => {
         dir.add("quicksilver.sd7");
         await provider.syncMaps();

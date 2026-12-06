@@ -478,7 +478,7 @@
                 "moveToNewLocation": "Move to new location",
                 "moveToNewLocationDesc": "Moves assets to the new folder and removes them from the current one.",
                 "copyToNewLocation": "Copy to new location",
-                "copyToNewLocationDesc": "Copies assets to the new folder. The current folder is kept as a backup.",
+                "copyToNewLocationDesc": "Copies and verifies the assets, then switches folders. Keep the original until you restart and confirm the new location.",
                 "useNewLocationOnly": "Use new location without transferring",
                 "useNewLocationOnlyDesc": "Points the game at the new folder. No files are moved or copied — you will need to re-download.",
                 "apply": "Apply",

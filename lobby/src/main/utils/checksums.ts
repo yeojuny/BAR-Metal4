@@ -5,8 +5,8 @@
 import * as path from "path";
 import { spawn } from "child_process";
 import { logger } from "@main/utils/logger";
-import { getEnginePath, WRITE_DATA_PATH, getAssetsPath, BUNDLED_ASSETS_PATH } from "@main/config/app";
-import { getNativeEngineProcessEnv, resolveNativeEngineRunner } from "@main/config/native-engine-runner";
+import { getEnginePath, WRITE_DATA_PATH, getAssetsPath } from "@main/config/app";
+import { resolveNativeChecksumProcess } from "@main/config/native-engine-runner";
 import { waitForContentWriterClose, withContentWrite } from "@main/content/content-write-coordinator";
 
 const log = logger("checksums.ts");
@@ -58,19 +58,10 @@ function runChecksumProcess(engineVersion: string, archiveName: string): Promise
         // before graphical initialization. Resolve the requested version just
         // like gameplay; do not assume a separate spring-headless was bundled.
         try {
-            const paths = { assetsPath: getAssetsPath(), bundledAssetsPath: BUNDLED_ASSETS_PATH };
-            const runner = resolveNativeEngineRunner({ ...paths, engineVersion });
+            const runner = resolveNativeChecksumProcess(engineVersion, getAssetsPath());
             enginePath = runner.enginePath;
             binaryName = runner.spawnCommand;
-            env = getNativeEngineProcessEnv({
-                ...paths,
-                enginePath,
-                engineVersion,
-                writeDataPath: WRITE_DATA_PATH,
-                includeBundledAssetsInSpringDataDir: false,
-                includeBundledEngineSupportInSpringDataDir: true,
-                includeBundledMacOSLuaUIOverlayInSpringDataDir: false,
-            });
+            env = runner.env;
         } catch (error) {
             log.warn(`calcChecksum could not resolve native engine ${engineVersion}: ${error}`);
             return Promise.resolve();

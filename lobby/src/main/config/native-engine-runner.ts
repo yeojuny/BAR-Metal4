@@ -13,15 +13,12 @@ export function resolveEngineVersionPath(options: Paths): string {
     if ((options.platform ?? process.platform) === "darwin") return path.dirname(getNativeRuntimeForVersion(options.engineVersion).binary);
     return path.join(options.assetsPath, "engine", options.engineVersion);
 }
-export function resolveNativeEngineRunner(options: Paths) {
-    const platform = options.platform ?? process.platform;
-    const enginePath = resolveEngineVersionPath(options);
-    if (platform === "darwin") {
-        const runtime = getNativeRuntimeForVersion(options.engineVersion);
-        if (!runtime.checksumBinary) throw new Error("The native engine has no packaged checksum command.");
-        return { enginePath, spawnCommand: runtime.checksumBinary, binaryFileName: path.basename(runtime.checksumBinary) };
-    }
-    return { enginePath, spawnCommand: platform === "win32" ? "spring.exe" : "./spring", binaryFileName: platform === "win32" ? "spring.exe" : "spring" };
+// Resolve once per operation, never across calls: the pinned manifest and on-disk
+// binary are revalidated before each checksum process.
+export function resolveNativeChecksumProcess(engineVersion: string, assetsPath: string) {
+    const runtime = getNativeRuntimeForVersion(engineVersion);
+    if (!runtime.checksumBinary) throw new Error("The native engine has no packaged checksum command.");
+    return { enginePath: path.dirname(runtime.binary), spawnCommand: runtime.checksumBinary, env: nativeProcessEnv(runtime, assetsPath) };
 }
 export function resolvePrDownloaderPath(options: Paths): string {
     if ((options.platform ?? process.platform) === "darwin") {
@@ -30,13 +27,4 @@ export function resolvePrDownloaderPath(options: Paths): string {
         return binary;
     }
     return path.join(resolveEngineVersionPath(options), process.platform === "win32" ? "pr-downloader.exe" : "pr-downloader");
-}
-export function getNativeEngineProcessEnv(options: {
-    assetsPath: string; enginePath: string; engineVersion: string; bundledAssetsPath?: string; writeDataPath: string;
-    includeBundledAssetsInSpringDataDir?: boolean; includeBundledEngineSupportInSpringDataDir?: boolean;
-    includeBundledMacOSLuaUIOverlayInSpringDataDir?: boolean;
-}): NodeJS.ProcessEnv {
-    const runtime = getNativeRuntimeForVersion(options.engineVersion);
-    if (path.dirname(runtime.binary) !== options.enginePath) throw new Error("The checksum writer does not belong to the requested native engine.");
-    return nativeProcessEnv(runtime, options.assetsPath);
 }

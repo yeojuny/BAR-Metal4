@@ -23,9 +23,12 @@ inline id<MTLTexture> UploadNativeSMFSquares(RuntimeLease& lease, const WorldTer
 	id<MTLTexture> image = [lease.Device() newTextureWithDescriptor:descriptor];
 	Require(image != nil, "Cannot allocate original spatial SMF square BC1 array");
 	image.label = @"Original spatial SMF square BC1 mip array partition";
+	// replaceRegion copies its source bytes before returning. Keep scratch private
+	// to this upload so independent map partitions never share writable storage.
+	std::array<WorldTextureMip, 4> mips;
 	for (uint32_t layer = 0; layer < count; ++layer) {
 		const uint32_t square = first + layer;
-		const auto mips = AssembleNativeSMFSquare(tiles, square % columns, square / columns);
+		AssembleNativeSMFSquare(tiles, square % columns, square / columns, mips);
 		for (size_t level = 0; level < mips.size(); ++level) {
 			const auto& mip = mips[level];
 			[image replaceRegion:MTLRegionMake2D(0, 0, mip.width, mip.height) mipmapLevel:level slice:layer withBytes:mip.bytes.data()

@@ -51,6 +51,35 @@ describe("scenario definitions", () => {
         expect(scenario.summary).toBe("Summary");
     });
 
+    it("keeps sorted playable scenarios when one thumbnail cannot be written", async () => {
+        const dir = await fs.mkdtemp(path.join(cache.root, "preview-"));
+        const source = path.join(dir, "source.png");
+        await fs.writeFile(source, "preview bytes");
+        // Turn a single destination file into a directory so this real write fails even as root.
+        await fs.mkdir(path.join(cache.root, "one.png"));
+        const scenario = (index: number, preview: string) => definition(
+            `singleplayer/scenarios/scenario${index}.lua`,
+            `return {index=${index}, title="Mission ${index}", imagepath="${preview}", summary="s", briefing="b", startscript="[[Game]]"}`
+        );
+        const image = (name: string) => ({...definition(name, ""), archivePath: source});
+        vi.mocked(getGameFiles)
+            .mockResolvedValueOnce([image("one.png"), image("two.png")])
+            .mockResolvedValueOnce([scenario(2, "two.png"), scenario(1, "one.png")]);
+        const rows = await getScenarios("fixture");
+        expect(rows.map((row) => row.index)).toEqual([1, 2]);
+        expect(rows[0].imagepath).toBe("");
+        expect(await fs.readFile(rows[1].imagepath, "utf8")).toBe("preview bytes");
+    });
+
+    it("keeps definitions when the entire thumbnail enumeration fails", async () => {
+        vi.mocked(getGameFiles).mockRejectedValueOnce(new Error("unavailable optional images")).mockResolvedValueOnce([
+            definition("scenario1.lua", 'return {index=1, title="Still playable", imagepath="missing.png", summary="s", briefing="b", startscript="[[Game]]"}')
+        ]);
+        const [row] = await getScenarios("fixture");
+        expect(row.title).toBe("Still playable");
+        expect(row.imagepath).toBe("");
+    });
+
     const referenceRoot = process.env.BAR_SCENARIO_REFERENCE_ROOT;
     it.skipIf(!referenceRoot)("parses all 24 scenario definitions from the pinned current game", async () => {
         const directory = path.join(referenceRoot!, "singleplayer/scenarios");

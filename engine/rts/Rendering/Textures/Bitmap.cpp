@@ -1473,8 +1473,10 @@ bool CBitmap::LoadGrayscale(const std::string& filename)
 		const bool success = !!ilLoadL(IL_TYPE_UNKNOWN, buffer.data(), buffer.size());
 		ilDisable(IL_ORIGIN_SET);
 
-		if (!success)
+		if (!success) {
+			ilDeleteImages(1, &imageID);
 			return false;
+		}
 
 		ilConvertImage(IL_LUMINANCE, IL_UNSIGNED_BYTE);
 		xsize = ilGetInteger(IL_IMAGE_WIDTH);

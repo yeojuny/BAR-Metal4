@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Prepare a locally modified game from exact official Rapid content.
+package BAR::RaptorContent;
 use strict;
 use warnings;
 use Digest::MD5 qw(md5 md5_hex);
@@ -61,32 +62,48 @@ sub verify_pool {
     require_ok($z->close && $size==$rec->[2] && $crc==$rec->[1] && $h->hexdigest eq $rec->[0],"Corrupt object $rec->[0]");
 }
 
-my ($assets,$delta)=@ARGV;
-die "usage: prepare-raptor-content ASSETS DELTA\n" unless @ARGV==2 && -d $assets && -d $delta;
-$assets=abs_path($assets); $delta=abs_path($delta);
-open my $lock,'>>',"$assets/.metal4-official-install.lock" or die "Lock: $!\n";
-flock($lock,LOCK_EX) or die "Lock: $!\n";
-my $m=decode_json(pinned("$delta/MANIFEST.json","b3d05c6c8ee98111767065df039d72bc8028ac618202da41a85290af9c4cae8e"));
-my ($base,$target)=($m->{baselineSDP},$m->{targetSDP});
-my $file="$delta/packages/$target.sdp";
-my ($old_names,$old_objects)=read_sdp("$assets/packages/$base.sdp",$base,$m->{baseSHA256});
-my ($new_names,$new_objects)=read_sdp($file,$target,$m->{targetSHA256});
-require_ok(keys(%$old_names)==$m->{entryCount} && keys(%$new_names)==$m->{entryCount},"Invalid game delta entry count");
-my %changed=map { $_->{member}=>$_ } values %{$m->{files}};
-require_ok(keys(%changed)==2 && $changed{"modinfo.lua"} && $changed{"luarules/gadgets/gfx_raptor_scum_gl4.lua"},"Invalid game delta scope");
-for my $n (keys %$old_names) {
-    my $dest=$new_names->{$n}; require_ok(defined($dest),"Missing member");
-    if (my $v=$changed{$n}) {
-        require_ok($dest->[0] eq $v->{raw_md5} && $dest->[1]==$v->{crc32} && $dest->[2]==$v->{size} && $old_names->{$n}->[0] ne $dest->[0],"Unexpected changed member");
-        my $source=pool_path($delta,$dest->[0]); verify_pool($source,$dest);
-        my $destpath=pool_path($assets,$dest->[0]); my $bytes=pinned($source,$v->{sha256});
-        if (!-f $destpath) { atomic_write($destpath,$bytes); } else { verify_pool($destpath,$dest); }
-    } else {
-        require_ok(join(",",@$dest) eq join(",",@{$old_names->{$n}}),"Unexpected archive edit");
+# Combined preparation passes the verified baseline under the caller's content
+# lock. No readiness marker or disk cache is trusted as proof of existence.
+sub apply_delta {
+    my ($assets,$delta,$checked_id,$checked_objects)=@_;
+    my $m=decode_json(pinned("$delta/MANIFEST.json","b3d05c6c8ee98111767065df039d72bc8028ac618202da41a85290af9c4cae8e"));
+    my ($base,$target)=($m->{baselineSDP},$m->{targetSDP});
+    my $file="$delta/packages/$target.sdp";
+    if (defined $checked_id) { require_ok($checked_id eq $base, 'Unexpected checked baseline'); }
+    my ($old_names,$old_objects)=read_sdp("$assets/packages/$base.sdp",$base,$m->{baseSHA256});
+    my ($new_names,$new_objects)=read_sdp($file,$target,$m->{targetSHA256});
+    require_ok(keys(%$old_names)==$m->{entryCount} && keys(%$new_names)==$m->{entryCount},"Invalid game delta entry count");
+    my %changed=map { $_->{member}=>$_ } values %{$m->{files}};
+    require_ok(keys(%changed)==2 && $changed{"modinfo.lua"} && $changed{"luarules/gadgets/gfx_raptor_scum_gl4.lua"},"Invalid game delta scope");
+    for my $n (keys %$old_names) {
+        my $dest=$new_names->{$n}; require_ok(defined($dest),"Missing member");
+        if (my $v=$changed{$n}) {
+            require_ok($dest->[0] eq $v->{raw_md5} && $dest->[1]==$v->{crc32} && $dest->[2]==$v->{size} && $old_names->{$n}->[0] ne $dest->[0],"Unexpected changed member");
+            my $source=pool_path($delta,$dest->[0]); verify_pool($source,$dest);
+            my $destpath=pool_path($assets,$dest->[0]); my $bytes=pinned($source,$v->{sha256});
+            if (!-f $destpath) { atomic_write($destpath,$bytes); } else { verify_pool($destpath,$dest); }
+        } else {
+            require_ok(join(",",@$dest) eq join(",",@{$old_names->{$n}}),"Unexpected archive edit");
+        }
     }
+    for my $id (keys %$new_objects) {
+        next if defined($checked_id) && exists($checked_objects->{$id});
+        require_ok(-f pool_path($assets,$id), "Missing package object");
+    }
+    my $package="$assets/packages/$target.sdp";
+    if (!-f $package) { atomic_write($package,pinned($file,$m->{targetSHA256})); }
+    else { pinned($package,$m->{targetSHA256}); }
+    print "BAR Metal4: verified Raptor delta $target.\n";
 }
-for my $id (keys %$new_objects) { require_ok(-f pool_path($assets,$id),"Missing package object"); }
-my $package="$assets/packages/$target.sdp";
-if (!-f $package) { atomic_write($package,pinned($file,$m->{targetSHA256})); }
-else { pinned($package,$m->{targetSHA256}); }
-print "BAR Metal4: verified Raptor delta $target.\n";
+
+# Preserve standalone behavior: with no same-lock baseline, every target
+# object is checked exactly as before.
+unless (caller) {
+    my ($assets,$delta)=@ARGV;
+    die "usage: prepare-raptor-content ASSETS DELTA\n" unless @ARGV==2 && -d $assets && -d $delta;
+    $assets=abs_path($assets); $delta=abs_path($delta);
+    open my $lock,'>>',"$assets/.metal4-official-install.lock" or die "Lock: $!\n";
+    flock($lock,LOCK_EX) or die "Lock: $!\n";
+    apply_delta($assets,$delta);
+}
+1;

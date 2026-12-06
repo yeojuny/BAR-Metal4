@@ -1,0 +1,63 @@
+{
+  "version": "1.12.22",
+  "sourceBase": "860dd40174ee437c86092ace8f92e155b81c17ea",
+  "sourceEngineTree": "8e9297266218962cedc270909b1356167c3336b5",
+  "build": "RelWithDebInfo, ARM64, same baseline optimization policy; no LTO, PGO, or CPU-specific tuning",
+  "filesSHA256": "SOURCE-FILES.sha256 (regular files use the exact bytes; symbolic links, where present, use their link-target bytes). The manifest excludes only itself.",
+  "runtimeBaseAppArchiveSHA256": "1b8258f988f69440aa8f8a2c541007aec890a69e4c1ce66530f29c5b79bfb3c4",
+  "lobbyASARSHA256": "19abc5f8f6fd26e42022f03fa21332386ad0352c969f9cc8d39725ea990a5735",
+  "nativeSourceChanges": {
+    "engine/rts/Rendering/Textures/Bitmap.cpp": {
+      "before_sha256": "eb16e4e8677716045628a4f7b539cdb27e07d2b9570eb176075ca18c3f15c910",
+      "after_sha256": "6353c104edd87d56a596cebd1d8ee63c6cb195f0bdd2c40a2be1811bf93dccd3"
+    },
+    "engine/rts/Rendering/Metal4/Metal4EngineModelForward.h": {
+      "before_sha256": "871d7a2c90b8df0d4e4ac9639f1c7711cf090b7357adb995b578d09868659630",
+      "after_sha256": "30f6d2859b378b1547c9ccd09bf51b6206541ccbf9d07ee5adeb2ba1da26b93e"
+    },
+    "engine/rts/Rendering/Metal4/Metal4EngineModelForward.mm": {
+      "before_sha256": "3946abb97ac74a286694acfa3e368311767a61f02abcb5000d758de7a03ff4b1",
+      "after_sha256": "e630ed2e9bca4b3889202da60a36dff0c748d79bd74900f7ffc2bfa4cb525beb"
+    },
+    "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm": {
+      "before_sha256": "cbe1d4c677b8ae9fd3330a136037186667473931b45e6819529f2390f1fa1ee9",
+      "after_sha256": "a39ff390d31f80889664317160f27649a264f26d89dfc0a382cc308601162da4"
+    },
+    "engine/rts/Rendering/Metal4/Metal4PostprocessTexturePool181.h": {
+      "before_sha256": "c38cdd66ffc437e0acbd855808c09003debd3c79676f10c2081032cd602b4389",
+      "after_sha256": "365b68f795fcd46f349375b77cf96285052789e00af2fc92e1083cb3f151bc7e"
+    },
+    "engine/rts/Rendering/Backend/NativeSMFTextureData.h": {
+      "before_sha256": "6b6d7ad59dc6fc94ba1d9a03125b9326e476aef386d01266609491a91e9ee1ac",
+      "after_sha256": "3de75e8dfe6c1930c1a3c955ed0e2acd25f89a1aaacd0a2c1f936d7128f65dc9"
+    },
+    "engine/rts/Rendering/Metal4/Metal4SMFTextures.h": {
+      "before_sha256": "f7b73f61a595faee77b14ffc19d5fecc4de3e74ad4419a514ea179e9edf24a3b",
+      "after_sha256": "802d71ab182a68cb66619d758da81385c1525f7f4798d4d233a7d40cd2642da5"
+    },
+    "engine/rts/Rendering/Metal4/Metal4ResidencyCommit.h": {
+      "before_sha256": "df0f5217c85da86c4b2860be04d34469a790ec5f26f2519745f7a88f388ccf13",
+      "after_sha256": "6cd995c31d3ba7e2547174c3c8b51045d3220fdcf7ab64ed514f8ed186b72bd7"
+    },
+    "engine/rts/Rendering/Metal4/Metal4RuntimeNative.mm": {
+      "before_sha256": "3d54dd95cede93c28dd163a0c4f9554cc49e2869b21fa46d676208d67868262c",
+      "after_sha256": "c1dc98ac152c0c98ba2658fa3c7bb5b7cad6310f918680de1276d99c649c2fdd"
+    }
+  },
+  "selectedLobbyPatches": {
+    "00-copy-switch.patch": "419fbd2be31bb0aac633fa1d983edbf18f12855a650660381eaf9bde8c447a35",
+    "content-01-scenario-preview.patch": "328e8978ea8bd621769a5e6ea4befa31e318c48db4f8e8707b68cd2299e997a4",
+    "content-02-map-alias.patch": "6bb53cb2dceb758490acc5587de6f44120ac9d34dafbb0dbd07dd2a3a86b70b0",
+    "lobby-01-rapid-filter.patch": "7be3e457ab972897e50ae7516a4a3d770392bdfc0e686ce2a6cc9c94f31a5f10",
+    "lobby-02-operation-local-checksum.patch": "a14b1755941281ba0d068af1c68fe47b82a46672109f69ad2a05840fbd3c97b4",
+    "lobby-03-base-raptor-shared-check.patch": "2084efd0c2fcc8048ff2093cb80920b513a0114961c451a2f9a3871f9ac44ec2"
+  },
+  "selectedNativePatches": {
+    "01-bounded-registration.patch": "d8b5fbb8939b3d4b30d516a2400c93a31c55f2ddb9590e600c457f6ab83dd120",
+    "01-gray-failed-decode.patch": "62d75156ffcd35527d3cc70fe7a486cec4caedadb56b47a571be8ced39b81709",
+    "02-world-resource-retirement.patch": "8f201643b04c5b313921d686bc16d279e93489f77919cfda3e82ce5297e43194",
+    "03-retired-resize-cache.patch": "0c9ffadec8a2814b95b8f0652325404b853fbd612435e3a18ac0ebd4e2e7a27a",
+    "04-smf-upload-scratch.patch": "5fd905d5e38a1032103c3e12f86b12560f4b23c6bf6c574c9dfb70ca8c62cdf6"
+  },
+  "preservedMapParserBlob": "4cb3ff88bb11465499931e8b7596af507f3c7f03"
+}

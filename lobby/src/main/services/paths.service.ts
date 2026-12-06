@@ -7,83 +7,44 @@ import { setAssetsPath, getAssetsPath, STATE_PATH } from "@main/config/app";
 import { settingsService } from "./settings.service";
 import { contentAPI } from "@main/content/content-api";
 import { ipcMain, BarIpcWebContents } from "@main/typed-ipc";
-import fs from "fs";
-import path from "path";
-import { logger } from "@main/utils/logger";
+import { withContentWrite } from "@main/content/content-write-coordinator";
+import { isUnsettled } from "@main/content/content-state";
+import { checkNewAssetsRoot, copyVerifiedAssets } from "./verified-assets-copy";
 
-const log = logger("paths.service.ts");
+let changing = false;
 
-async function copyWithProgress(src: string, dest: string, onProgress: (copied: number, total: number) => void): Promise<void> {
-    let copied = 0;
-    let total = 0;
-
-    async function discover(dir: string) {
+async function switchPath(chosen: string, transfer: boolean, webContents: BarIpcWebContents) {
+    if (changing || contentAPI.state().some(isUnsettled)) throw new Error("Wait for current content transfers to finish.");
+    if (process.env.BAR_ASSETS_PATH && process.env.BAR_METAL4_MANAGED_ASSETS_PATH !== "1") {
+        throw new Error("An explicit BAR_ASSETS_PATH override is active; remove it before changing the saved location.");
+    }
+    changing = true;
+    try {
+        const old = getAssetsPath();
+        const saved = settingsService.getSettings().assetsPath;
+        const next = await checkNewAssetsRoot(old, chosen, STATE_PATH, transfer);
+        if (transfer) {
+            await withContentWrite(old, (src) => copyVerifiedAssets(src, next,
+                (copied, total) => webContents.send("paths:copyProgress", { copied, total })));
+        }
+        // Reinitialization can itself schedule content writes; do not hold the
+        // source writer lock here. Keep the old folder and settings as fallback.
+        setAssetsPath(next);
         try {
-            const entries = await fs.promises.readdir(dir, { withFileTypes: true });
-            for (const entry of entries) {
-                if (entry.isDirectory() && !entry.isSymbolicLink()) {
-                    await discover(path.join(dir, entry.name));
-                } else {
-                    total++;
-                }
+            await contentAPI.reinit();
+            await settingsService.updateSettings({ assetsPath: next });
+        } catch (err) {
+            setAssetsPath(old);
+            try {
+                await settingsService.updateSettings({ assetsPath: saved });
+            } finally {
+                await contentAPI.reinit();
             }
-        } catch {
-            // skip unreadable entries
+            throw err;
         }
+    } finally {
+        changing = false;
     }
-
-    async function copyDir(srcDir: string, destDir: string) {
-        await fs.promises.mkdir(destDir, { recursive: true });
-        const entries = await fs.promises.readdir(srcDir, { withFileTypes: true });
-        for (const entry of entries) {
-            const srcPath = path.join(srcDir, entry.name);
-            const destPath = path.join(destDir, entry.name);
-            if (entry.isSymbolicLink()) {
-                const linkTarget = await fs.promises.readlink(srcPath);
-                await fs.promises.symlink(linkTarget, destPath);
-                copied++;
-                onProgress(copied, total);
-            } else if (entry.isDirectory()) {
-                await copyDir(srcPath, destPath);
-            } else {
-                await fs.promises.copyFile(srcPath, destPath);
-                copied++;
-                onProgress(copied, total);
-            }
-        }
-    }
-
-    await discover(src);
-    await copyDir(src, dest);
-}
-
-function validateAssetsPath(newPath: string): string | null {
-    if (!newPath || newPath.trim() === "") {
-        return "Path must not be empty.";
-    }
-    const resolved = path.resolve(newPath);
-    const resolvedState = path.resolve(STATE_PATH);
-    if (resolved === resolvedState || resolved.startsWith(resolvedState + path.sep)) {
-        return "Assets path cannot be inside the state directory.";
-    }
-    const resolvedCurrent = path.resolve(getAssetsPath());
-    if (resolved.startsWith(resolvedCurrent + path.sep)) {
-        return "New path cannot be inside the current assets directory.";
-    }
-    if (resolvedCurrent.startsWith(resolved + path.sep)) {
-        return "Current assets path cannot be inside the new path.";
-    }
-    return null;
-}
-
-async function applyNewPath(newAssetsPath: string) {
-    const error = validateAssetsPath(newAssetsPath);
-    if (error) {
-        throw new Error(error);
-    }
-    await settingsService.updateSettings({ assetsPath: newAssetsPath });
-    setAssetsPath(newAssetsPath);
-    await contentAPI.reinit();
 }
 
 function registerIpcHandlers(webContents: BarIpcWebContents) {
@@ -110,30 +71,11 @@ function registerIpcHandlers(webContents: BarIpcWebContents) {
         return canceled ? [] : filePaths;
     });
 
-    ipcMain.handle("paths:moveAndChangePath", async (_, newAssetsPath: string) => {
-        const oldAssetsPath = getAssetsPath();
-        await copyWithProgress(oldAssetsPath, newAssetsPath, (copied, total) => {
-            webContents.send("paths:copyProgress", { copied, total });
-        });
-        await applyNewPath(newAssetsPath);
-        const rootDir = path.parse(oldAssetsPath).root;
-        if (oldAssetsPath === rootDir || oldAssetsPath === path.dirname(rootDir)) {
-            log.warn(`Refusing to delete suspicious path: ${oldAssetsPath}`);
-            return;
-        }
-        await fs.promises.rm(oldAssetsPath, { recursive: true, force: true });
-    });
-
-    ipcMain.handle("paths:copyAndChangePath", async (_, newAssetsPath: string) => {
-        await copyWithProgress(getAssetsPath(), newAssetsPath, (copied, total) => {
-            webContents.send("paths:copyProgress", { copied, total });
-        });
-        await applyNewPath(newAssetsPath);
-    });
-
-    ipcMain.handle("paths:changePath", async (_, newAssetsPath: string) => {
-        await applyNewPath(newAssetsPath);
-    });
+    // Older renderers may still invoke Move. Keeping the original is
+    // intentional: selecting a directory is not proof the app owns every file.
+    ipcMain.handle("paths:moveAndChangePath", (_, dest: string) => switchPath(dest, true, webContents));
+    ipcMain.handle("paths:copyAndChangePath", (_, dest: string) => switchPath(dest, true, webContents));
+    ipcMain.handle("paths:changePath", (_, dest: string) => switchPath(dest, false, webContents));
 
     ipcMain.handle("paths:getCurrentAssetsPath", () => getAssetsPath());
 }

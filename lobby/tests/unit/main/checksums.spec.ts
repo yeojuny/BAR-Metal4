@@ -10,8 +10,7 @@ vi.mock("@main/utils/logger", () => ({ logger: () => ({ debug: vi.fn(), info: vi
 vi.mock("@main/config/app", () => ({ getEnginePath: () => "/engine", WRITE_DATA_PATH: "/write", getAssetsPath: () => "/assets", BUNDLED_ASSETS_PATH: "/bundled" }));
 // Keep queue tests platform-independent while modeling native process close ownership.
 vi.mock("@main/config/native-engine-runner", () => ({
-    resolveNativeEngineRunner: () => ({ enginePath: "/engine", spawnCommand: "./spring" }),
-    getNativeEngineProcessEnv: () => ({}),
+    resolveNativeChecksumProcess: () => ({ enginePath: "/engine", spawnCommand: "./spring", env: {} }),
 }));
 vi.mock("@main/content/content-write-coordinator", () => ({
     withContentWrite: (_root: string, work: () => Promise<void>) => work(),

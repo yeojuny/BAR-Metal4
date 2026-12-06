@@ -14,13 +14,13 @@ SPDX-License-Identifier: MIT
 
 <script lang="ts" setup>
 import { Scenario } from "@main/content/game/scenario";
-import { ref } from "vue";
+import { computed } from "vue";
 
 const props = defineProps<{
     scenario: Scenario;
 }>();
 
-const backgroundImageCss = ref(`url('bar://${encodeURIComponent(props.scenario.imagepath)}')`);
+const backgroundImageCss = computed(() => props.scenario.imagepath ? `url('bar://${encodeURIComponent(props.scenario.imagepath)}')` : "none");
 </script>
 
 <style lang="scss" scoped>

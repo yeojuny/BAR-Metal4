@@ -29,11 +29,10 @@ inline void ValidateNativeSMFTiles(const WorldTerrainTiles& tiles)
 }
 
 // Caller validates the immutable owner once before assembling its squares.
-inline std::array<WorldTextureMip, 4> AssembleNativeSMFSquare(const WorldTerrainTiles& tiles, uint32_t squareX, uint32_t squareZ)
+inline void AssembleNativeSMFSquare(const WorldTerrainTiles& tiles, uint32_t squareX, uint32_t squareZ, std::array<WorldTextureMip, 4>& output)
 {
 	if (squareX >= tiles.gridWidth / NATIVE_SMF_TILES_PER_SQUARE || squareZ >= tiles.gridHeight / NATIVE_SMF_TILES_PER_SQUARE)
 		throw std::runtime_error("Original spatial SMF square coordinate is outside the tile grid");
-	std::array<WorldTextureMip, 4> output;
 	for (size_t level = 0; level < output.size(); ++level) {
 		auto& mip = output[level];
 		mip.width = mip.height = NATIVE_SMF_SQUARE_TEXELS >> level;
@@ -55,6 +54,12 @@ inline std::array<WorldTextureMip, 4> AssembleNativeSMFSquare(const WorldTerrain
 			}
 		}
 	}
+}
+
+inline std::array<WorldTextureMip, 4> AssembleNativeSMFSquare(const WorldTerrainTiles& tiles, uint32_t squareX, uint32_t squareZ)
+{
+	std::array<WorldTextureMip, 4> output;
+	AssembleNativeSMFSquare(tiles, squareX, squareZ, output);
 	return output;
 }
 

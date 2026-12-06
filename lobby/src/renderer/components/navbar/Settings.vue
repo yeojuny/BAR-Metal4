@@ -96,13 +96,6 @@ SPDX-License-Identifier: MIT
                         <small>{{ t("lobby.navbar.settings.transferringFiles", { percent: copyProgressPercent }) }}</small>
                     </div>
                     <div v-else class="change-mode-section">
-                        <label class="radio-option" :class="{ selected: changeMode === 'move' }">
-                            <input v-model="changeMode" type="radio" value="move" name="changeMode" />
-                            <div>
-                                <span>{{ t("lobby.navbar.settings.moveToNewLocation") }}</span>
-                                <small>{{ t("lobby.navbar.settings.moveToNewLocationDesc") }}</small>
-                            </div>
-                        </label>
                         <label class="radio-option" :class="{ selected: changeMode === 'copy' }">
                             <input v-model="changeMode" type="radio" value="copy" name="changeMode" />
                             <div>
@@ -163,7 +156,7 @@ const { localeOptions } = useLocaleOptions();
 
 const currentAssetsPath = ref("");
 const pendingAssetsPath = ref<string | null>(null);
-const changeMode = ref<"move" | "copy" | "change-only">("move");
+const changeMode = ref<"copy" | "change-only">("copy");
 const isTransferring = ref(false);
 const isChanging = ref(false);
 const copyProgress = ref({ copied: 0, total: 0 });
@@ -225,11 +218,7 @@ async function applyPathChange() {
         } else {
             isTransferring.value = true;
             copyProgress.value = { copied: 0, total: 0 };
-            if (changeMode.value === "move") {
-                await window.paths.moveAndChangePath(pendingAssetsPath.value);
-            } else {
-                await window.paths.copyAndChangePath(pendingAssetsPath.value);
-            }
+            await window.paths.copyAndChangePath(pendingAssetsPath.value);
         }
         await Promise.all([refreshEnginesStore(), refreshGameStore(), refreshMapsStore()]);
         currentAssetsPath.value = await window.paths.getCurrentAssetsPath();
