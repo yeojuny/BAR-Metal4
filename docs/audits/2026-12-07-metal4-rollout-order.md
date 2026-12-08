@@ -24,3 +24,31 @@ Links: [original GS cleanup discussion](https://github.com/beyond-all-reason/Bey
 - Recovery/housekeeping is not an optimization: retain pinned source, unique logs, exact binary and test inputs; only remove verified duplicate or reproducible inactive artifacts. The original recovered measurements are not merged into new cohorts.
 
 **Bloom guard result:** A witness using the candidate-identical texture registry and binding history reproduced an old-version consumer, a sampler-only clone and intermediate rollback that all need the old pixels. Directly overwriting the previous backing changes those reads even when the final Bloom pixels match. Preserve the existing copy unless a separately verified ownership/last-reader guard can exclude those cases.
+
+
+## Complete work register (not a list of things to merge together)
+
+| Work item | Current disposition |
+| --- | --- |
+| RC source and benchmark pins; exact lobby and engine packaging | Source pinned. Separate engine/lobby evidence exists; full combined app runtime not proven. |
+| Unit Stencil R8 first full clear | Isolated candidate; native equivalence being checked. |
+| Water4 final reflection depth store | Started as an independent candidate. Keep reflection color and intermediate depth. |
+| Water4 duplicate same-frame validation (#7) | Separate queued CPU change. |
+| Bloom intermediate mip seed copies | Simple alias rejected by a concrete ownership/rollback counterexample above. Retain existing copy unless proven private. |
+| Depth state object cache | Standalone native output matched; object-acquisition effect too small to rank as a frame-rate improvement. Not in RC. |
+| Shield repeated resource checks (#5) | Queued; count actual per-draw checks in overlapping shield scene. |
+| Basic model repeated material bindings | Queued test independent of common payload redesign. |
+| Basic model common 864 B copy per part | Separate queued test; preserve immutable buffer lifetimes. |
+| ROAM positions recopied on index update (#6) | Queued; motion/deformation with normal and shadow parity. |
+| SSAO per-tile repeated occupancy | Queued; only reuse when mask inputs and semantics match and total GPU time improves. |
+| Weapon range ring shared endpoints | Started separately; exact line width, colors, clipping, overlap, map edges and across-mode sonar behavior. |
+| Ground-decal duplicated projection | Queued; preserve triangle and blend order; distinguish supplied/default normal cases. |
+| Nano particle duplicated per-instance evaluation | Queued; keep optional engine 3D and actual Lua paths distinct. |
+| Spawn-time transform recheck (#3435) | Separate queued Jade CPU experiment. |
+| Shadow debris resource at teardown (#3) | Separate correctness/memory lane. |
+| Bulk heightmap reads (#8) | Separate loading-time lane; same endian/short-read semantics. |
+| Apple tile-local intermediate reuse | Later exploratory lane; no visual changes, one provable producer/consumer pair. |
+| Mesh shading | Later measured geometry experiment; retain M1/M2 direct path and fallback, no duplicate CPU/GPU culling. |
+| ThinLTO / profile-guided optimization / optional chip tuning | Separate build comparisons; no render changes in the same delta. |
+| First-combat shader stall and intermittent 120 draw-FPS cadence | Separate diagnostics; neither an unexplained FPS gain nor a regression attributed to an individual patch. |
+| Original OpenGL / Ben Breen parity and host housekeeping | Keep provenance, exact replay controls and independent monitors; no unsupported performance claim. |
