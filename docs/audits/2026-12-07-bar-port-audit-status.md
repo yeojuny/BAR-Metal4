@@ -4,6 +4,8 @@ Dates use Pacific time. This is a verification checklist, not a release or a per
 
 **Next test baseline:** v1.12.23 source (`987d6bb7da75ad8be0cb5ba2bf85d51a3e8f4c6d`) plus original audit items **1, 2, 4, and 9**. The engine portion is the verified combined benchmark binary (SHA-256 `2d7519e9371c9ea407f15f48045ad02cb301b01fc18206e252eeff080b1fc81f`). The lobby portion is the separately reconstructed and verified #9 patch (SHA-256 `5b401e9eb1fbdb91499e92932d0b8bd6ab5e94b90b1c39e97981632d5ea1765b`). The two components have **not** been run together as one app. For a future optimization, add exactly one change on this candidate and compare against the same candidate without it. Keep stock v1.12.23 for reference.
 
+The reconstructed source is now pinned locally as tree `cdcc4c4ce27fbe67825875b8b23ba4326110c52f`. The benchmark-only source tree is `2bd0e0a9b21614edaa1647af2d0ee01f87b5c6a2` (adds only the test display-mode guard to the candidate). These are local provenance identifiers, not published releases.
+
 | Item | Finding | Status and evidence |
 | --- | --- | --- |
 | 1 | Gzip archive reads can fail at the final chunk or skip cleanup | **Fixed and verified in the Metal4 engine candidate.** Six valid and six truncated cases plus an empty-input case passed the archive-reader checks; included in the combined engine replay. The other ports were audited, not rebuilt. |
