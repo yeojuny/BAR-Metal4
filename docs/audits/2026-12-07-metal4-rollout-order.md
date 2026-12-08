@@ -31,17 +31,17 @@ Links: [original GS cleanup discussion](https://github.com/beyond-all-reason/Bey
 | Work item | Current disposition |
 | --- | --- |
 | RC source and benchmark pins; exact lobby and engine packaging | Source pinned. Separate engine/lobby evidence exists; full combined app runtime not proven. |
-| Unit Stencil R8 first full clear | Isolated candidate; native equivalence being checked. |
-| Water4 final reflection depth store | Started as an independent candidate. Keep reflection color and intermediate depth. |
-| Water4 duplicate same-frame validation (#7) | Separate queued CPU change. |
+| Unit Stencil R8 first full clear | Native equivalence passed in 13 fixtures, two runs per arm. Exactly 1 eligible clear draw removed; no game FPS claim. |
+| Water4 final reflection depth store | Do not discard unconditionally: subsequent frames reuse the image with partial/depth-write-masked initialization. Existing Store retained. |
+| Water4 duplicate same-frame validation (#7) | Started as a separate CPU change. |
 | Bloom intermediate mip seed copies | Simple alias rejected by a concrete ownership/rollback counterexample above. Retain existing copy unless proven private. |
 | Depth state object cache | Standalone native output matched; object-acquisition effect too small to rank as a frame-rate improvement. Not in RC. |
 | Shield repeated resource checks (#5) | Started; count actual per-draw checks in overlapping shield scene. |
 | Basic model repeated material bindings | Queued test independent of common payload redesign. |
 | Basic model common 864 B copy per part | Separate queued test; preserve immutable buffer lifetimes. |
-| ROAM positions recopied on index update (#6) | Queued; motion/deformation with normal and shadow parity. |
+| ROAM positions recopied on index update (#6) | Started; motion/deformation with normal and shadow parity. |
 | SSAO per-tile repeated occupancy | Queued; only reuse when mask inputs and semantics match and total GPU time improves. |
-| Weapon range ring shared endpoints | Started separately; exact line width, colors, clipping, overlap, map edges and across-mode sonar behavior. |
+| Weapon range ring shared endpoints | Isolated trial: four synthetic GPU pixel checks matched. No meaningful gain at 1×; 4× MSAA 0.662 → 0.842 ms in the fixture. Default path unchanged; not merged. |
 | Ground-decal duplicated projection | Queued; preserve triangle and blend order; distinguish supplied/default normal cases. |
 | Nano particle duplicated per-instance evaluation | Queued; keep optional engine 3D and actual Lua paths distinct. |
 | Spawn-time transform recheck (#3435) | Separate queued Jade CPU experiment. |
