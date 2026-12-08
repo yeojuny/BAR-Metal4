@@ -36,7 +36,7 @@ Links: [original GS cleanup discussion](https://github.com/beyond-all-reason/Bey
 | Water4 duplicate same-frame validation (#7) | Separate queued CPU change. |
 | Bloom intermediate mip seed copies | Simple alias rejected by a concrete ownership/rollback counterexample above. Retain existing copy unless proven private. |
 | Depth state object cache | Standalone native output matched; object-acquisition effect too small to rank as a frame-rate improvement. Not in RC. |
-| Shield repeated resource checks (#5) | Queued; count actual per-draw checks in overlapping shield scene. |
+| Shield repeated resource checks (#5) | Started; count actual per-draw checks in overlapping shield scene. |
 | Basic model repeated material bindings | Queued test independent of common payload redesign. |
 | Basic model common 864 B copy per part | Separate queued test; preserve immutable buffer lifetimes. |
 | ROAM positions recopied on index update (#6) | Queued; motion/deformation with normal and shadow parity. |
@@ -45,10 +45,12 @@ Links: [original GS cleanup discussion](https://github.com/beyond-all-reason/Bey
 | Ground-decal duplicated projection | Queued; preserve triangle and blend order; distinguish supplied/default normal cases. |
 | Nano particle duplicated per-instance evaluation | Queued; keep optional engine 3D and actual Lua paths distinct. |
 | Spawn-time transform recheck (#3435) | Separate queued Jade CPU experiment. |
-| Shadow debris resource at teardown (#3) | Separate correctness/memory lane. |
-| Bulk heightmap reads (#8) | Separate loading-time lane; same endian/short-read semantics. |
+| Shadow debris resource at teardown (#3) | Started as a separate correctness/memory lane. |
+| Bulk heightmap reads (#8) | Started as a separate loading-time lane; same endian/short-read semantics. |
 | Apple tile-local intermediate reuse | Later exploratory lane; no visual changes, one provable producer/consumer pair. |
 | Mesh shading | Later measured geometry experiment; retain M1/M2 direct path and fallback, no duplicate CPU/GPU culling. |
 | ThinLTO / profile-guided optimization / optional chip tuning | Separate build comparisons; no render changes in the same delta. |
 | First-combat shader stall and intermittent 120 draw-FPS cadence | Separate diagnostics; neither an unexplained FPS gain nor a regression attributed to an individual patch. |
 | Original OpenGL / Ben Breen parity and host housekeeping | Keep provenance, exact replay controls and independent monitors; no unsupported performance claim. |
+
+For audit #4, both fixes are already present in the candidate. The remaining work is verification of the same-process reload and the fixed-camera deformation/shadow cases, not reimplementation.
