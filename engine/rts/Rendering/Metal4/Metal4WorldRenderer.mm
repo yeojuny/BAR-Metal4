@@ -1441,6 +1441,7 @@ void Metal4WorldRenderer::ClearStaticResources(const NativeEnvironmentStageRecei
 	impl->preWaterColor=nil;impl->preWaterDepth=nil;
 	impl->map = {}; impl->models.Clear(); impl->textures.clear();
 	impl->originalForwardGPU.ClearWorldGeometry(lease);
+	impl->originalShadowGPU.ClearProjectileGeometry(lease);
 	impl->logicalTerrainDepth = nil;
 	impl->heightOwner.reset(); impl->interruptedTexturePreparation.reset();
 	impl->mapEdgeGPU.ClearResources(); impl->particlesGPU.ClearResources(); impl->environmentGPU.ClearResources();

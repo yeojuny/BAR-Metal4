@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 import { Signal } from "$/jaz-ts-utils/signal";
+import { removeFromArray } from "$/jaz-ts-utils/object";
 import { DownloadInfo } from "./downloads";
 
 export class Downloader {
@@ -27,6 +28,8 @@ export class Downloader {
     }
 
     protected async downloadFailed(downloadInfo: DownloadInfo) {
+        // A failed item is no longer active, but consumers still need the failure event.
+        removeFromArray(this.currentDownloads, downloadInfo);
         this.onDownloadFail.dispatch(downloadInfo);
     }
 

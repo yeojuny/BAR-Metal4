@@ -62,6 +62,7 @@ vi.mock("fs", () => ({
 
             return [...dir];
         },
+        stat: async () => ({ dev: 1n, ino: 1n, size: 0n, mtimeNs: 1n, ctimeNs: 1n }),
         rm: async (path: string) => {
             checksums.events.push("deleted");
             dir.delete(basename(path));

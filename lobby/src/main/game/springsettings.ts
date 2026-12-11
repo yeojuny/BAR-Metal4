@@ -56,7 +56,25 @@ function writeSettings(settings: Map<string, string>, filePath: string): void {
     for (const [key, value] of settings) {
         lines.push(`${key} = ${value}`);
     }
-    fs.writeFileSync(filePath, lines.join(os.EOL) + os.EOL, "utf-8");
+    // Follow a user-supplied symlink as before, but replace the target atomically.
+    const entry = fs.lstatSync(filePath, { throwIfNoEntry: false });
+    const target = entry?.isSymbolicLink() ? fs.realpathSync(filePath) : filePath;
+    const mode = entry && (entry.isSymbolicLink() ? fs.statSync(target).mode : entry.mode) & 0o777;
+    if (entry) fs.accessSync(target, fs.constants.W_OK);
+
+    const temporaryDir = fs.mkdtempSync(path.join(path.dirname(target), ".springsettings-"));
+    const temporary = path.join(temporaryDir, "springsettings.cfg");
+    try {
+        fs.writeFileSync(temporary, lines.join(os.EOL) + os.EOL, { encoding: "utf-8", flag: "wx", mode: mode ?? 0o666, flush: true });
+        if (mode !== undefined) fs.chmodSync(temporary, mode);
+        fs.renameSync(temporary, target);
+    } finally {
+        try {
+            fs.rmSync(temporaryDir, { recursive: true, force: true });
+        } catch (err) {
+            log.warn(`Failed to clean up temporary springsettings file: ${err}`);
+        }
+    }
 }
 
 export function applyDefaultSpringsettings(writeDirectory = WRITE_DATA_PATH): void {

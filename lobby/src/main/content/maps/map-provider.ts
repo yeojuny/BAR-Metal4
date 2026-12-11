@@ -18,9 +18,12 @@ import { calcChecksum, holdChecksums } from "@main/utils/checksums";
 
 const log = logger("map-provider.ts");
 
+type ArchiveIdentity = { springName: string; stamp: string };
+
 export class MapProvider extends PrDownloaderAPI<string, MapData> {
     public mapNameFileNameLookup: { [springName: string]: string | undefined } = Object.create(null);
-    private archiveNames = new Map<string, string>();
+    private archiveNames = new Map<string, ArchiveIdentity>();
+    private selectedArchives = new Map<string, ArchiveIdentity>();
 
     public readonly onMapAdded: Signal<string> = new Signal();
     public readonly onMapDeleted: Signal<string> = new Signal();
@@ -49,6 +52,7 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
         }
         this.mapNameFileNameLookup = Object.create(null);
         this.archiveNames.clear();
+        this.selectedArchives.clear();
         this.availableVersions.clear();
         await this.init();
     }
@@ -95,25 +99,30 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
         // Membership is a property of a map name, not of any single archive.
         // Build the complete index before notifying consumers. This also handles renames
         // observed as a removal and addition in the same pass without toggling installation.
-        const archives = new Map<string, string>();
+        const archives = new Map<string, ArchiveIdentity>();
+        const selected = new Map<string, ArchiveIdentity>();
         const names: typeof this.mapNameFileNameLookup = Object.create(null);
         for (const [fileName, filePath] of onDisk) {
-            let springName = this.archiveNames.get(filePath);
-            if (springName === undefined) {
-                try {
-                    springName = await this.getMapNameFromFile(filePath);
-                } catch (err) {
-                    // May be a download still being written - leave it for a later pass.
-                    log.warn(`Could not identify ${filePath} yet: ${err}`);
-                    continue;
-                }
+            try {
+                const { dev, ino, size, mtimeNs, ctimeNs } = await fs.promises.stat(filePath, { bigint: true });
+                const stamp = `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+                const cached = this.archiveNames.get(filePath);
+                // Same path need not mean same archive. Keep unchanged records shared so a
+                // replacement is visible even when the new archive reports the same springName.
+                const archive = cached?.stamp === stamp ? cached : { stamp, springName: await this.getMapNameFromFile(filePath) };
+                archives.set(filePath, archive);
+                selected.set(archive.springName, archive);
+                names[archive.springName] = fileName;
+            } catch (err) {
+                // May have vanished or still be getting written; retry in a later pass.
+                log.warn(`Could not identify ${filePath} yet: ${err}`);
             }
-            archives.set(filePath, springName);
-            names[springName] = fileName;
         }
 
         const previous = this.mapNameFileNameLookup;
+        const previousArchives = this.selectedArchives;
         this.archiveNames = archives;
+        this.selectedArchives = selected;
         this.mapNameFileNameLookup = names;
         for (const springName of Object.keys(previous)) {
             if (names[springName] === undefined) {
@@ -126,7 +135,7 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
                 log.debug(`Map found: ${springName}`);
                 this.onMapAdded.dispatch(springName);
             }
-            if (previous[springName] !== names[springName]) {
+            if (previousArchives.get(springName) !== selected.get(springName)) {
                 const engine = engineProvider.getDefaultEngine();
                 if (engine?.installed) calcChecksum(engine.id, springName);
             }

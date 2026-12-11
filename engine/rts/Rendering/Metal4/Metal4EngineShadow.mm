@@ -410,6 +410,10 @@ struct EngineShadowGPU::Impl {
 };
 EngineShadowGPU::EngineShadowGPU():impl(std::make_unique<Impl>()){}
 EngineShadowGPU::~EngineShadowGPU()=default;
+void EngineShadowGPU::ClearProjectileGeometry(const RuntimeCleanupLease&){
+ impl->projectileGeometry={};
+ impl->projectileRanges={};
+}
 std::shared_ptr<const void> EngineShadowGPU::CompileOriginalProgram(RuntimeLease& lease,bool modern,const CUSSourceTarget& target,bool validation,double& ms){
  return CompileOriginalProgram(lease,modern?NativeEngineShadowProfile::ModernModel:NativeEngineShadowProfile::LegacyModel,target,validation,ms);
 }

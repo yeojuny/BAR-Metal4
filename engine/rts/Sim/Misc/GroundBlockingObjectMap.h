@@ -117,6 +117,9 @@ public:
 		}
 
 		vecIndcs.clear();
+		// Slot zero is a sentinel; reuse the retained slots in ascending order.
+		for (size_t i = vecCells.size(); i > 1; --i)
+			vecIndcs.push_back(static_cast<uint32_t>(i - 1));
 	}
 
 	unsigned int CalcChecksum() const;

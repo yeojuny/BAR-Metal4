@@ -19,6 +19,8 @@ private:
 class EngineShadowGPU {
 public:
  EngineShadowGPU();~EngineShadowGPU();
+ // Drop map-owned projectile geometry only; original shader programs survive reloads.
+ void ClearProjectileGeometry(const RuntimeCleanupLease&);
  // Immutable geometry preparation may allocate GPU buffers; no runtime lease, GPU commands,
  // residency change or completion publication. Keep the owner through Draw.
  std::shared_ptr<const ShadowTerrainPreparation> PrepareTerrainGeometry(std::shared_ptr<const NativeTerrainShadowFrame>);

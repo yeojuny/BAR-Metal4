@@ -4,6 +4,7 @@
 #include "GZFileHandler.h"
 
 #include <cassert>
+#include <limits>
 #include <string>
 #include <zlib.h>
 
@@ -68,38 +69,38 @@ bool CGZFileHandler::UncompressBuffer()
 	std::swap(compressed, fileBuffer);
 
 
-	z_stream zstream;
-	zstream.opaque = Z_NULL;
-	zstream.zalloc = Z_NULL;
-	zstream.zfree  = Z_NULL;
-	zstream.data_type = Z_BINARY;
+	auto fail = [this]() {
+		fileBuffer.clear();
+		fileSize = -1;
+		return false;
+	};
+	if (compressed.empty() || compressed.size() > std::numeric_limits<uInt>::max())
+		return fail();
 
-	//+16 marks it's a gzip header
-	inflateInit2(&zstream, 15 + 16);
+	z_stream zstream{};
+	if (inflateInit2(&zstream, 15 + 16) != Z_OK)
+		return fail();
+	struct EndInflate {
+		z_stream& stream;
+		~EndInflate() { inflateEnd(&stream); }
+	} endInflate{zstream};
 
-	zstream.next_in   = &compressed[0];
-	zstream.avail_in  = compressed.size();
-
+	zstream.next_in = compressed.data();
+	zstream.avail_in = static_cast<uInt>(compressed.size());
 	std::uint8_t unzipBuffer[BUFFER_SIZE];
 
 	while (true) {
 		zstream.avail_out = BUFFER_SIZE;
 		zstream.next_out = unzipBuffer;
 		const int ret = inflate(&zstream, Z_NO_FLUSH);
-		if (ret != Z_OK) {
-			fileBuffer.clear();
-			fileSize = -1;
-			return false;
-		}
+		if (ret != Z_OK && ret != Z_STREAM_END)
+			return fail();
 
 		const size_t unzippedBytes = BUFFER_SIZE - zstream.avail_out;
 		fileBuffer.insert(fileBuffer.end(), unzipBuffer, unzipBuffer + unzippedBytes);
-
 		if (ret == Z_STREAM_END)
 			break;
 	}
-
-	inflateEnd(&zstream);
 
 
 	fileSize = fileBuffer.size();
