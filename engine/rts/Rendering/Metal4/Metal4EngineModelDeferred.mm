@@ -32,8 +32,22 @@ const NativeTextureSampling& Sampling(const NativeCUSTextureBinding& b){Require(
 struct PreparedEngineModelDeferred::Impl {
  std::unique_ptr<model176::Probe> setterProbe176;
  ModelUploadOwners146 uniformOwners;RetiredArgumentOwners argumentOwners;
- struct Piece {EngineDeferredPieceBuffers geometry;__strong id<MTL4ArgumentTable> table=nil;};
- struct Draw {NativeWorldDrawState state;__strong id<MTLDepthStencilState> sourceDepth=nil;uint64_t sequence=0;std::optional<effectstate::Raster> raster;std::vector<Piece> pieces;std::array<CUSSourceImage,2> images;__strong id<MTLRenderPipelineState> pipeline=nil;bool wire=false,cull=true;float bias=0,slope=0;};
+ struct Piece {
+  EngineDeferredPieceBuffers geometry;
+  MTLGPUAddress uniformAddress=0;
+
+  void SetBuffers(id<MTL4ArgumentTable> table)const {
+   [table setAddress:geometry.vertices.gpuAddress atIndex:0];
+   [table setAddress:uniformAddress atIndex:1];
+  }
+ };
+ struct Draw {
+  NativeWorldDrawState state;__strong id<MTLDepthStencilState> sourceDepth=nil;
+  uint64_t sequence=0;std::optional<effectstate::Raster> raster;
+  std::vector<Piece> pieces;std::array<CUSSourceImage,2> images;
+  __strong id<MTL4ArgumentTable> table=nil;
+  __strong id<MTLRenderPipelineState> pipeline=nil;bool wire=false,cull=true;float bias=0,slope=0;
+ };
  std::shared_ptr<const NativeEngineModelPhase> source;
  std::vector<Draw> before,after;TerrainOwnerRoster firstOwners;
  __strong id<MTLDepthStencilState> depth=nil;
@@ -50,7 +64,16 @@ struct PreparedEngineModelDeferred::Impl {
   if(draw.state.depthClamp)[e setDepthClipMode:MTLDepthClipModeClip];
    for(const auto& image:draw.images)if(image.requireReadable)image.requireReadable();
    [e setCullMode:!draw.state.cullEnabled||draw.state.cull==NativeWorldCull::None?MTLCullModeNone:draw.state.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack];[e setRenderPipelineState:draw.pipeline];[e setTriangleFillMode:draw.wire?MTLTriangleFillModeLines:MTLTriangleFillModeFill];[e setDepthBias:draw.bias slopeScale:draw.slope clamp:0];
-   for(const auto& piece:draw.pieces){[e setArgumentTable:piece.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];[e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32 indexBuffer:piece.geometry.indices.gpuAddress indexBufferLength:piece.geometry.indices.length];}
+  // Prepare populated the first piece. Metal 4 snapshots the bound table
+  // at each draw, so later pieces can update both stages in place.
+  for(size_t n=0;n<draw.pieces.size();++n){
+   const auto& piece=draw.pieces[n];
+   if(n==0)[e setArgumentTable:draw.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];
+   else piece.SetBuffers(draw.table);
+   [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32
+               indexBuffer:piece.geometry.indices.gpuAddress indexBufferLength:piece.geometry.indices.length];
+  }
   if(setterProbe176)setterProbe176->Draw(model176::Winding|model176::Clip,draw.state.depthClamp?model176::Clip:0u,draw.pieces.size());
  }
  void Encode(id<MTL4RenderCommandEncoder> e,const std::vector<Draw>& draws){Require(e&&dependencies&&!completed,"Engine MRT source lacks real dependencies");if(draws.empty()){if(setterProbe176)++setterProbe176->emptyLists;[e setDepthStencilState:depth];[e setCullMode:MTLCullModeBack];[e setFrontFacingWinding:MTLWindingCounterClockwise];[e setDepthClipMode:MTLDepthClipModeClip];}for(const auto& draw:draws)EncodeDraw(e,draw);}
@@ -115,6 +138,7 @@ std::shared_ptr<PreparedEngineModelDeferred> EngineModelDeferredGPU::Prepare(Run
  Require(actualTarget.width&&actualTarget.height&&actualTarget.logicalWidth&&actualTarget.logicalHeight&&actualTarget.samples==1&&actualTarget.depth==MTLPixelFormatDepth32Float&&actualTarget.stencil==MTLPixelFormatInvalid&&std::all_of(actualTarget.colors.begin(),actualTarget.colors.end(),[](auto f){return f==MTLPixelFormatRGBA8Unorm;}),"Engine MRT requires its actual single-sample five-color/D32F target");
  auto out=std::shared_ptr<PreparedEngineModelDeferred>(new PreparedEngineModelDeferred);auto& p=*out->impl;p.source=std::move(source);p.setterProbe176=model176::Probe::Create(p.source->sourceDrawFrame,"engine_deferred");
  impl->uniformPool.BeginBatch(lease);impl->argumentPool.BeginBatch(lease);ModelUploadArena146 uniformArena(impl->uniformPool,p.uniformOwners);
+ MTL4ArgumentTableDescriptor* tableDescriptor=nil;
  if(!impl->depth){auto d=[MTLDepthStencilDescriptor new];d.depthCompareFunction=MTLCompareFunctionLessEqual;d.depthWriteEnabled=YES;impl->depth=[lease.Device()newDepthStencilStateWithDescriptor:d];Require(impl->depth,"Cannot create actual engine MRT depth state");}p.depth=impl->depth;lease.Retain(p.depth);
  std::map<const WorldModel*,std::vector<EngineDeferredPieceBuffers>> sharedGeometry;
  auto prepareList=[&](const auto& list,auto& target){for(const auto& sourceDraw:list){
@@ -138,10 +162,27 @@ std::shared_ptr<PreparedEngineModelDeferred> EngineModelDeferredGPU::Prepare(Run
   for(size_t i=0;i<object.pieces.size();++i){const auto& mesh=it->second[i];if((!modern&&!object.pieces[i].visible)||!mesh.indexCount)continue;Require(mesh.vertices&&mesh.indices&&mesh.indices.length>=size_t(mesh.indexCount)*4,"Engine MRT shared geometry is incomplete");lease.AddAllocation(mesh.vertices);lease.AddAllocation(mesh.indices);
    Uniform u=common;engineoriginal::PieceUniform(u,sourceDraw,i);
    auto buffer=uniformArena.Copy(lease,&u,sizeof(u));
-   auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=2;descriptor.maxTextureBindCount=4;descriptor.maxSamplerStateBindCount=2;descriptor.initializeBindings=YES;
-   auto table=impl->argumentPool.Acquire(lease,descriptor,p.argumentOwners,nullptr);Require(table,"Cannot allocate actual engine MRT arguments");[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:buffer.Address() atIndex:1];
-   for(unsigned slot=0;slot<2;++slot){const auto& image=draw.images[slot];if(!image.texture)continue;[table setTexture:image.texture.gpuResourceID atIndex:image.depthImage?slot+2:slot];[table setSamplerState:image.sampler.gpuResourceID atIndex:slot];}
-   draw.pieces.push_back({mesh,table});
+   draw.pieces.push_back({mesh,buffer.Address()});
+  }
+  if(!draw.pieces.empty()){
+   if(!tableDescriptor){
+    tableDescriptor=[MTL4ArgumentTableDescriptor new];
+    tableDescriptor.maxBufferBindCount=2;
+    tableDescriptor.maxTextureBindCount=4;
+    tableDescriptor.maxSamplerStateBindCount=2;
+    tableDescriptor.initializeBindings=YES;
+   }
+   // One private table per source draw. All buffers are overwritten here;
+   // the pool still clears every optional texture and sampler on reuse.
+   draw.table=impl->argumentPool.Acquire(lease,tableDescriptor,p.argumentOwners,nullptr,0x3);
+   Require(draw.table,"Cannot allocate actual engine MRT arguments");
+   draw.pieces.front().SetBuffers(draw.table);
+   for(unsigned slot=0;slot<draw.images.size();++slot){
+    const auto& image=draw.images[slot];
+    if(!image.texture)continue;
+    [draw.table setTexture:image.texture.gpuResourceID atIndex:image.depthImage?slot+2:slot];
+    [draw.table setSamplerState:image.sampler.gpuResourceID atIndex:slot];
+   }
   }
   target.push_back(std::move(draw));
  }};

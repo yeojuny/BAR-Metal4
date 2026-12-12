@@ -30,10 +30,20 @@ MTLBlendOperation Equation(ScreenBlendEquation x){switch(x){case ScreenBlendEqua
 struct PreparedEngineModelForward::Impl {
  std::unique_ptr<model176::Probe> setterProbe176;
  ModelUploadOwners146 uniformOwners;RetiredArgumentOwners argumentOwners;
- struct Piece{EngineDeferredPieceBuffers geometry;__strong id<MTL4ArgumentTable> table=nil;size_t byteOffset=0,byteLength=0;};
+ struct Piece {
+  EngineDeferredPieceBuffers geometry;
+  MTLGPUAddress uniformAddress=0;
+  size_t byteOffset=0,byteLength=0;
+
+  void SetBuffers(id<MTL4ArgumentTable> table)const {
+   [table setAddress:geometry.vertices.gpuAddress atIndex:0];
+   [table setAddress:uniformAddress atIndex:1];
+  }
+ };
  struct Draw{
   uint64_t sequence=0;std::optional<effectstate::Raster> raster;NativeWorldDrawState state;
   std::vector<Piece> pieces;std::array<CUSSourceImage,6> images;
+  __strong id<MTL4ArgumentTable> table=nil;
   __strong id<MTLRenderPipelineState> pipeline=nil;__strong id<MTLDepthStencilState> depth=nil;
  };
  std::shared_ptr<const NativeEngineModelPhase> source;std::shared_ptr<const NativeVisibleShatterFrame> visible;std::vector<Draw> draws;
@@ -89,7 +99,17 @@ void PreparedEngineModelForward::EncodeOrderedDraw(size_t i,id<MTL4RenderCommand
   if(cull)[encoder setCullMode:d.state.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack];
   if(wire)[encoder setTriangleFillMode:MTLTriangleFillModeLines];
   for(const auto& image:d.images)if(image.requireReadable)image.requireReadable();
-  for(const auto& piece:d.pieces){[encoder setArgumentTable:piece.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];[encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32 indexBuffer:piece.geometry.indices.gpuAddress+piece.byteOffset indexBufferLength:piece.byteLength?piece.byteLength:piece.geometry.indices.length];}
+  // Prepare populated the first piece. Metal 4 snapshots the bound table
+  // at each draw, so later pieces can update both stages in place.
+  for(size_t n=0;n<d.pieces.size();++n){
+   const auto& piece=d.pieces[n];
+   if(n==0)[encoder setArgumentTable:d.table atStages:MTLRenderStageVertex|MTLRenderStageFragment];
+   else piece.SetBuffers(d.table);
+   [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                      indexCount:piece.geometry.indexCount indexType:MTLIndexTypeUInt32
+                     indexBuffer:piece.geometry.indices.gpuAddress+piece.byteOffset
+               indexBufferLength:piece.byteLength?piece.byteLength:piece.geometry.indices.length];
+  }
   if(impl->setterProbe176)impl->setterProbe176->Draw(model176::Cull|model176::Fill,(cull?model176::Cull:0u)|(wire?model176::Fill:0u),d.pieces.size());
  }else if(impl->setterProbe176){++impl->setterProbe176->skipped;}
  ++impl->encoded;
@@ -213,6 +233,7 @@ std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::PrepareIntern
  Require(std::all_of(target.colors.begin()+1,target.colors.end(),[](auto f){return f==MTLPixelFormatInvalid;}),"Original forward target accidentally aliases MRT attachments");
  auto out=std::shared_ptr<PreparedEngineModelForward>(new PreparedEngineModelForward);auto& p=*out->impl;p.source=std::move(source);p.visible=std::move(visible);p.setterProbe176=model176::Probe::Create(p.source->sourceDrawFrame,"engine_forward");
  impl->uniformPool.BeginBatch(lease);impl->argumentPool.BeginBatch(lease);ModelUploadArena146 uniformArena(impl->uniformPool,p.uniformOwners);
+ MTL4ArgumentTableDescriptor* tableDescriptor=nil;
  std::map<const WorldModel*,std::vector<EngineDeferredPieceBuffers>> sharedGeometry;
  std::map<const NativeModelLightFrame*,id<MTLBuffer>> sharedLights;__strong id<MTLBuffer> modernLights=nil;
  for(const auto* list:{&p.source->beforeLua,&p.source->afterLua})for(const auto& sd:*list){
@@ -278,10 +299,29 @@ std::shared_ptr<PreparedEngineModelForward> EngineModelForwardGPU::PrepareIntern
    }
    Require(mesh.vertices&&mesh.indices&&mesh.indices.length>=size_t(mesh.indexCount)*4,"Original forward shared geometry is incomplete");lease.AddAllocation(mesh.vertices);lease.AddAllocation(mesh.indices);
    Uniform u=common;engineoriginal::PieceUniform(u,sd,piece);auto uniforms=uniformArena.Copy(lease,&u,sizeof(u));
-   auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=3;descriptor.maxTextureBindCount=9;descriptor.maxSamplerStateBindCount=6;descriptor.initializeBindings=YES;
-   auto table=impl->argumentPool.Acquire(lease,descriptor,p.argumentOwners,nullptr);Require(table,"Cannot allocate original forward argument table");[table setAddress:mesh.vertices.gpuAddress atIndex:0];[table setAddress:uniforms.Address() atIndex:1];[table setAddress:lights.gpuAddress atIndex:2];
-   for(unsigned slot=0;slot<6;++slot){const auto& image=draw.images[slot];if(!image.texture)continue;unsigned texture=slot<2?(image.depthImage?slot+2:slot):slot==2?4:slot==3?(image.depthImage?6:5):slot+3;[table setTexture:image.texture.gpuResourceID atIndex:texture];[table setSamplerState:image.sampler.gpuResourceID atIndex:slot];}
-   draw.pieces.push_back({mesh,table,byteOffset,byteLength});
+   draw.pieces.push_back({mesh,uniforms.Address(),byteOffset,byteLength});
+  }
+  if(!draw.pieces.empty()){
+   if(!tableDescriptor){
+    tableDescriptor=[MTL4ArgumentTableDescriptor new];
+    tableDescriptor.maxBufferBindCount=3;
+    tableDescriptor.maxTextureBindCount=9;
+    tableDescriptor.maxSamplerStateBindCount=6;
+    tableDescriptor.initializeBindings=YES;
+   }
+   // One private table per source draw. All buffers are overwritten here;
+   // the pool still clears every optional texture and sampler on reuse.
+   draw.table=impl->argumentPool.Acquire(lease,tableDescriptor,p.argumentOwners,nullptr,0x7);
+   Require(draw.table,"Cannot allocate original forward argument table");
+   draw.pieces.front().SetBuffers(draw.table);
+   [draw.table setAddress:lights.gpuAddress atIndex:2];
+   for(unsigned slot=0;slot<draw.images.size();++slot){
+    const auto& image=draw.images[slot];
+    if(!image.texture)continue;
+    const unsigned texture=slot<2?(image.depthImage?slot+2:slot):slot==2?4:slot==3?(image.depthImage?6:5):slot+3;
+    [draw.table setTexture:image.texture.gpuResourceID atIndex:texture];
+    [draw.table setSamplerState:image.sampler.gpuResourceID atIndex:slot];
+   }
   }
   p.draws.push_back(std::move(draw));
  }
