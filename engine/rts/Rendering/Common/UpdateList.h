@@ -40,7 +40,12 @@ public:
 	bool Empty() const { return updateList.empty(); }
 
 	void Trim(size_t newLessThanOrEqualSize);
-	void Resize(size_t newSize) { updateList.resize(newSize); SetNeedUpdateAll(); }
+	// Preserve pending updates. Callers that reorder existing rows must mark them.
+	void Resize(size_t newSize) {
+		const bool grew = newSize > updateList.size();
+		updateList.resize(newSize, TypedTrue);
+		changed |= grew;
+	}
 	void Reserve(size_t reservedSize) { updateList.reserve(reservedSize); }
 	void Clear() { *this = std::move(UpdateList()); }
 
