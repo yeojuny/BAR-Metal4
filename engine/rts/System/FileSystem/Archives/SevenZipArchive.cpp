@@ -130,6 +130,8 @@ CSevenZipArchive::CSevenZipArchive(const std::string& name)
 	CRC::InitTable();
 
 	OpenArchive(0);
+	if (!IsOpen())
+		return;
 
 	const auto& db = perThreadData[0]->db;
 
@@ -176,20 +178,11 @@ CSevenZipArchive::~CSevenZipArchive()
 {
 	std::scoped_lock lck(archiveLock); //not needed?
 
-	for (size_t i = 0; i < ThreadPool::GetNumThreads(); ++i) {
-		if (!perThreadData[i])
-			continue;
-
-		if (!isOpen[i])
-			continue;
-
-		File_Close(&perThreadData[i]->archiveStream.file);
-	}
-
 	for (auto& data : perThreadData) {
 		if (!data)
 			continue;
 
+		File_Close(&data->archiveStream.file);
 		if (data->outBuffer != nullptr) {
 			IAlloc_Free(&allocImp, data->outBuffer);
 		}
@@ -207,8 +200,11 @@ int CSevenZipArchive::GetFileImpl(uint32_t fid, std::vector<std::uint8_t>& buffe
 	assert(!considerSolid || tnum == 0);
 	assert(tnum < parallelAccessNum);
 
-	if (!perThreadData[tnum])
+	if (!perThreadData[tnum]) {
 		OpenArchive(tnum);
+		if (!perThreadData[tnum])
+			return 0;
+	}
 
 	auto& db            = perThreadData[tnum]->db;
 	auto& lookStream    = perThreadData[tnum]->lookStream;
@@ -263,6 +259,7 @@ void CSevenZipArchive::OpenArchive(int tnum)
 
 	const WRes wres = InFile_Open(&archiveStream.file, archiveFile.c_str());
 	if (wres) {
+		perThreadData[tnum].reset();
 		LOG_L(L_ERROR, "[%s] error opening \"%s\": %s (%i)", __func__, archiveFile.c_str(), Platform::GetLastErrorAsString(wres).c_str(), (int)wres);
 		return;
 	}
@@ -282,10 +279,12 @@ void CSevenZipArchive::OpenArchive(int tnum)
 	SzArEx_Init(&db);
 
 	const SRes res = SzArEx_Open(&db, &lookStream.vt, &allocImp, &allocTempImp);
-	if (res == SZ_OK) {
-		isOpen[tnum] = true;
-	}
-	else {
+	if (res != SZ_OK) {
+		// Only a fully opened slot is usable for extraction or later teardown.
+		File_Close(&archiveStream.file);
+		ISzAlloc_Free(&allocImp, lookStream.buf);
+		SzArEx_Free(&db, &allocImp);
+		perThreadData[tnum].reset();
 		LOG_L(L_ERROR, "[%s] error opening \"%s\": %s", __func__, archiveFile.c_str(), GetErrorStr(res));
 	}
 }
