@@ -17,7 +17,7 @@ const gunzip = util.promisify(zlib.gunzip);
 
 export async function parseSdpFile(sdpFilePath: string, filePattern?: string): Promise<SdpFileMeta[]> {
     const sdpFileZipped = await fs.promises.readFile(sdpFilePath);
-    const sdpFile = zlib.gunzipSync(sdpFileZipped);
+    const sdpFile = await gunzip(sdpFileZipped);
     const bufferStream = new BufferStream(sdpFile, true);
     const fileData: SdpFileMeta[] = [];
     let matcher: Minimatch | undefined;

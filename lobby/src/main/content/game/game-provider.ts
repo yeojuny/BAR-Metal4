@@ -129,8 +129,7 @@ export class GameProvider extends PrDownloaderAPI<string, GameVersion> {
                 log.warn(`Not found matching game version for ${packageFile}`);
                 continue;
             }
-            const luaOptionSections = await this.getGameOptions(packageMd5);
-            const ais = await this.getAis(packageMd5);
+            const { luaOptionSections, ais } = await this.parsePackageMetadata(packageMd5);
             this.availableVersions.set(gameVersion, { gameVersion, packageMd5, luaOptionSections, ais });
         }
         log.info(`Found ${this.availableVersions.size} installed game versions`);
@@ -228,16 +227,13 @@ export class GameProvider extends PrDownloaderAPI<string, GameVersion> {
         return this.availableVersions.values().find((version) => version.gameVersion === gameVersion);
     }
 
-    protected async getGameOptions(packageMd5: string): Promise<LuaOptionSection[]> {
-        const gameFiles = await getGameFiles(packageMd5, "modoptions.lua", true);
-        const modoptions = gameFiles[0].data;
-        return parseLuaOptions(modoptions);
-    }
-
-    protected async getAis(packageMd5: string): Promise<GameAI[]> {
-        const gameFiles = await getGameFiles(packageMd5, "luaai.lua", true);
-        const luaai = gameFiles[0].data;
-        return this.parseAis(luaai);
+    protected async parsePackageMetadata(packageMd5: string): Promise<{ luaOptionSections: LuaOptionSection[]; ais: GameAI[] }> {
+        const files = await getGameFiles(packageMd5, "{modoptions.lua,luaai.lua}", true);
+        const options = files.find((file) => file.fileName === "modoptions.lua");
+        const ai = files.find((file) => file.fileName === "luaai.lua");
+        if (!options) throw new Error(`modoptions.lua not found in package ${packageMd5}`);
+        if (!ai) throw new Error(`luaai.lua not found in package ${packageMd5}`);
+        return { luaOptionSections: parseLuaOptions(options.data), ais: await this.parseAis(ai.data) };
     }
 
     public async uninstallVersionById(gameVersion: string | undefined) {
