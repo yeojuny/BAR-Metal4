@@ -248,7 +248,25 @@ struct PreparedWorldParticles::Impl {
 		uint64_t sequence=0;
   size_t logicalIndexBytes220=0;
 		bool singleCellTexture=false;
+
+		bool CanAppendGroundFlash(const Draw& next,uint32_t count) const
+		{
+			// The shared argument table proves identical vertex, atlas, soft-depth
+			// and uniform bindings for this preparation. Keep triangle order intact.
+			return range.stage==NativeWorldParticleStage::GroundFlashes && next.range.stage==range.stage &&
+				range.groundAtlas && next.range.groundAtlas && !stencil && !next.stencil &&
+				instanceCount==1 && next.instanceCount==1 && !sequence && !next.sequence &&
+				pipeline==next.pipeline && singleCellTexture==next.singleCellTexture &&
+				arguments!=nil && arguments==next.arguments && depth==next.depth &&
+				range.depthTest==next.range.depthTest && range.depthWrite==next.range.depthWrite &&
+				indices!=nil && indices==next.indices && indexType==MTLIndexTypeUInt32 && next.indexType==indexType &&
+				indexStride==sizeof(uint32_t) && next.indexStride==indexStride &&
+				logicalIndexBytes220 && logicalIndexBytes220==next.logicalIndexBytes220 &&
+				count && next.range.indexCount && uint64_t(range.firstIndex)+count==next.range.firstIndex &&
+				next.range.indexCount<=UINT32_MAX-count;
+		}
 	};
+	void EncodeRange(const Draw&,uint32_t,id<MTL4RenderCommandEncoder>,id<MTLDepthStencilState>) const;
 	std::vector<Draw> draws;
 	std::vector<std::shared_ptr<Atlas>> pendingMipmaps;
 	uint64_t submission=0;
@@ -295,33 +313,48 @@ bool PreparedWorldParticles::CanFollowSSAO218(MTL4RenderPassDescriptor* __unsafe
 }
 void PreparedWorldParticles::Encode(NativeWorldParticleStage stage,id<MTL4RenderCommandEncoder> encoder,id<MTLDepthStencilState> inheritedAlphaDepth) const
 {
-	for(std::size_t n=0;n<impl->draws.size();++n)if(impl->draws[n].range.stage==stage)EncodeDraw(n,encoder,inheritedAlphaDepth);
+	for(std::size_t n=0;n<impl->draws.size();) {
+		const auto& draw=impl->draws[n++];
+		if(draw.range.stage!=stage)continue;
+		// Capture already rebased all indices. Extend only the submitted count,
+		// keeping the original ranges available to diagnostics and EncodeDraw.
+		uint32_t count=draw.range.indexCount;
+		if(stage==NativeWorldParticleStage::GroundFlashes && !inheritedAlphaDepth) {
+			while(n<impl->draws.size() && draw.CanAppendGroundFlash(impl->draws[n],count))
+				count+=impl->draws[n++].range.indexCount;
+		}
+		impl->EncodeRange(draw,count,encoder,inheritedAlphaDepth);
+	}
 }
 void PreparedWorldParticles::EncodeDraw(std::size_t index,id<MTL4RenderCommandEncoder> encoder,id<MTLDepthStencilState> inheritedAlphaDepth) const
 {
 	const auto& draw=impl->draws.at(index);
-	for(const auto& atlas:impl->pendingMipmaps)Require(atlas->initialized||atlas->encodedSubmission==impl->submission,"Original particles sampled before their actual atlas mip producer");
+	impl->EncodeRange(draw,draw.range.indexCount,encoder,inheritedAlphaDepth);
+}
+void PreparedWorldParticles::Impl::EncodeRange(const Draw& draw,uint32_t indexCount,id<MTL4RenderCommandEncoder> encoder,id<MTLDepthStencilState> inheritedAlphaDepth) const
+{
+	for(const auto& atlas:pendingMipmaps)Require(atlas->initialized||atlas->encodedSubmission==submission,"Original particles sampled before their actual atlas mip producer");
 	Require(!inheritedAlphaDepth||draw.range.stage==NativeWorldParticleStage::AlphaAll||draw.range.stage==NativeWorldParticleStage::AlphaBelowWater||draw.range.stage==NativeWorldParticleStage::AlphaAboveWater||draw.range.stage==NativeWorldParticleStage::NanoAll||draw.range.stage==NativeWorldParticleStage::NanoBelowWater||draw.range.stage==NativeWorldParticleStage::NanoAboveWater,"Inherited callback depth applies only to original engine alpha/nano stages");
 		[encoder setRenderPipelineState:draw.pipeline];[encoder setDepthStencilState:inheritedAlphaDepth&&draw.range.depthTest?inheritedAlphaDepth:draw.depth];[encoder setDepthClipMode:MTLDepthClipModeClip];[encoder setCullMode:MTLCullModeNone];
 		[encoder setDepthBias:draw.range.groundAtlas?-1000:0 slopeScale:draw.range.groundAtlas?-20:0 clamp:0];
 		[encoder setArgumentTable:draw.arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
 		if(draw.stencil)[encoder setStencilReferenceValue:0x40];
 		if(draw.indices!=nil){const NSUInteger offset=NSUInteger(draw.range.firstIndex)*draw.indexStride;
-			[encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:draw.range.indexCount indexType:draw.indexType indexBuffer:draw.indices.gpuAddress+offset indexBufferLength:(draw.logicalIndexBytes220?WorldParticleIndexLength220(draw.logicalIndexBytes220,draw.indices.length,draw.range.firstIndex,draw.range.indexCount,draw.indexStride):draw.indices.length-offset) instanceCount:draw.instanceCount];}
+			[encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:indexCount indexType:draw.indexType indexBuffer:draw.indices.gpuAddress+offset indexBufferLength:(draw.logicalIndexBytes220?WorldParticleIndexLength220(draw.logicalIndexBytes220,draw.indices.length,draw.range.firstIndex,indexCount,draw.indexStride):draw.indices.length-offset) instanceCount:draw.instanceCount];}
 		else [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:draw.vertexCount instanceCount:draw.instanceCount];
 #ifdef RECOIL_METAL4_LIVE_SCENE
 	if(draw.singleCellTexture){
 		static std::atomic<bool> reported{false};
 		if(!reported.load(std::memory_order_relaxed)&&!reported.exchange(true,std::memory_order_relaxed))
 			LOG("[NativeParticleSingleCell] submission=%llu stage=%u indices=%u",
-				static_cast<unsigned long long>(impl->submission),unsigned(draw.range.stage),draw.range.indexCount);
+				static_cast<unsigned long long>(submission),unsigned(draw.range.stage),draw.range.indexCount);
 	}
 #endif
 	// Ground flashes must restore zero bias. Other draws already set zero above;
 	// no intervening command changes it, including an empty geometry invocation.
 	if(draw.range.groundAtlas)[encoder setDepthBias:0 slopeScale:0 clamp:0];
 #ifdef RECOIL_METAL4_LIVE_SCENE
- else ReportParticleReset176(impl->submission,draw.range.stage,draw.indices!=nil,
+ else ReportParticleReset176(submission,draw.range.stage,draw.indices!=nil,
   draw.indices!=nil?draw.range.indexCount:draw.vertexCount,draw.instanceCount);
 #endif
 }
