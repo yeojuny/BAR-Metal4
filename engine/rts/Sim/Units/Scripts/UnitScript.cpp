@@ -193,6 +193,44 @@ bool CUnitScript::DoSpin(float& cur, float dest, float& speed, float accel, int 
 	return false;
 }
 
+static void UpdateDirtyPiece(LocalModelPiece& piece, const Transform& parentTransform)
+{
+	if (!piece.GetDirty())
+		return;
+
+	piece.SetDirtyRaw(false);
+	piece.SetWasUpdatedRaw(true);
+	piece.UpdatePieceSpaceTransform();
+	piece.UpdateModelSpaceTransform(parentTransform);
+}
+
+// LocalModel normally stores parents first. A Lua reparent can break this
+// ordering. On fallback the valid prefix already has its final transforms
+// and cleared dirty flags, so the breadth-first pass can visit it safely.
+static bool UpdateDirtyPiecesInOrder(CUnit* unit, const LocalModelPiece* rootPiece)
+{
+	if (unit == nullptr)
+		return false;
+
+	auto& lmPieces = unit->localModel.pieces;
+	if (lmPieces.empty() || rootPiece != &lmPieces.front() || rootPiece->parent != nullptr)
+		return false;
+
+	UpdateDirtyPiece(lmPieces.front(), Transform{});
+	for (size_t n = 1; n < lmPieces.size(); ++n) {
+		LocalModelPiece& lmp = lmPieces[n];
+		const auto* parent = lmp.parent;
+		if (!parent)
+			return false;
+		const auto index = parent->GetLModelPieceIndex();
+		if (index >= n || parent != &lmPieces[index])
+			return false;
+		UpdateDirtyPiece(lmp, parent->GetModelSpaceTransformRaw());
+	}
+
+	return true;
+}
+
 /**
  * @brief The multithreaded first half of the original CUnitScript::Tick function first does the heavy lifting of calculating all
 			  new piece positions according to the animations
@@ -228,26 +266,21 @@ void CUnitScript::TickAllAnims(int deltaTime)
 
 	spring::VectorEraseIfAll(anims, [](const auto& ai) { return ai.done; });
 #if 1
-	// BFS pass
-	std::deque<std::pair<LocalModelPiece*, Transform>> q;
-	q.push_front({ rootPiece, Transform{} });
+	// BFS pass, only needed when the pieces are not stored parent first
+	if (!UpdateDirtyPiecesInOrder(unit, rootPiece)) {
+		std::deque<std::pair<LocalModelPiece*, Transform>> q;
+		q.push_front({ rootPiece, Transform{} });
 
-	while (!q.empty()) {
-		// copy
-		auto [lmp, pTra] = q.front();
-		q.pop_front();
+		while (!q.empty()) {
+			auto [lmp, pTra] = q.front();
+			q.pop_front();
+			UpdateDirtyPiece(*lmp, pTra);
 
-		if (lmp->GetDirty()) {
-			lmp->SetDirtyRaw(false);
-			lmp->SetWasUpdatedRaw(true);
-			lmp->UpdatePieceSpaceTransform();
-			lmp->UpdateModelSpaceTransform(pTra);
-		}
+			const Transform& modelTra = lmp->GetModelSpaceTransformRaw();
 
-		const Transform& modelTra = lmp->GetModelSpaceTransformRaw();
-
-		for (auto* child : lmp->children) {
-			q.push_back({ child, modelTra });
+			for (auto* child : lmp->children) {
+				q.push_back({ child, modelTra });
+			}
 		}
 	}
 #else
