@@ -77,22 +77,35 @@ std::shared_ptr<const NativeCUSPublishedBuffer> NativeCUSPublishedStorage::Publi
 
 	std::map<size_t, std::shared_ptr<NativeCUSPublishedPage>> changed;
 	for (const auto& write: writes) {
-		for (size_t element = 0; element < write.bytes.size() / stride; ++element) {
-			const size_t index = write.firstElement + element;
+		size_t index = write.firstElement;
+		const size_t end = index + write.bytes.size() / stride;
+		while (index < end) {
 			const size_t pageIndex = index / elementsPerPage;
-			const size_t local = index % elementsPerPage;
-			const uint8_t* data = write.bytes.data() + element * stride;
+			const size_t pageStart = pageIndex * elementsPerPage;
+			const size_t pageEnd = std::min(end, pageStart + elementsPerPage);
 			auto existing = changed.find(pageIndex);
-			const auto& prior = existing == changed.end() ? next->pages[pageIndex] : existing->second;
-			if (prior && Observed(*prior, local) &&
-				std::memcmp(prior->bytes.data() + local * stride, data, stride) == 0) continue;
-			if (existing == changed.end()) {
-				auto page = prior ? std::make_shared<NativeCUSPublishedPage>(*prior) : std::make_shared<NativeCUSPublishedPage>();
-				existing = changed.emplace(pageIndex, std::move(page)).first;
+			// One lookup per page, including overlapping writes to an earlier slice.
+			// Stop at each observation word so unseen zero bytes still become visible.
+			while (index < pageEnd) {
+				const size_t local = index - pageStart;
+				const size_t word = local / 64;
+				const size_t bit = local % 64;
+				const size_t count = std::min(pageEnd - index, 64 - bit);
+				const uint64_t mask = (UINT64_MAX >> (64 - count)) << bit;
+				const uint8_t* data = write.bytes.data() + (index - write.firstElement) * stride;
+				const auto* prior = existing == changed.end() ? next->pages[pageIndex].get() : existing->second.get();
+				index += count;
+				if (prior && (prior->observed[word] & mask) == mask &&
+					std::memcmp(prior->bytes.data() + local * stride, data, count * stride) == 0) continue;
+
+				if (existing == changed.end()) {
+					auto page = prior ? std::make_shared<NativeCUSPublishedPage>(*prior) : std::make_shared<NativeCUSPublishedPage>();
+					existing = changed.emplace(pageIndex, std::move(page)).first;
+				}
+				auto& page = *existing->second;
+				std::memcpy(page.bytes.data() + local * stride, data, count * stride);
+				page.observed[word] |= mask;
 			}
-			auto& page = *existing->second;
-			std::memcpy(page.bytes.data() + local * stride, data, stride);
-			page.observed[local / 64] |= uint64_t(1) << (local % 64);
 		}
 	}
 	for (auto& [index, page]: changed) next->pages[index] = std::move(page);
