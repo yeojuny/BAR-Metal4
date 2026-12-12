@@ -633,11 +633,10 @@ std::unique_ptr<PreparedCUSSource> CUSSourceGPU::Prepare(RuntimeLease& lease,std
   const auto& u=*d.engineUniforms;
   auto matrices=impl->Cached(lease,u.matrices,u.matrices->bytes.size(),[&](uint8_t* dst){std::memcpy(dst,u.matrices->bytes.data(),u.matrices->bytes.size());});
   auto params=impl->Cached(lease,u.params,u.params->bytes.size(),[&](uint8_t* dst){std::memcpy(dst,u.params->bytes.data(),NativeCUSParamsPrefixBytes);for(size_t row=0;row<NativeCUSTeamRows;++row)if(u.params->writtenTeamRows[row])std::memcpy(dst+NativeCUSParamsPrefixBytes+row*16,u.params->bytes.data()+NativeCUSParamsPrefixBytes+row*16,16);});
-  auto instances=impl->Cached(lease,d.instances,d.instances->bytes.size(),[&](uint8_t* dst){std::memcpy(dst,d.instances->bytes.data(),d.instances->bytes.size());});
   const auto publicationStart=sampled?TraceClock::now():TraceClock::time_point{};
   auto transforms=impl->Published(lease,d.modelInputs->transforms),models=impl->Published(lease,d.modelInputs->modelUniforms);
   if(sampled)publicationUS+=TraceUS(publicationStart);
-  [draw.table setAddress:instances.gpuAddress atIndex:1];[draw.table setAddress:matrices.gpuAddress atIndex:2];[draw.table setAddress:params.gpuAddress atIndex:3];[draw.table setAddress:transforms.gpuAddress atIndex:4];[draw.table setAddress:models.gpuAddress atIndex:5];
+  [draw.table setAddress:matrices.gpuAddress atIndex:2];[draw.table setAddress:params.gpuAddress atIndex:3];[draw.table setAddress:transforms.gpuAddress atIndex:4];[draw.table setAddress:models.gpuAddress atIndex:5];
   std::array<TraceImage,12> traceImages{};
   std::array<id<MTLTexture>,12> materialTextures156{};std::array<id<MTLSamplerState>,12> materialSamplers156{};
   NativeCUSSampleTransport transport;uint32_t caps;std::memcpy(&caps,u.params->bytes.data()+12,4);transport.clipFlags=uint32_t(!(caps&1u))|uint32_t(target.invertClipY)<<1|uint32_t(d.clipDistance0)<<2;
@@ -702,7 +701,8 @@ std::unique_ptr<PreparedCUSSource> CUSSourceGPU::Prepare(RuntimeLease& lease,std
    draw.objects.push_back({index,first,count});
   });
 
-  if((ShadowBucketsEnabled() || false)&&ShadowBucketsEligible(*program->generated,target,state)&&draw.objects.size()>1){
+  bool packedInstances=false;
+  if(ShadowBucketsEnabled()&&ShadowBucketsEligible(*program->generated,target,state)&&draw.objects.size()>1){
    // Count exact GPU geometry, retaining each source row once. Geometry IDs
    // identify the actual bound vertex/index slice, not a model name or map.
    std::vector<uint32_t> counts(out->impl->geometry.size(),0);
@@ -722,10 +722,17 @@ std::unique_ptr<PreparedCUSSource> CUSSourceGPU::Prepare(RuntimeLease& lease,std
      std::memcpy(bytes.data()+size_t(cursor)*16,d.instances->bytes.data()+size_t(object.instance)*16,size_t(object.instances)*16);cursor+=object.instances;
     }
     static std::atomic<bool> reported{false};
-    if(ShadowBucketsEnabled()&&!reported.exchange(true))LOG("[CUSShadowBuckets] active original_runs=%zu grouped_runs=%zu instances=%zu source_draw_order_retained=1",draw.objects.size(),grouped.size(),instanceCount);
-    
-    if(ShadowBucketsEnabled()){[draw.table setAddress:packed.Address() atIndex:1];draw.objects=std::move(grouped);}
+    if(!reported.exchange(true))LOG("[CUSShadowBuckets] active original_runs=%zu grouped_runs=%zu instances=%zu source_draw_order_retained=1",draw.objects.size(),grouped.size(),instanceCount);
+    [draw.table setAddress:packed.Address() atIndex:1];
+    draw.objects=std::move(grouped);
+    packedInstances=true;
    }
+  }
+  // The trace reads the original ordering, even when the GPU uses packed rows.
+  id<MTLBuffer> instances=nil;
+  if(!packedInstances || sampled){
+   instances=impl->Cached(lease,d.instances,d.instances->bytes.size(),[&](uint8_t* dst){std::memcpy(dst,d.instances->bytes.data(),d.instances->bytes.size());});
+   if(!packedInstances)[draw.table setAddress:instances.gpuAddress atIndex:1];
   }
   if((CUSRosterICBEnabled(target.colors[1]!=MTLPixelFormatInvalid))&&(program->generated->originalPass==0||program->generated->originalPass==1)&&impl->WantRoster(d.roster,draw.objects.size(),false)){
    draw.allowIndirect=CUSRosterICBEnabled(target.colors[1]!=MTLPixelFormatInvalid);draw.roster=d.roster;draw.icbPipeline=impl->Pipeline(lease,*program,target,blend,state.colorWrite,validation,ms,state.alphaToCoverage,identityChannels194,samplerPolicy219,true);
