@@ -6,6 +6,7 @@
 #include "NativeGroundDecalShaders.h"
 #include "NativeGroundDecalExpiredTrackPrefix.h"
 #include "Metal4GroundDecalIndexPolicyG01.h"
+#include "Rendering/Backend/NativeIdleResourcePool.h"
 #include "System/Log/ILog.h"
 #include <objc/runtime.h>
 #include <atomic>
@@ -20,6 +21,17 @@
 #include <utility>
 
 #include "Metal4CPURecoveryCensus.h"
+
+// Retaining just the MTLBuffer keeps it alive but would not exclude writes
+// after a lease is transferred to feedback or quarantined on failure.
+@interface M4GroundDecalStorageLifetime : NSObject {
+@public
+	std::shared_ptr<const void> owner;
+}
+@end
+@implementation M4GroundDecalStorageLifetime
+@end
+
 namespace rendering::metal4 {
 namespace {
 id<MTLBuffer> Buffer(RuntimeLease& l,const void* p,size_t n,const char* label,bool optional=false){Require(p&&n,"Original decal buffer empty");auto b=[l.Device() newBufferWithBytes:p length:n options:MTLResourceStorageModeShared];if(optional&&!b)return nil;Require(b!=nil,"Cannot allocate original decal buffer");b.label=String(label);l.AddAllocation(b);return b;}
@@ -33,8 +45,14 @@ struct AtlasResources {
 	std::vector<NativeGroundDecalAtlasDraw> draws;
 	bool ready=false;
 };
+struct InstanceStorage {
+	const Runtime* context=nullptr;
+	__strong id<MTLBuffer> buffer=nil;
+	std::vector<uint64_t> blockRevisions;
+};
 struct InstanceResources {
 	std::shared_ptr<const NativeGroundDecalInstances> source;
+	__strong M4GroundDecalStorageLifetime* lifetime=nil;
 	GroundDecalExpiredTrackPrefix prefix;
  bool allTracks=false;
 	__strong id<MTLBuffer> buffer=nil;
@@ -352,6 +370,7 @@ struct GroundDecalGPU::Impl {
 	__strong id<MTLBuffer> fixedIndices=nil;
 	std::shared_ptr<AtlasResources> atlas;
 	std::shared_ptr<InstanceResources> instances;
+	NativeIdleResourcePool<InstanceStorage, 2> instanceSlots;
 	float lastInstanceAdjustedFrame=0.0f;
 	unsigned lastCoverageTick=0;
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& l,MTLPixelFormat color,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,bool atlas,bool high,uint32_t samples,bool validation,double& milliseconds,bool shadows=false,bool skipUnusedTerrainColor=false,bool countCoverage=false,bool reuseWorldPosition=false,
@@ -425,7 +444,7 @@ struct GroundDecalGPU::Impl {
 };
 GroundDecalGPU::GroundDecalGPU():impl(std::make_unique<Impl>()){}
 GroundDecalGPU::~GroundDecalGPU()=default;
-void GroundDecalGPU::ClearResources(){impl->atlas.reset();impl->instances.reset();impl->fixedIndices=nil;}
+void GroundDecalGPU::ClearResources(){impl->atlas.reset();impl->instances.reset();impl->instanceSlots.Clear();impl->fixedIndices=nil;}
 void GroundDecalGPU::Initialize(RuntimeLease& l,MTLPixelFormat color,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,uint32_t samples,bool validation,double& milliseconds)
 {
  Require(samples&&samples<=32&&(samples&(samples-1))==0&&[l.Device() supportsTextureSampleCount:samples],"Original ground decal initialization sample count invalid");
@@ -506,6 +525,30 @@ if(TrackOnlyCensus()&&!rows.empty()){
 				"Original ground decal immutable instance revision",true);
 			if(upload->buffer)upload->prefix=prefix;
 		}
+		// A trimmed suffix has a different origin. Only cache whole, bounded
+		// streams with a complete set of producer block revisions.
+		const auto& revisions=upload->source->blockRevisions;
+		if(!upload->buffer&&!revisions.empty()&&revisions.size()==NativeGroundDecalInstances::BlockCount(rows.size())){
+			auto storage=impl->instanceSlots.Acquire(
+				[&](const InstanceStorage& slot){
+					return slot.context==l.ContextIdentity()&&slot.buffer.device==l.Device()&&
+						slot.buffer.length==rows.size_bytes()&&slot.buffer.contents&&slot.blockRevisions.size()==revisions.size();
+				},
+				[] { return std::make_shared<InstanceStorage>(); },
+				[&](const std::shared_ptr<InstanceStorage>& slot){
+					if(slot->buffer){
+						upload->source->CopyChangedBlocks(slot->buffer.contents,slot->blockRevisions);
+						return;
+					}
+					slot->context=l.ContextIdentity();
+					slot->blockRevisions=revisions;
+					slot->buffer=Buffer(l,rows.data(),rows.size_bytes(),"Original ground decal immutable instance revision");
+				});
+			upload->buffer=storage->buffer;
+			upload->lifetime=[M4GroundDecalStorageLifetime new];
+			Require(upload->lifetime!=nil,"Cannot retain original decal storage");
+			upload->lifetime->owner=std::move(storage);
+		}
 		if(!upload->buffer)
 			upload->buffer=Buffer(l,rows.empty()?&empty:rows.data(),rows.empty()?sizeof(empty):rows.size_bytes(),
 				"Original ground decal immutable instance revision");
@@ -513,6 +556,8 @@ if(TrackOnlyCensus()&&!rows.empty()){
 	}
 	impl->lastInstanceAdjustedFrame=frame->adjustedFrame;
 	p->instances=impl->instances;l.AddAllocation(p->instances->buffer);
+	// Each lease pins the upload's existing holder, including unchanged draws.
+	if(p->instances->lifetime)l.Retain(p->instances->lifetime);
 	p->worldPositions=physicalDepth?nil:WorldPositionsForDraw(l,*frame,images,p->instances->Count());
 	const bool trackOnlyEligible=p->instances->allTracks&&p->instances->Count()&&TrackMinimap(m.texture.pixelFormat)&&
     frame->sampleCount==1&&!frame->highQuality&&!InterventionFastMathEnabled();

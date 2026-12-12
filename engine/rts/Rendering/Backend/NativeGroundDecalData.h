@@ -1,7 +1,9 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "Rendering/Backend/WorldFrameData.h"
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <span>
 
 namespace rendering {
@@ -18,6 +20,32 @@ static_assert(sizeof(NativeGroundDecalInstance)==192);
 struct NativeGroundDecalInstances {
 	uint64_t revision=0;
 	std::vector<NativeGroundDecalInstance> values;
+	// Every writer gets a globally unique revision. A retired CPU or Metal
+	// slot can catch up from any generation without retaining a chain of diffs.
+	std::vector<uint64_t> blockRevisions;
+	static constexpr size_t BlockRows = 16;
+	static size_t BlockCount(size_t rows) noexcept
+	{
+		// Skip tiny copies and cap retained payloads at 6 MiB per slot.
+		return rows > BlockRows && rows <= 32768 ? (rows + BlockRows - 1) / BlockRows : 0;
+	}
+
+	// Both slots have identical extents and the destination is exclusively
+	// owned. Merge adjacent stale blocks, including a possible short final one.
+	void CopyChangedBlocks(void* destination, std::span<uint64_t> prior) const noexcept
+	{
+		for (size_t i = 0; i < blockRevisions.size();) {
+			if (prior[i] == blockRevisions[i]) { ++i; continue; }
+			const size_t first = i * BlockRows;
+			do {
+				prior[i] = blockRevisions[i];
+				++i;
+			} while (i < blockRevisions.size() && prior[i] != blockRevisions[i]);
+			const size_t end = std::min(i * BlockRows, values.size());
+			std::memcpy(static_cast<std::byte*>(destination) + first * sizeof(NativeGroundDecalInstance),
+				values.data() + first, (end - first) * sizeof(NativeGroundDecalInstance));
+		}
+	}
 };
 struct NativeGroundDecalAtlasEntry {
 	uint32_t source=0, page=0;

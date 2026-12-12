@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "Rendering/Backend/NativeGroundDecalData.h"
+#include "Rendering/Backend/NativeIdleResourcePool.h"
 #include <functional>
 
 class CBitmap;
@@ -20,8 +21,9 @@ uint64_t NextNativeGroundDecalResourceRevision();
 class NativeGroundDecalInstanceCapture {
 public:
 	std::shared_ptr<const NativeGroundDecalInstances> Capture(std::span<const GroundDecal>, UpdateList&);
-	void Reset() { snapshot.reset(); }
+	void Reset() { snapshot.reset(); slots.Clear(); }
 private:
+	NativeIdleResourcePool<NativeGroundDecalInstances, 2> slots;
 	std::shared_ptr<const NativeGroundDecalInstances> snapshot;
 };
 

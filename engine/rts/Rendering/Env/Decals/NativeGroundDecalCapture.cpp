@@ -74,20 +74,49 @@ std::shared_ptr<const NativeGroundDecalInstances> NativeGroundDecalInstanceCaptu
 	Check(rows.size() == updates.Size(), "Original ground decal dirty flags differ from instance count");
 	const bool replace = !snapshot || snapshot->values.size() != rows.size();
 	if (!replace && !updates.NeedUpdate()) return snapshot;
-	auto output = std::make_shared<NativeGroundDecalInstances>();
-	if (replace) {
-		output->values.resize(rows.size());
-		if (!rows.empty()) std::memcpy(output->values.data(), rows.data(), rows.size_bytes());
-	} else {
-		output->values = snapshot->values;
-		for (auto range = updates.GetNext(); range; range = updates.GetNext(range)) {
+
+	using Instances = NativeGroundDecalInstances;
+	const size_t blocks = Instances::BlockCount(rows.size());
+	const uint64_t revision = NextNativeGroundDecalResourceRevision();
+	const auto first = replace ? std::nullopt : updates.GetNext();
+	const bool full = replace || (first && updates.GetOffsetAndSize(*first).second == rows.size());
+	const auto prepare = [&](const std::shared_ptr<Instances>& output) {
+		// Never reuse a partially updated slot if allocation or range validation fails.
+		output->revision = 0;
+		if (full) {
+			output->values.resize(rows.size());
+			output->blockRevisions.assign(blocks, revision);
+			if (!rows.empty()) std::memcpy(output->values.data(), rows.data(), rows.size_bytes());
+		} else if (output->values.empty()) {
+			output->values = snapshot->values;
+			output->blockRevisions = snapshot->blockRevisions;
+		} else {
+			snapshot->CopyChangedBlocks(output->values.data(), output->blockRevisions);
+		}
+		for (auto range = first; !full && range; range = updates.GetNext(range)) {
 			const auto [offset, count] = updates.GetOffsetAndSize(*range);
 			Check(offset <= rows.size() && count <= rows.size() - offset, "Original ground decal dirty range exceeds instances");
-			if (count) std::memcpy(output->values.data() + offset, rows.data() + offset, count * sizeof(GroundDecal));
+			if (!count) continue;
+			std::memcpy(output->values.data() + offset, rows.data() + offset, count * sizeof(GroundDecal));
+			if (blocks) std::fill(output->blockRevisions.begin() + offset / Instances::BlockRows,
+				output->blockRevisions.begin() + (offset + count - 1) / Instances::BlockRows + 1, revision);
 		}
+		output->revision = revision;
+	};
+	if (replace) slots.Clear();
+	if (blocks) {
+		auto storage = slots.Acquire(
+			[&](const Instances& slot) { return slot.revision && slot.values.size() == rows.size() && slot.blockRevisions.size() == blocks; },
+			[] { return std::make_shared<Instances>(); }, prepare);
+		// Publish a fresh ownership identity. Weak readers of an old snapshot
+		// must expire even while the pool retains its reusable vector storage.
+		struct Publication { std::shared_ptr<const Instances> storage; };
+		snapshot = {std::make_shared<Publication>(Publication{storage}), storage.get()};
+	} else {
+		auto output = std::make_shared<Instances>();
+		prepare(output);
+		snapshot = std::move(output);
 	}
-	output->revision = NextNativeGroundDecalResourceRevision();
-	snapshot = output;
 	updates.ResetNeedUpdateAll(); // The immutable upload revision now owns every dirty byte.
 	return snapshot;
 }
