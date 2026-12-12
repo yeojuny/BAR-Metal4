@@ -19,6 +19,16 @@ struct Uniform {
 	simd_float4 ally,selected;
 };
 static_assert(sizeof(Uniform)==224);
+std::uint32_t PrimitiveVertexCount(const NativeUnitPrimitiveDraw& draw)
+{
+	// The ally shader rejects shapes above the validated 8- or 64-vertex limit.
+	// Each accepted strip of n vertices produces n - 2 independent triangles.
+	if (draw.kind == NativeUnitPrimitiveKind::AllySelected)
+		return 3u * (draw.maxVertices - 2u);
+	if (draw.kind == NativeUnitPrimitiveKind::TeamPlatter || IsNativeSelectedUnits(draw.kind) || draw.kind == NativeUnitPrimitiveKind::UnitTrackerDebug)
+		return 186;
+	return 6;
+}
 id<MTLBuffer> Upload(RuntimeLease& lease,const void* bytes,std::size_t size)
 {
 	Require(size && size<=lease.Device().maxBufferLength,"Original unit primitive buffer exceeds actual device capacity");
@@ -151,7 +161,8 @@ std::unique_ptr<PreparedUnitPrimitive> UnitPrimitiveGPU::Prepare(RuntimeLease& l
    auto image=sharedImages.PrepareImage(lease,draw.atlas,draw.sampler,producers,consumer,[&](PreparedScreenExternalImage image){external.push_back(std::move(image));});[arguments setTexture:image.texture.gpuResourceID atIndex:0];[arguments setSamplerState:image.sampler.gpuResourceID atIndex:0];}
 		auto pipeline=impl->Pipeline(lease,draw.kind,color,depth,stencil,samples,validation,draw.surface.blend,draw.world.colorWrite,milliseconds,draw.world.alphaToCoverage,draw.selected31657);lease.Retain(pipeline);
 		PreparedUnitPrimitive::Impl::Draw packet;packet.sequence=draw.sequence;packet.pipeline=pipeline;packet.depth=effectstate::Depth(lease,draw.world,stencil);packet.arguments=arguments;
-		packet.vertexCount=IsNativeUnitIcon(draw.kind)?6:draw.kind==NativeUnitPrimitiveKind::TeamPlatter || IsNativeSelectedUnits(draw.kind) || draw.kind==NativeUnitPrimitiveKind::AllySelected || draw.kind==NativeUnitPrimitiveKind::UnitTrackerDebug?186:6;packet.instances=draw.count;packet.raster=*raster;packet.state=draw.world;packet.externalImages=std::move(external);result->impl->draws.push_back(std::move(packet));
+		packet.vertexCount=PrimitiveVertexCount(draw);
+		packet.instances=draw.count;packet.raster=*raster;packet.state=draw.world;packet.externalImages=std::move(external);result->impl->draws.push_back(std::move(packet));
 	}
 	return result;
 }
