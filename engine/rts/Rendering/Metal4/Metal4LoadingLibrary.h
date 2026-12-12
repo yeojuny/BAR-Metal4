@@ -35,6 +35,11 @@ class LoadingLibrary {
  }
 
 public:
+ // Only accepted tasks can supply the descriptor's library. Let a sibling
+ // warm-up retry if the compiler declined the task or finished with an error.
+ bool PendingOrReady() const noexcept {
+  return result && (!result->ready.load(std::memory_order_acquire) || result->library != nil);
+ }
  template<class Make> void Queue(RuntimeLease& lease,Make&& make) noexcept {
   if(attempted)return;
   attempted=true;

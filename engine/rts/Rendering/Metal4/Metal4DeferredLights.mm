@@ -213,6 +213,12 @@ MTL4LibraryDescriptor* DirectFragmentDescriptor878(const LinkedProgram& program,
  auto o=[MTLCompileOptions new];o.mathMode=UsesRelaxed(Mode(profile))?MTLMathModeRelaxed:MTLMathModeSafe;
  o.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(o);ld.options=o;return ld;
 }
+constexpr unsigned PackProfile(unsigned mode,unsigned depth,unsigned kind,unsigned count) {
+ return mode|(depth<<4)|(kind<<7)|(count<<9);
+}
+// Original single-sample mode six, both depth inputs flipped (depth 1+3),
+// cone (kind two), no point-noise or fixed sample-count bits.
+constexpr unsigned LoadingConeProfile=PackProfile(6,1+3,2,0);
 void QueueWarmSiblings878(RuntimeLease& lease,const LinkedProgram& program,bool attached,unsigned current,unsigned pointNoiseBits) noexcept {
  // Only the user-selected mode 6. The observed depth orientation/profile and
  // attachment condition are exact and unchanged; only the legal shape field
@@ -223,6 +229,7 @@ void QueueWarmSiblings878(RuntimeLease& lease,const LinkedProgram& program,bool 
   for(unsigned kind=0;kind<3&&program.warmIssued878<6;++kind){
    const unsigned profile=family|(kind<<7)|(kind==0?pointNoiseBits:0u);const auto key=std::pair{attached,profile};
    if(profile==current||program.directFragments.contains(key)||program.warm878.contains(key))continue;
+   if(!attached && profile==LoadingConeProfile && program.loadingCone.PendingOrReady())continue;
    auto result=std::make_shared<WarmFragmentResult878>();auto descriptor=DirectFragmentDescriptor878(program,attached,profile);
    const auto queued=WarmNow878();
    auto task=[lease.Compiler() newLibraryWithDescriptor:descriptor completionHandler:^(id<MTLLibrary> library,NSError* error){
@@ -256,14 +263,6 @@ bool AdoptWarmFragment878(RuntimeLease& lease,const LinkedProgram& program,std::
  program.warm878.erase(w);return true;
 }
 
-// This is a preparation hint, not the profile selected for drawing. The original
-// draw still derives its key from its real uniforms, attachments and MSAA.
-constexpr unsigned PackProfile(unsigned mode,unsigned depth,unsigned kind,unsigned count) {
- return mode|(depth<<4)|(kind<<7)|(count<<9);
-}
-// Original single-sample mode six, both depth inputs flipped (depth 1+3),
-// cone (kind two), no point-noise or fixed sample-count bits.
-constexpr unsigned LoadingConeProfile=PackProfile(6,1+3,2,0);
 unsigned DeferredProfile(const DrawUniforms& u,unsigned samples,unsigned m){
  if(!m||samples!=1||InterventionFastMathEnabled())return 0;
  const unsigned depth=UsesDirect(m)?CanonicalDepthProfile(u,samples):0;
