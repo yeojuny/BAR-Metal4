@@ -1,0 +1,23 @@
+{
+  "baseSHA256": "a6fb7ec819c89422ba44f9ed55ea7d6b2d9acf26ca776b42c4a5e85731f6eca9",
+  "baselineSDP": "34c7f8003d28697b4414f5e2726c6bc9",
+  "entryCount": 18612,
+  "files": {
+    "pool/c5/d1de09b77498130cb69d8d83f7a373.gz": {
+      "crc32": 2162535273,
+      "member": "luarules/gadgets/snd_soundeffects.lua",
+      "raw_md5": "c5d1de09b77498130cb69d8d83f7a373",
+      "sha256": "f8e7697b47f5287c88375d76d6252562120a520435e67215de8add610ca1266a",
+      "size": 13200
+    },
+    "pool/d6/f09b26c9e2c1aa2bc2ccde215c0d3f.gz": {
+      "crc32": 1765474778,
+      "member": "modinfo.lua",
+      "raw_md5": "d6f09b26c9e2c1aa2bc2ccde215c0d3f",
+      "sha256": "7bfa5447ecb7c9766e4f1c670b71686a27dcc53592213e432c353fb92599ca31",
+      "size": 442
+    }
+  },
+  "targetSDP": "4f8196e100df3a5af796f8d37bcfcaff",
+  "targetSHA256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4"
+}

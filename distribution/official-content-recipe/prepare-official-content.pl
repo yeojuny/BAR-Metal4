@@ -91,6 +91,7 @@ my $finish = sub {
     eval {
         require "$RealBin/../prepare-raptor-content.pl";
         BAR::RaptorContent::apply_delta($assets, dirname($delta).'/raptor-content-delta', $target_id, $target_objects);
+        BAR::RaptorContent::apply_delta($assets, dirname($delta).'/selection-audio-delta', undef, undef, 'selection_audio');
         1;
     } or do { print STDERR ($@ || "Raptor preparation failed\n"); exit 78; };
 };
