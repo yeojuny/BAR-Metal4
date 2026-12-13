@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.42 prerelease](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.42), or install the same Apple Silicon build with Homebrew:
+[Download BAR Metal4 1.12.43 prerelease](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.43), or install the same Apple Silicon build with Homebrew:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -20,6 +20,8 @@ Allow at least 10 GB of free disk space and a stable internet connection. On fir
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
 ## Test releases and source
+
+- [v1.12.43 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.43) cover lobby low-space download guidance. The native engine is unchanged from 1.12.42.
 
 - [v1.12.42 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.42) cover unit selection sound handling and lobby authentication refresh. The native renderer is unchanged from 1.12.41.
 
