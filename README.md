@@ -1,4 +1,4 @@
-# BAR Metal4 v1.11.72 — official-data fresh install
+# BAR Metal4 1.12.43: lobby download guidance
 
 Experimental single-player native Metal 4 BAR for macOS 27.2 or later, Apple Silicon. CAP2/PREPARE remains the release default; FlyingPiece and DOF trials are off.
 
