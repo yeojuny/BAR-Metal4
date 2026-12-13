@@ -24,6 +24,10 @@ function registerIpcHandlers(webContents: BarIpcWebContents) {
         webContents.send("content:settled", refs);
     });
 
+    for (const signal of [contentAPI.onInsufficientSpace, poolCdnDownloader.onInsufficientSpace]) {
+        signal.add((shortfall) => webContents.send("content:insufficientSpace", shortfall));
+    }
+
     ipcMain.handle("content:preloadPool", () => poolCdnDownloader.preloadPoolData());
 
     // Warming the pool is not an operation on a piece of content, so it has no ref and cannot be

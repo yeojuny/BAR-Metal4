@@ -7,6 +7,7 @@ import type { AuthState } from "@main/services/auth.service";
 import type { StoredIdentity } from "@main/model/user";
 import type { BattleWithMetadata } from "@main/game/battle/battle-types";
 import type { BattleStartRequestData } from "tachyon-protocol/types";
+import type { InsufficientSpace } from "@shared/disk-space";
 import type { ContentRef } from "@main/content/content-ref";
 import type { ContentPresence, ContentState } from "@main/content/content-state";
 import type { DownloadInfo } from "@main/content/downloads";
@@ -37,6 +38,7 @@ export type IPCEvents = {
     "content:changed": (state: ContentState[]) => void;
     "content:poolPrefetch": (downloadInfo: DownloadInfo | null) => void;
     "content:settled": (refs: ContentPresence[]) => void;
+    "content:insufficientSpace": (shortfall: InsufficientSpace) => void;
     "downloads:update:progress": (downloadInfo: DownloadInfo | null) => void;
     "chobby:stateChanged": (state: ChobbySessionState) => void;
     "game:closed": () => void;

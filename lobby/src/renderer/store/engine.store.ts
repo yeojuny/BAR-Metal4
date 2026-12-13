@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 import { configStore } from "@renderer/store/config.store";
 import { EngineVersion } from "@main/content/engine/engine-version";
+import { insufficientSpaceOf } from "@shared/disk-space";
 import { notificationsApi } from "@renderer/api/notifications";
 import { onContentSettled } from "@renderer/store/contents.store";
 import { computed, reactive } from "vue";
@@ -55,7 +56,7 @@ export async function downloadEngine(engineString: string) {
         .then(refreshEnginesStore)
         .catch((error) => {
             console.error("Failed to download engine:", engineString, error);
-            notificationsApi.alert({ text: getErrorMessage(error), severity: "error" });
+            if (!insufficientSpaceOf(error)) notificationsApi.alert({ text: getErrorMessage(error), severity: "error" });
         });
 }
 

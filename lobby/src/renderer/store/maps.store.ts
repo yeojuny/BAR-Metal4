@@ -6,6 +6,7 @@ import { reactive } from "vue";
 import type { MapData, MapDownloadData } from "@main/content/maps/map-data";
 import { db } from "@renderer/store/db";
 import { EntityTable } from "dexie";
+import { insufficientSpaceOf } from "@shared/disk-space";
 import { notificationsApi } from "@renderer/api/notifications";
 import { onContentSettled } from "@renderer/store/contents.store";
 
@@ -297,7 +298,7 @@ export async function downloadMap(springName: string) {
         })
         .catch((error) => {
             console.error("Failed to download map:", springName, error);
-            notificationsApi.alert({ text: "Map download failed.", severity: "error" });
+            if (!insufficientSpaceOf(error)) notificationsApi.alert({ text: "Map download failed.", severity: "error" });
             dbDelegate.update(springName, { isDownloading: false });
         });
 }

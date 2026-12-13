@@ -79,6 +79,8 @@ import { db, initDb } from "@renderer/store/db";
 import { configStore } from "@renderer/store/config.store";
 import { initBattleStore } from "@renderer/store/battle.store";
 import { defaultEngineInstalled, installedEngineVersions } from "@renderer/store/engine.store";
+import { describeDiskSpace } from "@renderer/logic/disk-space";
+import { insufficientSpaceOf, type InsufficientSpace } from "@shared/disk-space";
 import { downloadGame, gameStore } from "@renderer/store/game.store";
 import { contentsStore } from "@renderer/store/contents.store";
 import { isInProgress } from "@main/content/content-state";
@@ -262,14 +264,16 @@ const preloadSteps: [TranslationKey, () => Promise<unknown>][] = [
 
 const preloadStepWeight = PRELOAD_WEIGHT / preloadSteps.length;
 
-async function attemptStage(stage: DownloadStage): Promise<"done" | "aborted" | "failed"> {
+type StageAttempt = { outcome: "done" | "aborted" | "failed"; shortfall?: InsufficientSpace };
+
+async function attemptStage(stage: DownloadStage): Promise<StageAttempt> {
     try {
         await Promise.race([stage.run(), abortPromise()]);
-        return "done";
+        return { outcome: "done" };
     } catch (error) {
-        if (abortSignal.aborted) return "aborted";
+        if (abortSignal.aborted) return { outcome: "aborted" };
         console.error(`Setup step "${stage.label}" failed:`, error);
-        return "failed";
+        return { outcome: "failed", shortfall: insufficientSpaceOf(error) };
     }
 }
 
@@ -283,7 +287,7 @@ async function runStage(stage: DownloadStage): Promise<boolean> {
     while (!abortSignal.aborted) {
         const maxAttempts = isManualRetry ? 1 : AUTO_RETRY_ATTEMPTS;
 
-        let result: "done" | "aborted" | "failed" = "failed";
+        let result: StageAttempt = { outcome: "failed" };
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
             if (abortSignal.aborted) return false;
 
@@ -300,17 +304,19 @@ async function runStage(stage: DownloadStage): Promise<boolean> {
             }
 
             result = await attemptStage(stage);
-            if (result !== "failed") break;
+            if (result.outcome !== "failed" || result.shortfall) break;
         }
 
-        if (result === "done") {
+        if (result.outcome === "done") {
             stepRetrying.value = false;
             return true;
         }
-        if (result === "aborted") return false;
+        if (result.outcome === "aborted") return false;
 
         stepRetrying.value = false;
-        text.value = t("lobby.components.misc.initialSetup.stepFailed", { step: stage.label });
+        text.value = result.shortfall
+            ? describeDiskSpace(result.shortfall)
+            : t("lobby.components.misc.initialSetup.stepFailed", { step: stage.label });
         stepError.value = "failed";
         canSkipCurrentStep.value = stage.canSkip();
 
@@ -421,7 +427,7 @@ onMounted(async () => {
                     return;
                 }
                 await window.content.preloadPool();
-                await downloadGame(configStore.latestGameVersion);
+                await downloadGame(configStore.latestGameVersion, { propagateError: true });
                 if (gameStore.selectedGameVersion === undefined) {
                     throw new Error("Game download did not complete successfully");
                 }

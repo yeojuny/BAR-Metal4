@@ -5,6 +5,7 @@
 import { ContentRef } from "@main/content/content-ref";
 import { ContentPresence, ContentProgress, ContentState } from "@main/content/content-state";
 import { createSettledCounter } from "@main/content/content-progress";
+import { insufficientSpaceOf } from "@shared/disk-space";
 import { notificationsApi } from "@renderer/api/notifications";
 import { reactive } from "vue";
 
@@ -48,7 +49,7 @@ export async function ensureContent(refs: ContentRef[]) {
         await window.content.ensure(refs);
     } catch (error) {
         console.error("Failed to acquire content:", refs, error);
-        notificationsApi.alert({ text: "Content download failed.", severity: "error" });
+        if (!insufficientSpaceOf(error)) notificationsApi.alert({ text: "Content download failed.", severity: "error" });
     }
 }
 

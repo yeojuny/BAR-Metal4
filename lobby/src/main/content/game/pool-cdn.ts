@@ -14,10 +14,16 @@ import { downloadSlots } from "@main/content/download-slots";
 import { removeFromArray } from "$/jaz-ts-utils/object";
 import { extract7z } from "@main/utils/extract-7z";
 import { configService } from "@main/services/config.service";
+import { MIN_FREE_BYTES_TO_ACQUIRE } from "@main/config/content-policy";
+import { assertFreeSpace } from "@main/utils/disk-space";
+import { InsufficientSpaceError, type InsufficientSpace } from "@shared/disk-space";
+import { Signal } from "$/jaz-ts-utils/signal";
 
 const log = logger("pool-cdn.ts");
 
 export class PoolCdnDownloader extends Downloader {
+    public readonly onInsufficientSpace: Signal<InsufficientSpace> = new Signal();
+
     /**
      * Download and extract pool data from the pool CDN.
      *
@@ -28,8 +34,17 @@ export class PoolCdnDownloader extends Downloader {
     }
 
     private async downloadPoolData() {
+        // This bypasses ContentAPI. Check when the slot is available, before any pool write.
+        const assetsPath = getAssetsPath();
+        const poolPath = getPoolPath();
+        try {
+            await assertFreeSpace(assetsPath, MIN_FREE_BYTES_TO_ACQUIRE);
+        } catch (error) {
+            if (error instanceof InsufficientSpaceError) this.onInsufficientSpace.dispatch(error.shortfall);
+            throw error;
+        }
         log.info("Downloading pool data");
-        await fs.promises.mkdir(getPoolPath(), { recursive: true });
+        await fs.promises.mkdir(poolPath, { recursive: true });
 
         const downloadInfo: DownloadInfo = {
             type: "game",
@@ -42,8 +57,8 @@ export class PoolCdnDownloader extends Downloader {
         this.currentDownloads.push(downloadInfo);
         this.downloadStarted(downloadInfo);
 
-        const dlFilePath = path.join(getAssetsPath(), "data.7z");
-        const dl = new DownloaderHelper(`${configService.getConfig().initialPoolDataUrl}/data.7z`, getAssetsPath(), {
+        const dlFilePath = path.join(assetsPath, "data.7z");
+        const dl = new DownloaderHelper(`${configService.getConfig().initialPoolDataUrl}/data.7z`, assetsPath, {
             fileName: "data.7z",
             timeout: 10000,
             retry: { maxRetries: 3, delay: 1000 },
@@ -81,7 +96,7 @@ export class PoolCdnDownloader extends Downloader {
         downloadInfo.phase = "extracting";
         this.downloadProgress(downloadInfo);
 
-        await extract7z(dlFilePath, getPoolPath());
+        await extract7z(dlFilePath, poolPath);
         log.info("Pool data extracted");
 
         await fs.promises.rm(dlFilePath);

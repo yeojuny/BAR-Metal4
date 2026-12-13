@@ -18,7 +18,8 @@ import { findPrdBinary } from "@main/content/pr-downloader";
 import { CONTENT_RETENTION_DAYS, MIN_FREE_BYTES_TO_ACQUIRE } from "@main/config/content-policy";
 import { configService } from "@main/services/config.service";
 import { getAssetsPath } from "@main/config/app";
-import { formatBytes, freeBytes } from "@main/utils/disk-space";
+import { assertFreeSpace } from "@main/utils/disk-space";
+import { type InsufficientSpace, InsufficientSpaceError } from "@shared/disk-space";
 import { logger } from "@main/utils/logger";
 
 const log = logger("content-api.ts");
@@ -136,6 +137,7 @@ class ContentAPI {
     // Fires when the queue is done with a ref, whichever operation it was, carrying whether the content
     // is installed now. onChanged only ever describes work still outstanding.
     public readonly onSettled: Signal<ContentPresence[]> = new Signal();
+    public readonly onInsufficientSpace: Signal<InsufficientSpace> = new Signal();
 
     // Content appearing or going away without anyone asking, which only the maps directory is watched
     // for today. Anything else growing a watcher reports through the same signal.
@@ -291,23 +293,12 @@ class ContentAPI {
         }
     }
 
-    // Refusing up front beats a transport failing partway with whatever error the filesystem gave it.
-    // A volume we cannot measure is not treated as full: being unable to check is not a reason to stop
-    // someone downloading.
     private async assertRoomToAcquire() {
-        const assetsPath = getAssetsPath();
-        let free: number;
-
         try {
-            free = await freeBytes(assetsPath);
-        } catch (err) {
-            log.warn(`Could not read free space for ${assetsPath}, continuing anyway`, err);
-
-            return;
-        }
-
-        if (free < MIN_FREE_BYTES_TO_ACQUIRE) {
-            throw new Error(`Not enough free space in ${assetsPath}: ${formatBytes(free)} available, ${formatBytes(MIN_FREE_BYTES_TO_ACQUIRE)} needed.`);
+            await assertFreeSpace(getAssetsPath(), MIN_FREE_BYTES_TO_ACQUIRE);
+        } catch (error) {
+            if (error instanceof InsufficientSpaceError) this.onInsufficientSpace.dispatch(error.shortfall);
+            throw error;
         }
     }
 

@@ -4,6 +4,7 @@
 
 import { contextBridge, type IpcRendererEvent } from "electron";
 import { ipcRenderer, IpcResult, type IPCEvents } from "@main/typed-ipc";
+import type { InsufficientSpace } from "@shared/disk-space";
 import { ContentRef } from "@main/content/content-ref";
 import { ContentPresence, ContentState } from "@main/content/content-state";
 import { Replay } from "@main/replays/replay";
@@ -138,6 +139,7 @@ const contentApi = {
 
     onChanged: (callback: (state: ContentState[]) => void) => subscribe("content:changed", callback),
     onSettled: (callback: (refs: ContentPresence[]) => void) => subscribe("content:settled", callback),
+    onInsufficientSpace: (callback: (shortfall: InsufficientSpace) => void) => subscribe("content:insufficientSpace", callback),
 
     preloadPool: (): Promise<void> => ipcRenderer.invoke("content:preloadPool"),
     onPoolPrefetch: (callback: (downloadInfo: DownloadInfo | null) => void) => subscribe("content:poolPrefetch", callback),

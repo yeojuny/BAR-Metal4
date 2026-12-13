@@ -1832,6 +1832,9 @@
     },
     "lobby": {
         "api": {
+            "content": {
+                "insufficientSpace": "Not enough free space in {path}: {free} available, {needed} needed. Free space or select another assets folder, then retry."
+            },
             "shell": {
                 "openFailed": "Could not open that: {details}"
             },

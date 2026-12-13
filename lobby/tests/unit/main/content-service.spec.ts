@@ -20,7 +20,7 @@ const { signals, handle } = vi.hoisted(() => {
         };
     }
 
-    const names = ["contentChanged", "contentSettled", "poolStart", "poolProgress", "poolComplete", "poolFail", "updateProgress", "updateComplete", "updateFail"] as const;
+    const names = ["contentChanged", "contentSettled", "contentInsufficientSpace", "poolInsufficientSpace", "poolStart", "poolProgress", "poolComplete", "poolFail", "updateProgress", "updateComplete", "updateFail"] as const;
     const signals = Object.fromEntries(names.map((name) => [name, fakeSignal()])) as Record<(typeof names)[number], ReturnType<typeof fakeSignal>>;
 
     return { signals, handle: vi.fn() };
@@ -28,10 +28,11 @@ const { signals, handle } = vi.hoisted(() => {
 
 vi.mock("@main/typed-ipc", () => ({ ipcMain: { handle } }));
 vi.mock("@main/content/content-api", () => ({
-    contentAPI: { onChanged: signals.contentChanged, onSettled: signals.contentSettled, missing: vi.fn(), state: vi.fn(), ensure: vi.fn(), remove: vi.fn() },
+    contentAPI: { onChanged: signals.contentChanged, onSettled: signals.contentSettled, onInsufficientSpace: signals.contentInsufficientSpace, missing: vi.fn(), state: vi.fn(), ensure: vi.fn(), remove: vi.fn() },
 }));
 vi.mock("@main/content/game/pool-cdn", () => ({
     poolCdnDownloader: {
+        onInsufficientSpace: signals.poolInsufficientSpace,
         onDownloadStart: signals.poolStart,
         onDownloadProgress: signals.poolProgress,
         onDownloadComplete: signals.poolComplete,
@@ -57,6 +58,12 @@ describe("content service", () => {
 
     // A removal never reports bytes, so counting it as something in progress drags the taskbar figure
     // down for as long as it is outstanding.
+    it.each(["contentInsufficientSpace", "poolInsufficientSpace"] as const)("forwards %s on the typed renderer channel", (signal) => {
+        const shortfall = { path: "/test/assets", freeBytes: 4096, neededBytes: 2 * 1024 ** 3 };
+        signals[signal].dispatch(shortfall);
+        expect(send).toHaveBeenCalledWith("content:insufficientSpace", shortfall);
+    });
+
     it("leaves removals out of the taskbar figure", () => {
         const setProgressBar = vi.fn();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

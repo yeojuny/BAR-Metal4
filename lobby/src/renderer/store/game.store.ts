@@ -6,6 +6,7 @@ import { GameVersion } from "@main/content/game/game-version";
 import { LuaOption } from "@main/content/game/lua-options";
 import { Replay } from "@main/replays/replay";
 import { BattleWithMetadata } from "@main/game/battle/battle-types";
+import { insufficientSpaceOf } from "@shared/disk-space";
 import { notificationsApi } from "@renderer/api/notifications";
 import { sortGameVersionsByVersionDesc } from "@renderer/utils/game-version-sort";
 import { onContentSettled } from "@renderer/store/contents.store";
@@ -66,13 +67,14 @@ export async function refreshGameStore() {
     await refreshStore();
 }
 
-export async function downloadGame(version: string) {
+export async function downloadGame(version: string, { propagateError = false } = {}) {
     try {
         await window.game.downloadGame(version);
         await refreshStore();
     } catch (error) {
+        if (propagateError) throw error;
         console.error(`DownloadGame for ${version} failed:`, error);
-        notificationsApi.alert({ text: getErrorMessage(error, "Game download failed."), severity: "error" });
+        if (!insufficientSpaceOf(error)) notificationsApi.alert({ text: getErrorMessage(error, "Game download failed."), severity: "error" });
     }
 }
 

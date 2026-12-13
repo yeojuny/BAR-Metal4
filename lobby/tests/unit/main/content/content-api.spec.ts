@@ -169,7 +169,15 @@ vi.mock("@main/content/pr-downloader", () => ({
 vi.mock("@main/config/default-versions", () => ({ DEFAULT_ENGINE_VERSION: defaultEngine }));
 vi.mock("@main/config/content-policy", () => ({ MAX_CONCURRENT_DOWNLOADS: 3, CONTENT_RETENTION_DAYS: 90, MIN_FREE_BYTES_TO_ACQUIRE: 2 * 1024 * 1024 * 1024 }));
 vi.mock("@main/config/app", () => ({ getAssetsPath: () => "/assets" }));
-vi.mock("@main/utils/disk-space", () => ({ freeBytes: () => disk.free(), formatBytes: (bytes: number) => `${bytes}B` }));
+vi.mock("@main/utils/disk-space", async () => {
+    const { InsufficientSpaceError } = await import("@shared/disk-space");
+    return { assertFreeSpace: async (path: string, neededBytes: number) => {
+        const freeBytes = await disk.free().catch(() => undefined);
+        if (freeBytes !== undefined && freeBytes < neededBytes) {
+            throw new InsufficientSpaceError({ path, freeBytes, neededBytes });
+        }
+    }};
+});
 vi.mock("@main/content/content-usage", () => ({ contentUsage: usage }));
 vi.mock("@main/utils/logger", () => ({
     logger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -616,16 +624,29 @@ describe("contentAPI free space", () => {
 
     it("refuses to start acquiring when the assets volume is nearly full", async () => {
         disk.free = () => Promise.resolve(100 * 1024 * 1024);
+        const onShortfall = vi.fn();
+        const listener = contentAPI.onInsufficientSpace.add(onShortfall);
 
-        await expect(contentAPI.ensure([{ type: "map", id: "Big Map 1.0" }])).rejects.toThrow("Not enough free space");
-        expect(acquired).toEqual([]);
+        try {
+            await expect(contentAPI.ensure([{ type: "map", id: "Big Map 1.0" }])).rejects.toThrow("Not enough free space");
+            expect(acquired).toEqual([]);
+            expect(onShortfall).toHaveBeenCalledExactlyOnceWith({ path: "/assets", freeBytes: 100 * 1024 * 1024, neededBytes: 2 * 1024 ** 3 });
+            disk.free = () => Promise.resolve(2 * 1024 ** 3);
+            await expect(contentAPI.ensure([{ type: "map", id: "Big Map 1.0" }])).resolves.toBeUndefined();
+            expect(acquired).toEqual(["map:Big Map 1.0"]);
+            expect(onShortfall).toHaveBeenCalledTimes(1);
+        } finally {
+            contentAPI.onInsufficientSpace.dispose(listener);
+        }
     });
 
     it("does not check when everything asked for is already installed", async () => {
         installed.add("map:Have It 1.0");
-        disk.free = () => Promise.reject(new Error("should not be consulted"));
+        const probe = vi.fn().mockRejectedValue(new Error("should not be consulted"));
+        disk.free = probe;
 
         await expect(contentAPI.ensure([{ type: "map", id: "Have It 1.0" }])).resolves.toBeUndefined();
+        expect(probe).not.toHaveBeenCalled();
     });
 
     it("carries on when free space cannot be read", async () => {

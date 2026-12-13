@@ -16,14 +16,18 @@ SPDX-License-Identifier: MIT
 </template>
 
 <script lang="ts" setup>
-import { onMounted } from "vue";
+import { onMounted, onUnmounted } from "vue";
+import { showDiskSpaceOnce } from "@renderer/logic/disk-space";
 import AlertComponent from "@renderer/components/notifications/Alert.vue";
 import EventComponent from "@renderer/components/notifications/Event.vue";
 import { notificationsApi } from "@renderer/api/notifications";
 
 const notifications = notificationsApi;
 
+let stopDiskSpace: (() => void) | undefined;
+onUnmounted(() => stopDiskSpace?.());
 onMounted(() => {
+    stopDiskSpace = window.content.onInsufficientSpace((shortfall) => showDiskSpaceOnce(shortfall, notificationsApi));
     window.notifications.onShowAlert((alertConfig) => {
         notificationsApi.alert(alertConfig);
     });
