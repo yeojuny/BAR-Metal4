@@ -719,7 +719,9 @@ void PathingState::UpdateVertexPathCosts(int blocksToUpdate)
 		std::atomic<std::int64_t> updateCostBlockNum = consumedBlocks.size();
 		const size_t threadsUsed = std::min(consumedBlocks.size(), (size_t)ThreadPool::GetNumThreads());
 
-		auto updateVertexPathCosts = [this, &updateCostBlockNum](int threadNum){
+		// for_mt distributes indices dynamically; index is not the executing worker.
+		auto updateVertexPathCosts = [this, &updateCostBlockNum](int){
+				const int threadNum = ThreadPool::GetThreadNum();
 				std::int64_t n;
 				while ((n = --updateCostBlockNum) >= 0){
 					//LOG("TK PathingState::Update: PROC moveDef = %d %p (%p)", n, &consumedBlocks[n], consumedBlocks[n].moveDef);
@@ -846,7 +848,7 @@ std::uint32_t PathingState::CalcChecksum() const
 		nbytes = pathTypeOffsets.size() * sizeof(short2);
 		offset += nbytes;
 
-		std::memcpy(&rawBytes[offset - nbytes], pathTypeOffsets.data(), nbytes);
+		if (nbytes != 0) std::memcpy(rawBytes.data() + (offset - nbytes), pathTypeOffsets.data(), nbytes);
 	}
 
 	// for (int i=0; i<blockStates.peNodeOffsets.size(); i++){
@@ -861,7 +863,7 @@ std::uint32_t PathingState::CalcChecksum() const
 		nbytes = vertexCosts.size() * sizeof(float);
 		offset += nbytes;
 
-		std::memcpy(&rawBytes[offset - nbytes], vertexCosts.data(), nbytes);
+		if (nbytes != 0) std::memcpy(rawBytes.data() + (offset - nbytes), vertexCosts.data(), nbytes);
 
 		sha512::calc_digest(rawBytes, shaBytes); // hash(offsets|costs)
 		sha512::dump_digest(shaBytes, hexChars); // hexify(hash)
