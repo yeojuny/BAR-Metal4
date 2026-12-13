@@ -28,7 +28,7 @@ const { dir, parser, checksums, gate, basename } = vi.hoisted(() => {
     return { dir, parser, checksums, gate, basename: (filePath: string) => filePath.split(/[\\/]/).pop() ?? filePath };
 });
 
-vi.mock("@main/config/app", () => ({ getMapsPaths: () => ["/maps"] }));
+vi.mock("@main/config/app", () => ({ getMapsPaths: () => ["/maps"], STATE_PATH: undefined }));
 vi.mock("@main/utils/logger", () => ({
     logger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));

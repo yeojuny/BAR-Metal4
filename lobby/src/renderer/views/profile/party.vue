@@ -23,7 +23,7 @@ SPDX-License-Identifier: MIT
                             </div>
                         </template>
                         <div class="party-tab-content flex-col gap-md">
-                            <div class="flex-row members-header margin-bottom-lg" v-in-view="() => setPartyUpdateSeen()">
+                            <div class="flex-row members-header margin-bottom-lg">
                                 <div class="flex-row members-list">
                                     <div class="flex-row gap-md">
                                         <h3>{{ t("lobby.views.party.members") }}</h3>
@@ -356,10 +356,16 @@ function hasUnseenUpdates() {
     return !partyStore.parties.get(partyStore.activeParty)!.seen;
 }
 
-function setPartyUpdateSeen() {
-    if (!partyStore.activeParty || !partyStore.parties.get(partyStore.activeParty)) return;
-    partyStore.parties.get(partyStore.activeParty)!.seen = true;
-}
+watch(
+    () => tabIndex.value === 0 && !!partyStore.activeParty && partyStore.parties.get(partyStore.activeParty)?.seen === false,
+    (unseenOnPartyTab) => {
+        if (unseenOnPartyTab && partyStore.activeParty) {
+            const party = partyStore.parties.get(partyStore.activeParty);
+            if (party) party.seen = true;
+        }
+    },
+    { immediate: true }
+);
 function getActivePartyMembers() {
     if (!partyStore.activeParty || !partyStore.parties.get(partyStore.activeParty)) return [];
     return partyStore.parties.get(partyStore.activeParty)!.members;

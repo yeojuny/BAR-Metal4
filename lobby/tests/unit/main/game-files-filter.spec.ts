@@ -47,6 +47,27 @@ describe("Rapid index named lookups", () => {
         await expect(getGameFiles("test", "absent.lua", true)).resolves.toEqual([]);
     });
 
+    it("reads both metadata members in one index pass, independent of order and pool root", async () => {
+        const aiPayload = Buffer.from("return {{name='Test'}}");
+        const ai = entry("luaai.lua", aiPayload);
+        const archive = path.join(state.dir, "pool0", ai.file);
+        await fs.mkdir(path.dirname(archive), { recursive: true });
+        await fs.writeFile(archive, gzipSync(aiPayload));
+        const index = path.join(state.dir, "test.sdp");
+        await fs.writeFile(index, gzipSync(Buffer.concat([ai.bytes, other.bytes, wanted.bytes])));
+        const reads = vi.spyOn(fs, "readFile");
+        try {
+            const files = await getGameFiles("test", "{modoptions.lua,luaai.lua}", true);
+            expect(reads.mock.calls.filter(([name]) => name === index)).toHaveLength(1);
+            expect(files.map(({ fileName, data }) => [fileName, data])).toEqual([
+                ["luaai.lua", aiPayload],
+                ["modoptions.lua", payload],
+            ]);
+        } finally {
+            reads.mockRestore();
+        }
+    });
+
     it("still rejects a missing selected payload and an incomplete unfiltered inventory", async () => {
         await expect(getGameFiles("test", "terrain.bin", true)).rejects.toThrow("Content member is not installed");
         await expect(parseSdpFile(path.join(state.dir, "test.sdp"))).rejects.toThrow("Content member is not installed");

@@ -4,12 +4,13 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import { randomUUID } from "node:crypto";
 
 import { MapData } from "@main/content/maps/map-data";
 import { logger } from "@main/utils/logger";
 import { Signal } from "$/jaz-ts-utils/signal";
 import { PrDownloaderAPI } from "@main/content/pr-downloader";
-import { getMapsPaths } from "@main/config/app";
+import { getMapsPaths, STATE_PATH } from "@main/config/app";
 import chokidar, { FSWatcher } from "chokidar";
 import { UltraSimpleMapParser } from "$/map-parser/ultrasimple-map-parser";
 import { removeFromArray } from "$/jaz-ts-utils/object";
@@ -19,11 +20,55 @@ import { calcChecksum, holdChecksums } from "@main/utils/checksums";
 const log = logger("map-provider.ts");
 
 type ArchiveIdentity = { springName: string; stamp: string };
+const MAP_CACHE_VERSION = 1;
+
+async function archiveStamp(filePath: string): Promise<string> {
+    const { dev, ino, size, mtimeNs, ctimeNs } = await fs.promises.stat(filePath, { bigint: true });
+    return `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+}
 
 export class MapProvider extends PrDownloaderAPI<string, MapData> {
     public mapNameFileNameLookup: { [springName: string]: string | undefined } = Object.create(null);
     private archiveNames = new Map<string, ArchiveIdentity>();
     private selectedArchives = new Map<string, ArchiveIdentity>();
+    private readonly cachePath = STATE_PATH ? path.join(STATE_PATH, "cache", "metal4-map-index.json") : undefined;
+    private lastStored: string | undefined;
+
+    private async loadArchiveNames(): Promise<void> {
+        if (!this.cachePath || this.lastStored !== undefined) return;
+        this.lastStored = "";
+        try {
+            const raw = await fs.promises.readFile(this.cachePath, "utf8");
+            const stored = JSON.parse(raw);
+            if (stored.version !== MAP_CACHE_VERSION || !Array.isArray(stored.entries)) return;
+            for (const entry of stored.entries) {
+                if (!Array.isArray(entry) || entry.length !== 2) continue;
+                const [file, data] = entry;
+                if (typeof file === "string" && data && typeof data.stamp === "string" && typeof data.springName === "string" && data.springName.length) {
+                    this.archiveNames.set(file, { stamp: data.stamp, springName: data.springName });
+                }
+            }
+            this.lastStored = raw;
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("Ignoring unreadable map-name cache", err);
+        }
+    }
+
+    private async storeArchiveNames(archives: Map<string, ArchiveIdentity>): Promise<void> {
+        if (!this.cachePath) return;
+        const raw = JSON.stringify({ version: MAP_CACHE_VERSION, entries: Array.from(archives) });
+        if (raw === this.lastStored) return;
+        const tmp = `${this.cachePath}.${randomUUID()}.tmp`;
+        try {
+            await fs.promises.mkdir(path.dirname(this.cachePath), { recursive: true });
+            await fs.promises.writeFile(tmp, raw, { flag: "wx" });
+            await fs.promises.rename(tmp, this.cachePath);
+            this.lastStored = raw;
+        } catch (err) {
+            log.warn("Could not persist the map-name cache", err);
+            await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+        }
+    }
 
     public readonly onMapAdded: Signal<string> = new Signal();
     public readonly onMapDeleted: Signal<string> = new Signal();
@@ -77,6 +122,7 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
     }
 
     private async reconcileMaps() {
+        await this.loadArchiveNames();
         const onDisk = new Map<string, string>();
 
         // toReversed keeps the precedence order: higher precedence visited later, so it wins.
@@ -104,12 +150,12 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
         const names: typeof this.mapNameFileNameLookup = Object.create(null);
         for (const [fileName, filePath] of onDisk) {
             try {
-                const { dev, ino, size, mtimeNs, ctimeNs } = await fs.promises.stat(filePath, { bigint: true });
-                const stamp = `${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`;
+                const stamp = await archiveStamp(filePath);
                 const cached = this.archiveNames.get(filePath);
                 // Same path need not mean same archive. Keep unchanged records shared so a
                 // replacement is visible even when the new archive reports the same springName.
                 const archive = cached?.stamp === stamp ? cached : { stamp, springName: await this.getMapNameFromFile(filePath) };
+                if (archive !== cached && (await archiveStamp(filePath)) !== stamp) continue;
                 archives.set(filePath, archive);
                 selected.set(archive.springName, archive);
                 names[archive.springName] = fileName;
@@ -141,6 +187,7 @@ export class MapProvider extends PrDownloaderAPI<string, MapData> {
             }
         }
 
+        await this.storeArchiveNames(archives);
         log.info(`${Object.keys(this.mapNameFileNameLookup).length} maps installed`);
     }
 

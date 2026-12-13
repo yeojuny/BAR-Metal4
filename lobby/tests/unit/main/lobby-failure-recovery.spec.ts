@@ -28,6 +28,7 @@ vi.mock("fs", async (importOriginal) => {
 });
 vi.mock("child_process", () => ({ spawn: fixture.spawn, execFile: vi.fn() }));
 vi.mock("@main/config/app", () => ({
+    STATE_PATH: undefined,
     WRITE_DATA_PATH: "",
     getAssetsPath: () => fixture.directory,
     getCaCertPath: () => "",
