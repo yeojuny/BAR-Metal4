@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.43 prerelease](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.43), or install the same Apple Silicon build with Homebrew:
+[Download BAR Metal4 1.12.44](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.44), or install the same Apple Silicon build with Homebrew:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -21,6 +21,7 @@ The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use P
 
 ## Test releases and source
 
+- [v1.12.44 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.44) cover HAPFS stability, engine archive streaming, and the Electron 45 lobby update.
 - [v1.12.43 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.43) cover lobby low-space download guidance. The native engine is unchanged from 1.12.42.
 
 - [v1.12.42 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.42) cover unit selection sound handling and lobby authentication refresh. The native renderer is unchanged from 1.12.41.
