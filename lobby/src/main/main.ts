@@ -12,7 +12,8 @@ import path from "path";
 import url from "url";
 import netFromNode from "node:net";
 
-import { createWindow } from "@main/main-window";
+import { createWindow, windowIcon } from "@main/main-window";
+import { installAppImageDesktopEntry } from "@main/desktop-integration";
 import { installApplicationMenu } from "@main/browser-behaviours";
 import { settingsService } from "./services/settings.service";
 import { customLobbiesService } from "./services/custom-lobbies.service";
@@ -181,6 +182,7 @@ app.whenReady().then(async () => {
     }
     await Promise.all([authService.init(), replaysService.init(), autoUpdaterService.init()]);
 
+    if (process.platform === "linux") installAppImageDesktopEntry(windowIcon());
     const mainWindow = createWindow();
     mainWindow.on("close", (event) => {
         if (stopped) return;

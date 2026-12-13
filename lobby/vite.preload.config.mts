@@ -13,5 +13,10 @@ export default defineConfig({
     },
     build: {
         sourcemap: true,
+        rollupOptions: {
+            // Forge 8's newer codeSplitting option is ignored by Vite 7's Rollup.
+            // A sandboxed preload must remain self-contained on this fork's pinned Vite.
+            output: { inlineDynamicImports: true },
+        },
     },
 });

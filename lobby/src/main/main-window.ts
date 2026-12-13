@@ -19,6 +19,10 @@ import { suppressBrowserBehaviours } from "@main/browser-behaviours";
 
 const log = logger("main-window");
 
+export function windowIcon() {
+    return nativeImage.createFromDataURL(icon);
+}
+
 export function createWindow() {
     const settings = settingsService.getSettings();
     log.info("Creating main window with settings: ", settings);
@@ -45,7 +49,7 @@ export function createWindow() {
     const initialDisplay = screen.getAllDisplays()[settings.displayIndex] ?? screen.getPrimaryDisplay();
     const mainWindow = new BrowserWindow({
         title: "Beyond All Reason",
-        icon: nativeImage.createFromDataURL(icon),
+        icon: windowIcon(),
         resizable: true,
         frame: false,
         show: false,
@@ -54,7 +58,7 @@ export function createWindow() {
         minHeight: MIN_WINDOW_SIZE.height,
         backgroundColor: "#000000",
         webPreferences: {
-            preload: path.join(__dirname, "../build/preload.js"),
+            preload: path.join(__dirname, "../build/preload.cjs"),
             zoomFactor: 1,
             spellcheck: false,
             autoplayPolicy: "no-user-gesture-required",

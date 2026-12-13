@@ -19,7 +19,13 @@ export default defineConfig({
                 "parse-replay-worker": path.resolve(__dirname, "src/main/replays/parse-replay-worker.ts"),
                 "map-image-worker": path.resolve(__dirname, "src/main/content/maps/map-image-worker.ts"),
             },
-            external: ["fs/promises"],
+            external: [
+                "fs/promises",
+                "7zip-bin",
+                // ws can use these optional accelerators; Vite's missing-module stubs would be bundled otherwise.
+                "bufferutil",
+                "utf-8-validate",
+            ],
         },
         lib: {
             entry: path.resolve(__dirname, "src/main/main.ts"),
