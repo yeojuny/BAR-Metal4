@@ -129,11 +129,19 @@ std::atomic_bool nativeRenderExtentPending{false}, nativeDualScreenPending{false
 
 rendering::scene::NativeRenderExtent WindowRenderExtent(const CGlobalRendering& window)
 {
-	const int width = configHandler->GetInt("NativeFullscreenRenderWidth");
-	const int height = configHandler->GetInt("NativeFullscreenRenderHeight");
+	int width = configHandler->GetInt("NativeFullscreenRenderWidth");
+	int height = configHandler->GetInt("NativeFullscreenRenderHeight");
+	const bool retina = configHandler->GetBool("NativeAutomaticRetina");
+	if (window.fullScreen && !window.borderless && window.sdlWindow != nullptr) {
+		const auto* mode = SDL_GetWindowFullscreenMode(window.sdlWindow);
+		// A matched fullscreen mode is already the requested resolution.
+		// Do not reintroduce a second scale through old manual render-size pins.
+		if (mode != nullptr && (retina || mode->pixel_density == 1.f))
+			width = height = 0;
+	}
 	rendering::scene::NativeRenderExtent backing{};
 	rendering::scene::NativeRetinaBudget budget;
-	if (configHandler->GetBool("NativeAutomaticRetina") && (window.borderless || (window.fullScreen && width == 0 && height == 0))) {
+	if (retina && (window.borderless || (window.fullScreen && width == 0 && height == 0))) {
 		const auto size = recoil::mac::WindowBackingSize(window.sdlWindow);
 		backing = {uint32_t(size[0]), uint32_t(size[1])};
 		if (width == 0 && height == 0 && rendering::scene::IsOversizedAutomaticBacking(backing.width, backing.height)) {
@@ -1569,6 +1577,11 @@ void CGlobalRendering::ConfigNotify(const std::string& key, const std::string& v
 {
 	LOG("[GR::%s][1] key=%s val=%s", __func__, key.c_str(), value.c_str());
 #ifdef RECOIL_METAL4_LIVE_SCENE
+	if (key == "NativeAutomaticRetina" && fullScreen && !borderless) {
+		// ConfigNotify holds the config lock. Switch the Cocoa mode next frame.
+		winChgFrame = drawFrame + 1;
+		return;
+	}
 	if (key == "NativeAutomaticRetina" || key == "NativeFullscreenRenderWidth" || key == "NativeFullscreenRenderHeight") {
 		// Pixel extent changes must not reapply Cocoa window geometry or send a
 		// logical ViewResize to the original camera, minimap and effect widgets.

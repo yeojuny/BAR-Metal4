@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "MacSDL3WindowGeometry.h"
+#include "System/Config/ConfigHandler.h"
 
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -215,17 +216,26 @@ SDL_DisplayMode SelectFullscreenMode(const DisplayGeometry& display, int width, 
 	int count = 0;
 	std::unique_ptr<SDL_DisplayMode*, decltype(&SDL_free)> modes(SDL_GetFullscreenDisplayModes(display.id, &count), SDL_free);
 	Require(modes != nullptr, "Cannot enumerate native fullscreen modes");
+	const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display.id);
+	Require(desktop != nullptr, "Cannot query the native desktop mode");
+	const auto retina = configHandler->GetBool("NativeAutomaticRetina");
+	const float desiredDensity = retina ? 2.f : 1.f;
 	const SDL_DisplayMode* selected = nullptr;
+	int bestRank = -1;
 	for (int i = 0; i < count; ++i) {
-		const SDL_DisplayMode* mode = modes.get()[i];
+		const auto* mode = modes.get()[i];
 		const auto safe = ScaledSafeBounds(display, mode->w, mode->h);
-		if (mode->w == width && mode->h == height) { selected = mode; break; }
-		if (selected == nullptr && std::abs(safe.w - width) <= 2 && std::abs(safe.h - height) <= 2) selected = mode;
+		const bool exact = mode->w == width && mode->h == height;
+		if (!exact && (std::abs(safe.w - width) > 2 || std::abs(safe.h - height) > 2))
+			continue;
+		// Prefer the requested density, but retain a supported same-size mode
+		// on screens whose driver does not expose the desired density.
+		const int rank = (mode->pixel_density == desiredDensity ? 8 : 0) + (exact ? 4 : 0)
+			+ (std::abs(mode->refresh_rate - desktop->refresh_rate) < 0.05f ? 2 : 0)
+			+ (mode->format == desktop->format ? 1 : 0);
+		if (rank > bestRank) { selected = mode; bestRank = rank; }
 	}
-	// Preserve Run65's documented desktop choice for unlisted requests, rather
-	// than stretching an arbitrary render size into a different aspect ratio.
-	if (selected == nullptr) selected = SDL_GetDesktopDisplayMode(display.id);
-	Require(selected != nullptr, "Cannot select native fullscreen mode");
+	if (selected == nullptr) selected = desktop;
 	return *selected;
 }
 
@@ -304,6 +314,14 @@ static void ApplyWindowGeometryImpl(SDL_Window* window, bool fullscreen, bool bo
 	Require(SDL_SetWindowSize(window, width, height) && SDL_SetWindowPosition(window, x, y), "Cannot set native logical window geometry");
 	Require(SDL_SetWindowFullscreenMode(window, fullscreen ? &mode : nullptr), "Cannot set native fullscreen display mode");
 	Require(SDL_SetWindowFullscreen(window, fullscreen) && SDL_SyncWindow(window), "Cannot complete native fullscreen state");
+	if (fullscreen) {
+		const auto* actual = SDL_GetCurrentDisplayMode(display.id);
+		const auto pixels = WindowBackingSize(window);
+		if (actual != nullptr)
+			std::fprintf(stderr, "[BARFullscreen] display=%u mode=%dx%d density=%.2f refresh=%.3f backing=%dx%d\n",
+				unsigned(display.id), actual->w, actual->h, double(actual->pixel_density),
+				double(actual->refresh_rate), pixels[0], pixels[1]);
+	}
 	const auto properties = SDL_GetWindowProperties(window);
 	auto* presentation = static_cast<WindowPresentation*>(SDL_GetPointerProperty(properties, windowPresentationProperty, nullptr));
 	const bool firstPresentation = presentation == nullptr;

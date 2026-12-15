@@ -10,6 +10,7 @@
 #include <objc/runtime.h>
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <cstdlib>
@@ -33,6 +34,9 @@ struct AtlasResources {
 	std::vector<NativeGroundDecalAtlasDraw> draws;
 	bool ready=false;
 };
+bool R8Enabled() {static const bool yes=[] {const char* v=std::getenv("BAR_R8_DECAL");return v==nullptr||*v==0||std::strcmp(v,"1")==0;}();return yes;}
+bool R8Adaptive(){static const bool yes=[] {const char* v=std::getenv("BAR_R8_ADAPTIVE_POOL");return v==nullptr||*v==0||std::strcmp(v,"1")==0;}();return yes;}
+bool R8Trace() {static const bool yes=[] {const char* v=std::getenv("BAR_R8_DECAL_TRACE");return v&&std::strcmp(v,"1")==0;}();return yes;}
 struct InstanceResources {
 	std::shared_ptr<const NativeGroundDecalInstances> source;
 	GroundDecalExpiredTrackPrefix prefix;
@@ -352,6 +356,16 @@ struct GroundDecalGPU::Impl {
 	__strong id<MTLBuffer> fixedIndices=nil;
 	std::shared_ptr<AtlasResources> atlas;
 	std::shared_ptr<InstanceResources> instances;
+	// Old snapshots retain their allocations until every prepared frame retires.
+	struct R8Slot {
+		__strong id<MTLBuffer> buffer=nil;
+		std::weak_ptr<InstanceResources> prepared;
+		size_t validBytes=0;
+	};
+	std::array<R8Slot,4> r8Slots{};
+	uint64_t r8Frames=0,r8Unchanged=0,r8Partial=0,r8Full=0,r8Written=0,r8BaseBytes=0,r8Ns=0;
+ size_t r8PoolBytes=0,r8PoolPeak=0,r8MaxUpload=0;
+ uint64_t r8Allocations=0,r8LargeReuse=0,r8LargePartial=0,r8PoolMiss=0;
 	float lastInstanceAdjustedFrame=0.0f;
 	unsigned lastCoverageTick=0;
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& l,MTLPixelFormat color,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,bool atlas,bool high,uint32_t samples,bool validation,double& milliseconds,bool shadows=false,bool skipUnusedTerrainColor=false,bool countCoverage=false,bool reuseWorldPosition=false,
@@ -425,7 +439,7 @@ struct GroundDecalGPU::Impl {
 };
 GroundDecalGPU::GroundDecalGPU():impl(std::make_unique<Impl>()){}
 GroundDecalGPU::~GroundDecalGPU()=default;
-void GroundDecalGPU::ClearResources(){impl->atlas.reset();impl->instances.reset();impl->fixedIndices=nil;}
+void GroundDecalGPU::ClearResources(){impl->atlas.reset();impl->instances.reset();for(auto& slot:impl->r8Slots)slot={};impl->r8PoolBytes=0;impl->fixedIndices=nil;}
 void GroundDecalGPU::Initialize(RuntimeLease& l,MTLPixelFormat color,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,uint32_t samples,bool validation,double& milliseconds)
 {
  Require(samples&&samples<=32&&(samples&(samples-1))==0&&[l.Device() supportsTextureSampleCount:samples],"Original ground decal initialization sample count invalid");
@@ -491,6 +505,11 @@ std::unique_ptr<PreparedGroundDecal> GroundDecalGPU::Prepare(RuntimeLease& l,std
 	const bool rewound=matchingUpload&&frame->adjustedFrame<impl->lastInstanceAdjustedFrame;
 	const bool validUpload=matchingUpload&&(impl->instances->prefix.rows==0||
 		(trimTracks&&impl->instances->prefix.CanReuse(impl->lastInstanceAdjustedFrame,frame->adjustedFrame)));
+	const bool r8=R8Enabled()&&!trimTracks;
+	const bool r8Adaptive=r8&&R8Adaptive();
+	const bool r8Trace=R8Trace();
+	const auto r8T0=r8Trace?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+	size_t r8Bytes=0,r8BaseBytes=0;bool r8Recycled=false;
 	if(!validUpload){
 		auto upload=std::make_shared<InstanceResources>();
 		upload->source=frame->instances;
@@ -506,11 +525,113 @@ if(TrackOnlyCensus()&&!rows.empty()){
 				"Original ground decal immutable instance revision",true);
 			if(upload->buffer)upload->prefix=prefix;
 		}
+		r8BaseBytes=upload->buffer?upload->buffer.length:(rows.empty()?sizeof(empty):rows.size_bytes());
+		// Allocate on demand, not four maximum-sized buffers up front.
+		// The cap covers buffers owned by this pool, not the original
+		// immutable allocations used by the unchanged fallback. Pending
+		// frames pin their upload object; never modify or evict their slot.
+		constexpr size_t MiB=1024*1024, smallLimit=8*MiB, maxSlot=64*MiB, budget=128*MiB;
+		const size_t n=rows.size_bytes();
+		if(r8Trace)impl->r8MaxUpload=std::max(impl->r8MaxUpload,n);
+		const size_t bucket=n<=smallLimit?MiB/4:2*MiB;
+		const bool poolEligible=r8&&n>=32*sizeof(NativeGroundDecalInstance)&&n<=(r8Adaptive?maxSlot:smallLimit);
+		if(poolEligible){
+			const size_t capacity=((n+bucket-1)/bucket)*bucket;
+			GroundDecalGPU::Impl::R8Slot* spare=nullptr;
+			GroundDecalGPU::Impl::R8Slot* best=nullptr;
+			for(auto& slot:impl->r8Slots){
+				if(!slot.prepared.expired())continue;
+				if(!spare||(!slot.buffer&&(!r8Adaptive||spare->buffer)))spare=&slot;
+				if(slot.buffer&&slot.buffer.length>=n&&
+				   (!best||slot.buffer.length<best->buffer.length))best=&slot;
+			}
+			const auto* src=reinterpret_cast<const unsigned char*>(rows.data());
+			if(best){
+				auto* dst=static_cast<unsigned char*>(best->buffer.contents);
+				const size_t overlap=std::min(n,best->validBytes), stride=32*sizeof(NativeGroundDecalInstance);
+				size_t changed=0;
+				for(size_t i=0;i<overlap;i+=stride){
+					const size_t len=std::min(stride,overlap-i);
+					if(std::memcmp(dst+i,src+i,len)!=0){std::memcpy(dst+i,src+i,len);changed+=len;}
+					if(changed>=n/4&&i+len<overlap){
+						std::memcpy(dst+i+len,src+i+len,overlap-i-len);
+						changed+=overlap-i-len;break;
+					}
+				}
+				if(n>overlap){std::memcpy(dst+overlap,src+overlap,n-overlap);changed+=n-overlap;}
+				r8Bytes=changed;r8Recycled=true;upload->buffer=best->buffer;
+				best->validBytes=n;best->prepared=upload;
+				if(r8Trace&&n>smallLimit){
+					++impl->r8LargeReuse;
+					if(changed<n)++impl->r8LargePartial;
+				}
+			}else if(spare&&!r8Adaptive){
+				// Fixed R8: match its original replacement and failure semantics.
+				auto buffer=[l.Device() newBufferWithLength:capacity options:MTLResourceStorageModeShared];
+				if(buffer){
+					std::memcpy(buffer.contents,src,n);
+					buffer.label=String("R8 retired ground decal instance buffer");
+					if(r8Trace)impl->r8PoolBytes-=spare->buffer.length;
+					upload->buffer=buffer;spare->buffer=buffer;
+					spare->validBytes=n;spare->prepared=upload;
+					if(r8Trace){
+						impl->r8PoolBytes+=capacity;
+						impl->r8PoolPeak=std::max(impl->r8PoolPeak,impl->r8PoolBytes);
+						++impl->r8Allocations;
+					}
+					r8Recycled=true;r8Bytes=n;
+				}
+			}else if(spare){
+				// Check whether reclaiming retired slots could make room,
+				// before dropping any of them.
+				size_t reclaimed=0;
+				for(auto& slot:impl->r8Slots)
+					if(slot.prepared.expired()&&slot.buffer)reclaimed+=slot.buffer.length;
+				if(capacity<=budget-(impl->r8PoolBytes-reclaimed)){
+					auto releaseRetired=[&](GroundDecalGPU::Impl::R8Slot& slot){
+						if(!slot.buffer)return;
+						impl->r8PoolBytes-=slot.buffer.length;slot={};
+					};
+					releaseRetired(*spare);
+					for(auto& slot:impl->r8Slots){
+						if(capacity<=budget-impl->r8PoolBytes)break;
+						if(slot.prepared.expired())releaseRetired(slot);
+					}
+					auto buffer=[l.Device() newBufferWithLength:capacity options:MTLResourceStorageModeShared];
+					if(buffer){
+						std::memcpy(buffer.contents,src,n);
+						buffer.label=String("R8 adaptive retired ground decal instance buffer");
+						upload->buffer=buffer;spare->buffer=buffer;
+						spare->validBytes=n;spare->prepared=upload;
+						impl->r8PoolBytes+=capacity;
+						if(r8Trace){
+							impl->r8PoolPeak=std::max(impl->r8PoolPeak,impl->r8PoolBytes);
+							++impl->r8Allocations;
+						}
+						r8Recycled=true;r8Bytes=n;
+					}
+				}
+			}
+			if(r8Trace&&!r8Recycled)++impl->r8PoolMiss;
+		}
 		if(!upload->buffer)
 			upload->buffer=Buffer(l,rows.empty()?&empty:rows.data(),rows.empty()?sizeof(empty):rows.size_bytes(),
 				"Original ground decal immutable instance revision");
+		if(!r8Recycled)r8Bytes=upload->buffer.length;
 		impl->instances=std::move(upload);
 	}
+	if(r8Trace){
+		++impl->r8Frames;
+		if(validUpload)++impl->r8Unchanged;
+		else if(r8Recycled&&r8Bytes<r8BaseBytes)++impl->r8Partial;
+		else ++impl->r8Full;
+		impl->r8Written+=r8Bytes;impl->r8BaseBytes+=r8BaseBytes;
+		impl->r8Ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-r8T0).count();
+		if(impl->r8Frames<=2||impl->r8Frames%128==0)
+			LOG("[R8Decal] enabled=%u sim=%.2f frames=%llu unchanged=%llu partial=%llu full=%llu written=%llu base=%llu prepare_ns=%llu",unsigned(r8),double(frame->adjustedFrame),static_cast<unsigned long long>(impl->r8Frames),static_cast<unsigned long long>(impl->r8Unchanged),static_cast<unsigned long long>(impl->r8Partial),static_cast<unsigned long long>(impl->r8Full),static_cast<unsigned long long>(impl->r8Written),static_cast<unsigned long long>(impl->r8BaseBytes),static_cast<unsigned long long>(impl->r8Ns));
+	}
+	if(r8Trace&&(impl->r8Frames<=2||impl->r8Frames%128==0))
+		LOG("[R8Pool] adaptive=%u sim=%.2f frames=%llu live=%zu peak=%zu max_upload=%zu alloc=%llu large_reuse=%llu large_partial=%llu miss=%llu",unsigned(r8Adaptive),double(frame->adjustedFrame),static_cast<unsigned long long>(impl->r8Frames),impl->r8PoolBytes,impl->r8PoolPeak,impl->r8MaxUpload,static_cast<unsigned long long>(impl->r8Allocations),static_cast<unsigned long long>(impl->r8LargeReuse),static_cast<unsigned long long>(impl->r8LargePartial),static_cast<unsigned long long>(impl->r8PoolMiss));
 	impl->lastInstanceAdjustedFrame=frame->adjustedFrame;
 	p->instances=impl->instances;l.AddAllocation(p->instances->buffer);
 	p->worldPositions=physicalDepth?nil:WorldPositionsForDraw(l,*frame,images,p->instances->Count());
