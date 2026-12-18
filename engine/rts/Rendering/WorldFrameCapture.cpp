@@ -154,8 +154,14 @@ std::shared_ptr<const WorldTexture> LoadTextureBytes(const std::string& path, bo
 	texture->sourcePath = path;
 	if (FileSystem::GetExtensionLowerCase(path) == "dds") {
 		CFileHandler original(path, SPRING_VFS_RAW_FIRST); std::string sourceBytes;
-		if (original.FileSize()<128 || original.FileSize()>384*1024*1024 || !original.LoadStringData(sourceBytes)) throw content_error("Original world DDS file extent/load failure: "+path);
-		ValidateNativeWorldDDS({reinterpret_cast<const uint8_t*>(sourceBytes.data()),sourceBytes.size()});
+		const auto extent=original.FileSize();
+		const bool wasBuffered=original.IsBuffered();
+		const bool reuse=preserveLoadFailure&&!originalMapTexture&&wasBuffered&&
+			original.GetBuffer().size()==size_t(std::max(extent,0));
+		if (extent<128 || extent>384*1024*1024 || (!reuse&&!original.LoadStringData(sourceBytes)))
+			throw content_error("Original world DDS file extent/load failure: "+path);
+		if (reuse) ValidateNativeWorldDDS(original.GetBuffer());
+		else ValidateNativeWorldDDS({reinterpret_cast<const uint8_t*>(sourceBytes.data()),sourceBytes.size()});
 		if (originalMapTexture) {
 			CFileHandler source(path, SPRING_VFS_RAW_FIRST);
 			std::string bytes;
@@ -171,7 +177,8 @@ std::shared_ptr<const WorldTexture> LoadTextureBytes(const std::string& path, bo
 		// CBitmap's HEADLESS DDS branch returns a dummy. The same underlying
 		// engine DDS decoder directly reads VFS bytes without making GL objects.
 		nv_dds::CDDSImage image;
-		if (!image.load(path, originalMapTexture || path.find("unitpics") == std::string::npos)) {
+		const bool flip=originalMapTexture || path.find("unitpics")==std::string::npos;
+		if (!(reuse?image.load(original,path,flip):image.load(path,flip))) {
 			if (preserveLoadFailure) return {};
 			throw content_error("Unsupported original model DDS: " + path);
 		}

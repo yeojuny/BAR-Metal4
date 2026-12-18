@@ -388,6 +388,16 @@ uint32_t CTextureRenderAtlas::DisownTexture()
 bool CTextureRenderAtlas::DumpTexture(const std::string& fileExt) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	if (nativeCaptureMode) {
+		if (!nativeAtlas || !rendering::IsNativeGroundDecalConsumerAvailable()) {
+			LOG_L(L_WARNING, "[TextureAtlas] No published Metal ground decal atlas available");
+			return false;
+		}
+		rendering::RequestNativeGroundDecalAtlasDump(nativeAtlas->generation, fileExt);
+		return true;
+	}
+#endif
 
 	if (!IsValid()) {
 		LOG_L(L_ERROR, "[CTextureRenderAtlas::%s] Can't dump invalid %s atlas", __func__, atlasName.c_str());

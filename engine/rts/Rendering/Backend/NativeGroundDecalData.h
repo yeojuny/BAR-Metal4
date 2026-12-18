@@ -65,6 +65,9 @@ std::vector<NativeGroundDecalAtlasDraw> MakeNativeGroundDecalAtlasDraws(const Na
 NativeGroundDecalUniforms MakeNativeGroundDecalUniforms(const NativeGroundDecalFrame&,
 	std::array<float,4> fragmentToLogical,uint32_t imageFlipMask);
 
+void RequestNativeGroundDecalAtlasDump(uint64_t generation, const std::string& extension);
+void CancelNativeGroundDecalAtlasDump();
+
 inline std::atomic<bool> nativeGroundDecalConsumerAvailable{false};
 inline bool IsNativeGroundDecalConsumerAvailable() noexcept {return nativeGroundDecalConsumerAvailable.load(std::memory_order_acquire);}
 inline void SetNativeGroundDecalConsumerAvailable(bool available) noexcept {nativeGroundDecalConsumerAvailable.store(available,std::memory_order_release);}

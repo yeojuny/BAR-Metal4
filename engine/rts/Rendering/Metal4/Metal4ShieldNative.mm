@@ -1,4 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+#include "System/Log/ILog.h"
+#include <dispatch/dispatch.h>
+#include <cstdlib>
 #include "Metal4ShieldNative.h"
 #include "Metal4InterventionMath.h"
 #include "NativeShieldShaders.h"
@@ -113,14 +116,19 @@ struct ShieldGPU::Impl {
 		Require(state.anisotropy>=1&&state.anisotropy<=16&&std::floor(state.anisotropy)==state.anisotropy,"Original Shield depth anisotropy exceeds the actual native sampler contract");d.maxAnisotropy=NSUInteger(state.anisotropy);d.supportArgumentBuffers=YES;
 		auto sampler=[lease.Device()newSamplerStateWithDescriptor:d];Require(sampler!=nil,"Cannot create actual retained Shield GBuffer sampler");historySamplers.push_back({state,sampler});return sampler;
 	}
-	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned outlines,unsigned mask,bool validation,unsigned historyKinds,bool hasImpacts,unsigned samples,bool coverage)
+	MTL4RenderPipelineDescriptor* PipelineDescriptor(MTLPixelFormat color,unsigned outlines,unsigned mask,bool validation,unsigned historyKinds,bool hasImpacts,unsigned samples,bool coverage)
 	{
-		const Key key{color,depth,stencil,outlines,mask,historyKinds,hasImpacts,lease.SampleShadingKey(samples),coverage};if(auto found=pipelines.find(key);found!=pipelines.end())return found->second;
 		auto vertex=[MTL4LibraryFunctionDescriptor new];vertex.library=library;vertex.name=@"ShieldVertexMain";
 		auto fragment=[MTL4LibraryFunctionDescriptor new];fragment.library=library;fragment.name=String((historyKinds?"ShieldHistory"+std::to_string(outlines)+"_"+std::to_string(historyKinds):"ShieldFragment"+std::to_string(outlines))+(hasImpacts?"Impacts":""));
 		auto descriptor=[MTL4RenderPipelineDescriptor new];descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=coverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;
 		auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;attachment.writeMask=MTLColorWriteMask(mask);attachment.blendingState=MTL4BlendStateEnabled;attachment.sourceRGBBlendFactor=attachment.sourceAlphaBlendFactor=MTLBlendFactorSourceAlpha;attachment.destinationRGBBlendFactor=attachment.destinationAlphaBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
 		auto options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);descriptor.options=options;
+		return descriptor;
+	}
+	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned outlines,unsigned mask,bool validation,unsigned historyKinds,bool hasImpacts,unsigned samples,bool coverage)
+	{
+		const Key key{color,depth,stencil,outlines,mask,historyKinds,hasImpacts,lease.SampleShadingKey(samples),coverage};if(auto found=pipelines.find(key);found!=pipelines.end())return found->second;
+		auto descriptor = PipelineDescriptor(color,outlines,mask,validation,historyKinds,hasImpacts,samples,coverage);
 		NSError* error=nil;auto result=lease.NewRenderPipeline(descriptor,&error);Require(result!=nil,"Cannot compile original Shield outline PSO: "+Error(error));pipelines.emplace(key,result);return result;
 	}
 };
@@ -135,7 +143,35 @@ void ShieldGPU::Initialize(RuntimeLease& lease,MTLPixelFormat color,bool validat
 	NSError* error=nil;candidate->library=lease.NewLibrary(descriptor,&error);Require(candidate->library!=nil,"Cannot compile original Shield shader: "+Error(error));
 	auto sampler=[MTLSamplerDescriptor new];sampler.minFilter=sampler.magFilter=MTLSamplerMinMagFilterLinear;sampler.mipFilter=MTLSamplerMipFilterNotMipmapped;sampler.sAddressMode=sampler.tAddressMode=MTLSamplerAddressModeClampToBorderColor;sampler.borderColor=MTLSamplerBorderColorTransparentBlack;sampler.supportArgumentBuffers=YES;
 	candidate->sampler=[lease.Device()newSamplerStateWithDescriptor:sampler];Require(candidate->sampler!=nil,"Cannot create original GBuffer transparent-border linear sampler");
-	for(unsigned outline:{0u,2u,4u,6u})for(bool impacts:{false,true})candidate->Pipeline(lease,color,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,outline,MTLColorWriteMaskAll,validation,0,impacts,samples,false);
+	if (lease.SampleShadingEnabled(samples)) {
+		for(unsigned outline:{0u,2u,4u,6u})for(bool impacts:{false,true})candidate->Pipeline(lease,color,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,outline,MTLColorWriteMaskAll,validation,0,impacts,samples,false);
+	} else {
+		struct Result { id<MTLRenderPipelineState> pipeline; NSError* error; };
+		std::array<Result,8> results{};
+		const auto compiler=lease.Compiler();
+		// Retain tasks through the barrier. Callbacks own only their own result slots.
+		for (unsigned base=0;base<8;base+=4) {
+			auto group=dispatch_group_create();
+			NSMutableArray<id<MTL4CompilerTask>>* tasks=[NSMutableArray arrayWithCapacity:4];
+			for (unsigned n=base;n<base+4;++n) {
+				const auto request=candidate->PipelineDescriptor(color,(n/2)*2,MTLColorWriteMaskAll,validation,0,n%2,samples,false);
+				auto* slot=&results[n];
+				dispatch_group_enter(group);
+				auto task=[compiler newRenderPipelineStateWithDescriptor:request compilerTaskOptions:nil completionHandler:^(id<MTLRenderPipelineState> state, NSError* failure){
+					slot->pipeline=state; slot->error=failure;
+					dispatch_group_leave(group);
+				}];
+				if(task) [tasks addObject:task];
+			}
+			dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+		}
+		for (unsigned n=0;n<8;++n) {
+			const auto& outcome=results[n];
+			Require(outcome.pipeline!=nil,"Cannot compile original Shield outline PSO: "+Error(outcome.error));
+			const Impl::Key key{color,MTLPixelFormatDepth32Float,MTLPixelFormatStencil8,(n/2)*2,MTLColorWriteMaskAll,0,n%2!=0,lease.SampleShadingKey(samples),false};
+			candidate->pipelines.emplace(key,outcome.pipeline);
+		}
+	}
 	candidate->initializedFormat=color;candidate->validation=validation;impl=std::move(candidate);milliseconds+=Milliseconds(start);
 }
 std::unique_ptr<PreparedShield> ShieldGPU::Prepare(RuntimeLease& lease,const NativeShieldFrame& frame,const WorldCamera& camera,unsigned width,unsigned height,unsigned logicalWidth,unsigned logicalHeight,const ShieldDepthSources& sources,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,bool validation,double& milliseconds,const ShieldColorImageResolver& resolveColor,unsigned outputSamples)

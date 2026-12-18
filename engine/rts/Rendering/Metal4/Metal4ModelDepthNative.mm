@@ -1,3 +1,7 @@
+#include <chrono>
+#include <dispatch/dispatch.h>
+#include <cstdlib>
+#include "System/Log/ILog.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4ModelDepthNative.h"
 #include "Metal4WorldShaderSource.h"
@@ -79,7 +83,22 @@ void PreparedModelDepth::Encode(id<MTL4CommandBuffer> command)
 	[encoder endEncoding];impl->encoded=true;impl->producer->encoded=true;
 }
 void PreparedModelDepth::DidComplete(){Require((!impl->requiresEncode||impl->encoded)&&!impl->completed,"Original model GBuffer cannot retire without its real producer");impl->completed=true;if(impl->producer)impl->producer->completed=true;}
+namespace {
+MTL4LibraryDescriptor* ModelDepthLibraryDescriptor()
+{
+	auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Actual WorldShader geometry with original deferred alpha depth predicates";descriptor.source=String(std::string(WORLD_SHADER)+DEPTH_SHADER);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;
+	return descriptor;
+}
+struct PendingModelDepthLibrary {
+	MTL4LibraryDescriptor* descriptor=nil;
+	id<MTLLibrary> library=nil;
+	NSError* error=nil;
+	dispatch_group_t group=dispatch_group_create();
+};
+}
 struct ModelDepthGPU::Impl {
+	std::shared_ptr<PendingModelDepthLibrary> pending;
+	id<MTL4CompilerTask> pendingTask=nil;
 	__strong id<MTLLibrary> fragments=nil;
 	__strong id<MTLLibrary> world=nil;
 	__strong id<MTLRenderPipelineState> pipeline=nil;
@@ -87,14 +106,43 @@ struct ModelDepthGPU::Impl {
 	bool validation=false;
 	std::shared_ptr<Target> cache;std::weak_ptr<const void> outstanding;
 };
-ModelDepthGPU::ModelDepthGPU():impl(std::make_unique<Impl>()){} ModelDepthGPU::~ModelDepthGPU()=default;
+ModelDepthGPU::ModelDepthGPU():impl(std::make_unique<Impl>()){} ModelDepthGPU::~ModelDepthGPU()
+{
+	// Includes startup unwind before Initialize. The callback has no owner/lease
+	// access and must finish before we release the retained compiler task.
+	if(impl->pending)dispatch_group_wait(impl->pending->group,DISPATCH_TIME_FOREVER);
+}
+void ModelDepthGPU::StartLibraryPrewarm(RuntimeLease& lease)
+{
+	if(lease.Device().maximumConcurrentCompilationTaskCount<5||impl->pending||impl->pipeline)return;
+	impl->pending=std::make_shared<PendingModelDepthLibrary>();
+	const auto pending=impl->pending;
+	pending->descriptor=ModelDepthLibraryDescriptor();
+	dispatch_group_enter(pending->group);
+	impl->pendingTask=[lease.Compiler() newLibraryWithDescriptor:pending->descriptor completionHandler:^(id<MTLLibrary> library,NSError* error) {
+		pending->library=library;pending->error=error;
+		dispatch_group_leave(pending->group);
+	}];
+}
 void ModelDepthGPU::ClearResources(){impl->cache.reset();impl->outstanding.reset();}
 void ModelDepthGPU::Initialize(RuntimeLease& lease,id<MTLLibrary> world,bool validation,double& milliseconds)
 {
 	Require(world!=nil,"Original model GBuffer actual world shader is unavailable");
 	if(impl->pipeline==nil||impl->world!=world||impl->validation!=validation){
-		const auto start=Clock::now();auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Actual WorldShader geometry with original deferred alpha depth predicates";descriptor.source=String(std::string(WORLD_SHADER)+DEPTH_SHADER);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;
-		NSError* error=nil;auto library=lease.NewLibrary(descriptor,&error);Require(library!=nil,"Cannot compile original model GBuffer depth predicates: "+Error(error));
+		const auto start=Clock::now();
+		NSError* error=nil;
+		id<MTLLibrary> library=nil;
+		const bool overlapped=bool(impl->pending);
+		if(overlapped) {
+			const auto pending=std::move(impl->pending);
+			dispatch_group_wait(pending->group,DISPATCH_TIME_FOREVER);
+			impl->pendingTask=nil;
+			library=pending->library;error=pending->error;
+			if(library)lease.RegisterShaderSource(library,pending->descriptor);
+		} else {
+			library=lease.NewLibrary(ModelDepthLibraryDescriptor(),&error);
+		}
+		Require(library!=nil,"Cannot compile original model GBuffer depth predicates: "+Error(error));
 		auto vertex=[MTL4LibraryFunctionDescriptor new];vertex.library=world;vertex.name=@"UnitVertexMain";auto fragment=[MTL4LibraryFunctionDescriptor new];fragment.library=library;fragment.name=@"OriginalModelGBufferDepth";
 		auto pipelineDescriptor=[MTL4RenderPipelineDescriptor new];pipelineDescriptor.vertexFunctionDescriptor=vertex;pipelineDescriptor.fragmentFunctionDescriptor=fragment;pipelineDescriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;auto pipelineOptions=[MTL4PipelineOptions new];pipelineOptions.shaderValidation=ShaderValidationMode(validation);pipelineDescriptor.options=pipelineOptions;
 		auto pipeline=lease.NewRenderPipeline(pipelineDescriptor,&error);Require(pipeline!=nil,"Cannot compile genuine models-only depth PSO: "+Error(error));

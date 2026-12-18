@@ -103,6 +103,22 @@ describe("BAR startup defaults owner", () => {
         expect(Object.fromEntries(settings)).toMatchObject(chosen);
     });
 
+    it("defaults native Poppins to Medium without replacing a saved choice", () => {
+        const settings = new Map([["FontSize", "31"]]);
+        expect(mergeSpringDefaults(settings, { bar_font: "Poppins-Regular.otf" }, "darwin")).toBe(true);
+        expect(settings.get("bar_font")).toBe("Poppins-Medium.otf");
+        expect(settings.get("FontSize")).toBe("31");
+        expect(mergeSpringDefaults(settings, {}, "darwin")).toBe(false);
+
+        settings.set("bar_font", "Poppins-Regular.otf");
+        expect(mergeSpringDefaults(settings, {}, "darwin")).toBe(false);
+        expect(settings.get("bar_font")).toBe("Poppins-Regular.otf");
+
+        const nonNative = new Map<string, string>();
+        mergeSpringDefaults(nonNative, {}, "linux");
+        expect(nonNative.has("bar_font")).toBe(false);
+    });
+
     it("preserves Darwin window mode and saved sizes across startup", () => {
         const settings = new Map([["Fullscreen", "0"], ["XResolution", "1440"], ["YResolution", "900"], ["Custom", "keep"]]);
         expect(mergeSpringDefaults(settings, { Fullscreen: 0 }, "darwin")).toBe(true);

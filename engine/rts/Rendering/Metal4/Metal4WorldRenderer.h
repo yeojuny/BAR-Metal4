@@ -35,6 +35,7 @@ struct NativeBlockoutTarget;
 class NativeEngineModelProgramSource;
 class NativeEngineShadowProgramSource;
 class NativeOriginalShadowParticlesProgramSource;
+struct NativeWorldParticleAtlas;
 struct NativeCUSProgramSource;
 struct NativeCUSProgramConsumer;
 struct NativeDeferredLightProgramSource;
@@ -303,7 +304,8 @@ public:
 	void ConstructOriginalModelPrograms(NativeEngineModelProgramSource&);
 	void SetOriginalShadowCapture(std::function<void(std::shared_ptr<const NativeShadowTextureFrame>)> actualCapture);
 	void ConstructOriginalShadowPrograms(NativeEngineShadowProgramSource&,const WorldCamera& actualShadowDrawingCamera);
-	void ConstructOriginalShadowParticlePrograms(NativeOriginalShadowParticlesProgramSource&);
+	void ConstructOriginalShadowParticlePrograms(NativeOriginalShadowParticlesProgramSource&,
+  std::shared_ptr<const NativeWorldParticleAtlas> projectile={},std::shared_ptr<const NativeWorldParticleAtlas> ground={});
 	std::shared_ptr<const NativeCUSProgramConsumer> CompileOriginalCUSProgram(const NativeCUSProgramSource&);
 	std::shared_ptr<const NativeDeferredLightProgramConsumer> CompileOriginalDeferredLightProgram(const NativeDeferredLightProgramSource&);
 	std::shared_ptr<const NativeUnitStencilProgramConsumer> CompileOriginalUnitStencilProgram(const NativeUnitStencilProgramSource&);

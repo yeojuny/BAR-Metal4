@@ -236,6 +236,36 @@ void C3DOTextureHandler::Kill()
 void C3DOTextureHandler::DumpAtlasTextures(const std::string& fileExt) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	auto& context=rendering::OriginalNativeTextureContext();
+	bool available=false;
+	if (context.Initialized()) {
+		const std::array<GLuint,2> names={atlas3do1,atlas3do2};
+		for (size_t i=0;i<names.size();++i) {
+			if (!names[i]) continue;
+			const auto texture=context.Registry().Find(names[i]);
+			const auto image=texture ? texture->image : nullptr;
+			if (!image || image->format != rendering::WorldTextureFormat::RGBA8Unorm) continue;
+			for (size_t level=0;level<image->mips.size();++level) {
+				const auto& mip=image->mips[level];
+				if (!mip.width || !mip.height || mip.bytesPerRow!=size_t(mip.width)*4 ||
+					mip.bytes.size()!=mip.bytesPerRow*mip.height) continue;
+				available=true;
+				const auto file=fmt::format("3DOAtlas{}-{}.{}",i+1,level,fileExt);
+				CBitmap bitmap(mip.bytes.data(),mip.width,mip.height);
+				if (bitmap.Save(file,false)) {
+					LOG("[TextureAtlas] Wrote native atlas %s (%ux%u)",file.c_str(),mip.width,mip.height);
+				} else {
+					LOG_L(L_WARNING,"[TextureAtlas] Could not write %s",file.c_str());
+				}
+			}
+			if (image->generateMipmaps && image->mips.size() < size_t(numLevels))
+				LOG("[TextureAtlas] Metal 3DO atlas %zu: exported source levels; GPU-generated mips not exported",i+1);
+		}
+	}
+	if (!available)
+		LOG_L(L_WARNING,"[TextureAtlas] No completed Metal 3DO atlas available");
+#else
 	if (atlas3do1) {
 		for (int level = 0; level < numLevels; ++level) {
 			glSaveTexture(atlas3do1, fmt::format("3DOAtlas1-{}.{}", level, fileExt).c_str(), level);
@@ -246,6 +276,7 @@ void C3DOTextureHandler::DumpAtlasTextures(const std::string& fileExt) const
 			glSaveTexture(atlas3do2, fmt::format("3DOAtlas2-{}.{}", level, fileExt).c_str(), level);
 		}
 	}
+#endif
 }
 
 

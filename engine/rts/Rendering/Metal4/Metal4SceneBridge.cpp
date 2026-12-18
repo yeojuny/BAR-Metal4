@@ -70,6 +70,9 @@
 #include "Rendering/Backend/NativeMetalInfoData.h"
 #include "Rendering/Backend/NativeCUSMaterialControl.h"
 #include "Rendering/Textures/Bitmap.h"
+#include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Rendering/Textures/TextureAtlas.h"
+#include <cstring>
 #include "Lua/LuaNativeNano.h"
 #include "Lua/LuaNativePostprocess.h"
 #include "Lua/LuaNativeVolumetricClouds.h"
@@ -1085,7 +1088,18 @@ void ConstructOriginalShadowParticlePrograms()
 	if (!session || !session->renderer)
 		throw std::logic_error("Original ProjFX initialization lacks its actual native source Session");
 	RequireRetiredGPUWork();
-	session->renderer->ConstructOriginalShadowParticlePrograms(OriginalNativeShadowParticlesProgramSource());
+	std::shared_ptr<const NativeWorldParticleAtlas> projectile,ground;
+ if(projectileDrawer&&projectileDrawer->textureAtlas&&projectileDrawer->groundFXAtlas){
+  // Both producers finished Finalize in the original engine immediately before
+  // this loading hook. Read their real same-context immutable base owners on
+  // the main lane only. Failure leaves the original cold path intact.
+  try {
+   projectile=projectileDrawer->textureAtlas->GetNativeAtlas();
+   ground=projectileDrawer->groundFXAtlas->GetNativeAtlas();
+  } catch(...) {projectile.reset();ground.reset();}
+ }
+ session->renderer->ConstructOriginalShadowParticlePrograms(OriginalNativeShadowParticlesProgramSource(),
+  std::move(projectile),std::move(ground));
 }
 
 void ResetOriginalShadowParticlePrograms()

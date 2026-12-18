@@ -19,6 +19,7 @@
 #include "NativeSMFTerrainShaders.h"
 #include <simd/simd.h>
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <optional>
 #include <cmath>
@@ -84,6 +85,29 @@ struct Profile {
   const char* name=NativeTerrainUniformNames[size_t(slot)];fragment.push_back({name,slot,kind});Int(name);
  }
 };
+void AddOriginalSurfaceABI(Profile& p,bool advanced)
+{
+	p.Int("texSquare",2);p.Int("heightMapTex");p.Float("specularTexGen",2);p.Image(NativeTerrainUniformSlot::diffuseTex);
+	if(advanced){p.Image(NativeTerrainUniformSlot::normalsTex);p.Float("normalTexGen",2);
+		if(!p.deferred){p.Float("lightDir",4);p.Float("groundAmbientColor",3);p.Float("groundDiffuseColor",3);}
+		if(!p.Has("SMF_SPECULAR_LIGHTING")){p.Float("groundSpecularColor",3);if(!p.deferred)p.Float("groundSpecularExponent",1);}
+		if((!p.deferred&&p.Has("SMF_SKY_REFLECTIONS"))||p.Has("SMF_PARALLAX_MAPPING"))p.Float("cameraPos",3);
+	}else p.Image(NativeTerrainUniformSlot::shadingTex);
+	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")) {
+		p.Image(NativeTerrainUniformSlot::splatDetailNormalTex1);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex2);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex3);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex4);p.Image(NativeTerrainUniformSlot::splatDistrTex);
+	}else if(p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Image(NativeTerrainUniformSlot::splatDetailTex);p.Image(NativeTerrainUniformSlot::splatDistrTex);}
+	else p.Image(NativeTerrainUniformSlot::detailTex);
+	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")||p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Float("splatTexScales",4);p.Float("splatTexMults",4);}
+	if(!p.deferred&&p.Has("HAVE_INFOTEX")){p.Image(NativeTerrainUniformSlot::infoTex);p.Float("infoTexGen",2);p.Float("infoTexIntensityMul",1);}
+	if(p.Has("SMF_SPECULAR_LIGHTING"))p.Image(NativeTerrainUniformSlot::specularTex);
+	if(!p.deferred&&p.Has("HAVE_SHADOWS")){p.Image(NativeTerrainUniformSlot::shadowTex,ImageKind::Shadow);p.Image(NativeTerrainUniformSlot::shadowColorTex);p.Float("shadowMat",4,4);p.Float("groundShadowDensity",1);}
+	if(!p.deferred&&p.Has("SMF_WATER_ABSORPTION")){p.Float("mapHeights",2);p.Float("waterMinColor",3);p.Float("waterBaseColor",3);p.Float("waterAbsorbColor",3);}
+	if(!p.deferred&&p.Has("SMF_SKY_REFLECTIONS")){p.Image(NativeTerrainUniformSlot::skyReflectTex,ImageKind::Cube);p.Image(NativeTerrainUniformSlot::skyReflectModTex);}
+	if(p.Has("SMF_BLEND_NORMALS"))p.Image(NativeTerrainUniformSlot::blendNormalsTex);
+	if(p.Has("SMF_LIGHT_EMISSION"))p.Image(NativeTerrainUniformSlot::lightEmissionTex);
+	if(p.Has("SMF_PARALLAX_MAPPING"))p.Image(NativeTerrainUniformSlot::parallaxHeightTex);
+	Require(p.fragment.size()<=16,"Actual SMF fragment sampler ABI exceeds Metal's per-stage sampler limit");
+}
 Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 {
 	const auto& identity=request.identity;
@@ -166,26 +190,7 @@ Profile OriginalProfile(const NativeTerrainProgramRequest& request)
 	if(!advanced)for(const auto& [name,value]:p.defines) {
 		if(flags.contains(name)&&name!="HAVE_INFOTEX")throw UnsupportedSource("Original standard SMF source has a nonstandard feature definition: "+name);
 	}
-	p.Int("texSquare",2);p.Int("heightMapTex");p.Float("specularTexGen",2);p.Image(NativeTerrainUniformSlot::diffuseTex);
-	if(advanced){p.Image(NativeTerrainUniformSlot::normalsTex);p.Float("normalTexGen",2);
-		if(!p.deferred){p.Float("lightDir",4);p.Float("groundAmbientColor",3);p.Float("groundDiffuseColor",3);}
-		if(!p.Has("SMF_SPECULAR_LIGHTING")){p.Float("groundSpecularColor",3);if(!p.deferred)p.Float("groundSpecularExponent",1);}
-		if((!p.deferred&&p.Has("SMF_SKY_REFLECTIONS"))||p.Has("SMF_PARALLAX_MAPPING"))p.Float("cameraPos",3);
-	}else p.Image(NativeTerrainUniformSlot::shadingTex);
-	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")) {
-		p.Image(NativeTerrainUniformSlot::splatDetailNormalTex1);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex2);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex3);p.Image(NativeTerrainUniformSlot::splatDetailNormalTex4);p.Image(NativeTerrainUniformSlot::splatDistrTex);
-	}else if(p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Image(NativeTerrainUniformSlot::splatDetailTex);p.Image(NativeTerrainUniformSlot::splatDistrTex);}
-	else p.Image(NativeTerrainUniformSlot::detailTex);
-	if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")||p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){p.Float("splatTexScales",4);p.Float("splatTexMults",4);}
-	if(!p.deferred&&p.Has("HAVE_INFOTEX")){p.Image(NativeTerrainUniformSlot::infoTex);p.Float("infoTexGen",2);p.Float("infoTexIntensityMul",1);}
-	if(p.Has("SMF_SPECULAR_LIGHTING"))p.Image(NativeTerrainUniformSlot::specularTex);
-	if(!p.deferred&&p.Has("HAVE_SHADOWS")){p.Image(NativeTerrainUniformSlot::shadowTex,ImageKind::Shadow);p.Image(NativeTerrainUniformSlot::shadowColorTex);p.Float("shadowMat",4,4);p.Float("groundShadowDensity",1);}
-	if(!p.deferred&&p.Has("SMF_WATER_ABSORPTION")){p.Float("mapHeights",2);p.Float("waterMinColor",3);p.Float("waterBaseColor",3);p.Float("waterAbsorbColor",3);}
-	if(!p.deferred&&p.Has("SMF_SKY_REFLECTIONS")){p.Image(NativeTerrainUniformSlot::skyReflectTex,ImageKind::Cube);p.Image(NativeTerrainUniformSlot::skyReflectModTex);}
-	if(p.Has("SMF_BLEND_NORMALS"))p.Image(NativeTerrainUniformSlot::blendNormalsTex);
-	if(p.Has("SMF_LIGHT_EMISSION"))p.Image(NativeTerrainUniformSlot::lightEmissionTex);
-	if(p.Has("SMF_PARALLAX_MAPPING"))p.Image(NativeTerrainUniformSlot::parallaxHeightTex);
-	Require(p.fragment.size()<=16,"Actual SMF fragment sampler ABI exceeds Metal's per-stage sampler limit");
+	AddOriginalSurfaceABI(p,advanced);
 	return p;
 }
 bool EnabledTerrainSplatExperiment(const char* name)
@@ -377,6 +382,74 @@ public:
 	bool Supports(const NativeTerrainProgramIdentity& requested)const noexcept override {
 		return Matches(requested)&&LibraryGeneration()!=0;
 	}
+ using ImageLibraryKey=std::tuple<uint32_t,bool,MTLMathMode,SMFSamplerPolicy211,unsigned>;
+ struct PrewarmResult {__strong id<MTLLibrary> library=nil;std::atomic<bool> ready{false};};
+ struct PrewarmEntry {__strong NSString* source=nil;__strong MTLCompileOptions* options=nil;std::shared_ptr<PrewarmResult> result;};
+ mutable std::map<ImageLibraryKey,PrewarmEntry> prewarm;
+ using SiblingSources=std::vector<std::pair<MTLMathMode,PrewarmEntry>>;
+ static void QueueInfoSibling(RuntimeLease& lease,const OriginalProgram& original,unsigned samples,SiblingSources& cache)noexcept{
+  const auto& p=original.profile;
+  if(samples!=1||p.border||p.composite||p.combined||p.Has("HAVE_INFOTEX")||
+     !p.Has("SMF_ADV_SHADING")||!p.Has("HAVE_SHADOWS")||!original.samplerSourceSupported211||
+     [lease.Device() maximumConcurrentCompilationTaskCount]<5)return;
+  try{
+   Profile sibling=p;
+   sibling.defines.emplace("HAVE_INFOTEX","");
+   sibling.fragment.clear();sibling.defaults.clear();AddOriginalSurfaceABI(sibling,true);
+   const auto math=MathMode195(sibling);
+   const auto specialized=original.shadowColorSlot211>=0?SMFSamplerPolicy211::CanonicalExceptShadowColor:SMFSamplerPolicy211::Canonical;
+   for(auto policy:{SMFSamplerPolicy211::Generic,specialized}){
+    if(cache.size()>=4)return;
+    auto source=VariantSourceFor(sibling,0,true,policy,0);
+    if(std::any_of(cache.begin(),cache.end(),[&](const auto& e){return e.first==math&&[e.second.source isEqualToString:source];}))continue;
+    auto options=VariantOptionsFor(math);
+    auto cell=std::make_shared<PrewarmResult>();
+    cache.emplace_back(math,PrewarmEntry{source,options,cell});
+    [lease.Device() newLibraryWithSource:source options:options completionHandler:^(id<MTLLibrary> value,NSError*){
+     cell->library=value;cell->ready.store(true,std::memory_order_release);
+    }];
+   }
+  }catch(...){/* Only an optimization: original link and draw remain the fallback. */}
+ }
+ void AcceptSiblingSources(SiblingSources& cache)const{
+  if(!profile.Has("HAVE_INFOTEX")||!profile.Has("HAVE_SHADOWS")||
+    !profile.Has("SMF_ADV_SHADING")||profile.combined||profile.border||profile.composite)return;
+  const auto specialized=shadowColorSlot211>=0?SMFSamplerPolicy211::CanonicalExceptShadowColor:SMFSamplerPolicy211::Canonical;
+  for(auto policy:{SMFSamplerPolicy211::Generic,specialized}){
+   auto source=VariantSource(0,true,policy,0);
+   const auto it=std::find_if(cache.begin(),cache.end(),[&](const auto& e){return e.first==mathMode195&&[e.second.source isEqualToString:source];});
+   if(it==cache.end())continue;
+   const ImageLibraryKey key{0,true,mathMode195,policy,0};
+   prewarm.insert_or_assign(key,it->second);
+  }
+ }
+ static NSString* VariantSourceFor(const Profile& p,uint32_t mask,bool alpha,SMFSamplerPolicy211 sampling,unsigned splat){
+  auto source=ShaderSource(p,mask,alpha,sampling,splat);
+  return String(source);
+ }
+ NSString* VariantSource(uint32_t mask,bool alpha,SMFSamplerPolicy211 sampling,unsigned splat)const{return VariantSourceFor(profile,mask,alpha,sampling,splat);}
+ static MTLCompileOptions* VariantOptionsFor(MTLMathMode math) {
+  auto options=[MTLCompileOptions new];options.mathMode=math;
+  options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);return options;
+ }
+ MTLCompileOptions* VariantOptions()const{return VariantOptionsFor(mathMode195);}
+ void QueueVariants(RuntimeLease& lease,unsigned samples,unsigned& requests)const noexcept {
+  if(samples!=1||profile.border||profile.composite||profile.combined||
+     !profile.Has("SMF_ADV_SHADING")||!profile.Has("HAVE_SHADOWS")||!samplerSourceSupported211||[lease.Device() maximumConcurrentCompilationTaskCount]<5)return;
+  try{
+   const auto specialized=shadowColorSlot211>=0?SMFSamplerPolicy211::CanonicalExceptShadowColor:SMFSamplerPolicy211::Canonical;
+   for(auto policy:{SMFSamplerPolicy211::Generic,specialized}){
+    if(requests>=8)return;
+    const ImageLibraryKey key{0,true,mathMode195,policy,0};
+    if(imageLibraries.contains(key)||prewarm.contains(key))continue;
+    auto source=VariantSource(0,true,policy,0);auto opts=VariantOptions();auto cell=std::make_shared<PrewarmResult>();
+    prewarm.emplace(key,PrewarmEntry{source,opts,cell});++requests;
+    [lease.Device() newLibraryWithSource:source options:opts completionHandler:^(id<MTLLibrary> value,NSError*){
+     cell->library=value;cell->ready.store(true,std::memory_order_release);
+    }];
+   }
+  }catch(...){/* Optional hint only. The original draw owns compilation and fallback. */}
+ }
 	id<MTLLibrary> LibraryForImages(RuntimeLease& lease,uint32_t imageDepthMask,bool alphaTest193,double& milliseconds,
 		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,unsigned splatMode=0)const {
 		// A disabled legacy alpha test has no discard in the original GL state.
@@ -385,9 +458,18 @@ public:
 		if(imageDepthMask==0&&!alphaTest193&&sampling211==SMFSamplerPolicy211::Generic&&!splatMode)return library;
 		const auto key=std::make_tuple(imageDepthMask,alphaTest193,mathMode195,sampling211,splatMode);
 		if(auto found=imageLibraries.find(key);found!=imageLibraries.end())return found->second;
-		const auto start=Clock::now();NSError* error=nil;
-		auto options=[MTLCompileOptions new];options.mathMode=mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);
-		auto selected=lease.NewLibraryWithSource(String(ShaderSource(profile,imageDepthMask,alphaTest193,sampling211,splatMode)),options,&error);
+  const auto start=Clock::now();NSError* error=nil;
+  auto source=VariantSource(imageDepthMask,alphaTest193,sampling211,splatMode);auto options=VariantOptions();
+  id<MTLLibrary> selected=nil;
+  if(auto ready=prewarm.find(key);ready!=prewarm.end()){
+   const auto cell=ready->second.result;
+   if(cell->ready.load(std::memory_order_acquire)&&cell->library&&cell->library.device==lease.Device()){
+    selected=cell->library;
+    lease.RegisterShaderSource(selected,ready->second.source,ready->second.options);
+   }
+   prewarm.erase(ready);
+  }
+  if(!selected)selected=lease.NewLibraryWithSource(source,options,&error);
 		Require(selected!=nil,"Cannot compile original SMF terrain image-type library: "+Error(error));
 		imageLibraries.emplace(key,selected);milliseconds+=Milliseconds(start);return selected;
 	}
@@ -756,6 +838,8 @@ void PreparedTerrainSource::DidComplete()
 	impl->completed=true;
 }
 struct TerrainSourceGPU::Impl {
+ unsigned startupVariantRequests=0;
+ OriginalProgram::SiblingSources siblingSources;
  AdaptiveRetiredArguments argumentPool;
  ScreenUploadPool uniformPool;
  InterventionMipViews mipViews;
@@ -797,6 +881,9 @@ NativeTerrainProgramLink TerrainSourceGPU::CompileOriginalProgram(RuntimeLease& 
 	auto original=std::make_shared<OriginalProgram>(request.identity,std::move(profile),++impl->nextGeneration,impl->factory);
 	const auto start=Clock::now();NSError* error=nil;
 	auto options=[MTLCompileOptions new];options.mathMode=original->mathMode195;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(options);
+ original->AcceptSiblingSources(impl->siblingSources);
+ original->QueueVariants(lease,target.samples,impl->startupVariantRequests);
+ OriginalProgram::QueueInfoSibling(lease,*original,target.samples,impl->siblingSources);
 	original->library=lease.NewLibraryWithSource(String(ShaderSource(original->profile,0,false)),options,&error);
 	Require(original->library!=nil,"Cannot compile actual original SMF terrain library: "+Error(error));
 	milliseconds+=Milliseconds(start);

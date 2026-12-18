@@ -5,6 +5,7 @@
 #include "NativeJammerPreviewShaders.h"
 #include "Metal4ScreenNative.h"
 #include "Metal4NativeEffectState.h"
+#import <dispatch/dispatch.h>
 #include <bit>
 #include <cstring>
 #include <map>
@@ -40,6 +41,37 @@ const char* PreviewFragmentName(NativeSensorPreviewProgramKind kind)
 	switch(kind){case K::Mip:return "OriginalPreviewMipFragment";case K::Coverage:return "OriginalPreviewCoverageFragment";case K::Smooth:return "OriginalPreviewSmoothFragment";case K::Sheet:return "OriginalPreviewSheetFragment";case K::Minimap:return "OriginalPreviewMinimapFragment";case K::JammerDisc:return "OriginalPreviewJammerDiscFragment";case K::JammerSheet:return "OriginalPreviewJammerSheetFragment";}
 	throw std::logic_error("Unknown original Preview program kind");
 }
+NSString* PreviewVertexName(bool minimap)
+{
+	return minimap?@"OriginalPreviewMinimapVertex":@"OriginalPreviewPassVertex";
+}
+std::span<const NativeSensorPreviewProgramKind> PreviewKinds(bool jammer)
+{
+	using K=NativeSensorPreviewProgramKind;
+	static constexpr std::array jammerKinds{K::JammerDisc,K::Smooth,K::JammerSheet,K::Minimap};
+	static constexpr std::array radarKinds{K::Mip,K::Coverage,K::Smooth,K::Sheet,K::Minimap};
+	if(jammer)return jammerKinds;
+	return radarKinds;
+}
+struct PreviewLibraryJob {
+	__strong MTL4LibraryDescriptor* descriptor=nil;
+	__strong id<MTLLibrary> library=nil;
+	__strong NSError* error=nil;
+};
+PreviewLibraryJob MakePreviewLibraryJob(const NativeSensorPreviewProgramSource& source,const std::string& defines,unsigned variant)
+{
+	PreviewLibraryJob job;
+	const auto prefix=defines+"\n#define PREVIEW_MAP_DEPTH_IS_DEPTH "+std::to_string(variant&1u)+
+		"\n#define PREVIEW_MODEL_DEPTH_IS_DEPTH "+std::to_string((variant>>1)&1u)+"\n";
+	auto d=[MTL4LibraryDescriptor new];d.name=source.jammer?@"Original31657 Jammer four programs":@"Original31657 Preview five programs";
+	const auto original=String(prefix+(source.jammer?NativeJammerPreviewShaderSource:NativeSensorPreviewShaderSource));
+	d.source=original;
+	auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;
+	options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;d.options=options;
+	job.descriptor=d;
+	return job;
+}
+
 }
 struct PreparedSensorPreviewCommand::Impl {
 	NativeSensorPreviewCommand source;
@@ -124,24 +156,44 @@ struct SensorPreviewGPU::Impl {
 		// They execute the same original source depth comparisons in either case.
 		const auto defines=std::regex_replace(source.defines,std::regex("\\bvec3\\b"),"float3");
 		const unsigned count=source.modelDepthTest?4:2;
-		for(unsigned variant=0;variant<count;++variant){
-			const auto start=Clock::now();NSError* error=nil;
-			const auto prefix=defines+"\n#define PREVIEW_MAP_DEPTH_IS_DEPTH "+std::to_string(variant&1u)+
-				"\n#define PREVIEW_MODEL_DEPTH_IS_DEPTH "+std::to_string((variant>>1)&1u)+"\n";
-			auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=source.jammer?@"Original31657 Jammer four programs":@"Original31657 Preview five programs";
-			descriptor.source=String(prefix+(source.jammer?NativeJammerPreviewShaderSource:NativeSensorPreviewShaderSource));
-			auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;
-			options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;
-			auto library=lease.NewLibrary(descriptor,&error);
-			Require(library!=nil,"Cannot compile actual original Preview source: "+Error(error));
-			using K=NativeSensorPreviewProgramKind;
-			const auto kinds=source.jammer?std::vector<K>{K::JammerDisc,K::Smooth,K::JammerSheet,K::Minimap}:std::vector<K>{K::Mip,K::Coverage,K::Smooth,K::Sheet,K::Minimap};
-			for(auto kind:kinds)
-				Require([library newFunctionWithName:String(PreviewFragmentName(kind))]!=nil,"Original Preview compiled fragment entrypoint missing");
-			Require([library newFunctionWithName:@"OriginalPreviewPassVertex"]!=nil&&[library newFunctionWithName:@"OriginalPreviewMinimapVertex"]!=nil,
-				"Original Preview compiled vertex entrypoint missing");
-			out->variants[variant]=library;lease.Retain(library);milliseconds+=Milliseconds(start);
+		std::array<PreviewLibraryJob,4> jobs;
+		const auto batchStart=Clock::now();
+		{
+			for(unsigned variant=0;variant<count;++variant)
+				jobs[variant]=MakePreviewLibraryJob(source,defines,variant);
+			const auto compiler=lease.Compiler();
+			auto* const slots=jobs.data();
+			// MTL4Compiler is Sendable. Keep its original synchronous selector,
+			// device, descriptor and options; only dispatch distinct requests.
+			// No worker calls into the lease, Lua, renderer or source registry.
+			// dispatch_apply joins all 2/4 required requests before publication;
+			// each slot is written by just its corresponding worker.
+			dispatch_apply(count,dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^(size_t variant){
+				@autoreleasepool {
+					auto& slot=slots[variant];
+					NSError* error=nil;
+					slot.library=[compiler newLibraryWithDescriptor:slot.descriptor error:&error];
+					slot.error=error;
+				}
+			});
 		}
+		for(unsigned variant=0;variant<count;++variant){
+			auto& slot=jobs[variant];
+			auto library=slot.library;
+			Require(library!=nil,"Cannot compile actual original Preview source: "+Error(slot.error));
+			// Maintain the original renderer-owner order and registration needed
+			// for specialized/sample-shading stages. No partly built cache entry.
+			lease.RegisterShaderSource(library,slot.descriptor);
+			for(auto kind:PreviewKinds(source.jammer))
+				Require([library newFunctionWithName:String(PreviewFragmentName(kind))]!=nil,"Original Preview compiled fragment entrypoint missing");
+			Require([library newFunctionWithName:PreviewVertexName(false)]!=nil&&
+				[library newFunctionWithName:PreviewVertexName(true)]!=nil,
+				"Original Preview compiled vertex entrypoint missing");
+			out->variants[variant]=library;lease.Retain(library);
+		}
+		const auto batchMilliseconds=Milliseconds(batchStart);
+		milliseconds+=batchMilliseconds;
+
 		libraries[key]=out;return out;
 	}
 	id<MTLRenderPipelineState> PipelineFor(RuntimeLease& lease,const Program& program,unsigned variant,const NativeSensorPreviewDraw& draw,
@@ -158,7 +210,7 @@ struct SensorPreviewGPU::Impl {
 		const auto start=Clock::now();NSError* error=nil;auto descriptor=[MTL4RenderPipelineDescriptor new];
 		auto vertex=[MTL4LibraryFunctionDescriptor new],fragment=[MTL4LibraryFunctionDescriptor new];
 		vertex.library=fragment.library=program.libraries->variants[variant];
-		vertex.name=program.source.kind==NativeSensorPreviewProgramKind::Minimap?@"OriginalPreviewMinimapVertex":@"OriginalPreviewPassVertex";
+		vertex.name=PreviewVertexName(program.source.kind==NativeSensorPreviewProgramKind::Minimap);
 		fragment.name=String(PreviewFragmentName(program.source.kind));descriptor.vertexFunctionDescriptor=vertex;
 		auto constants=[MTLFunctionConstantValues new];
 		for(NSUInteger i=0;i<8;++i){const bool present=(bindings&(1u<<i))!=0;[constants setConstantValue:&present type:MTLDataTypeBool atIndex:i];}

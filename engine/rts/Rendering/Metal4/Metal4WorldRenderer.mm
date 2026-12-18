@@ -1,3 +1,5 @@
+#include <dispatch/dispatch.h>
+#include <chrono>
 #include "Metal4SharedProgramPilot.h"
 #include "Rendering/Backend/NativeClippedFillPrecompute.h"
 #include "Rendering/Backend/NativeRenderDispatchReceipt.h"
@@ -1088,13 +1090,16 @@ struct Metal4WorldRenderer::Impl {
 	{
 		if (unitPipeline != nil && pipelineFormat == format && pipelineValidation == validation && pipelineSampleShading == lease.SampleShadingEnabled(mainSampling->samples)) return;
 		const auto start = Clock::now(); NSError* error = nil;
+		const bool parallel=!lease.SampleShadingEnabled(mainSampling->samples);
+		struct Request { MTL4RenderPipelineDescriptor* descriptor; id<MTLRenderPipelineState> __strong* target; };
+		std::vector<Request> requests;
 		MTL4LibraryDescriptor* libraryDescriptor = [MTL4LibraryDescriptor new];
 		libraryDescriptor.source = String(WORLD_SHADER); libraryDescriptor.name = @"Original SMF and selected CUS forward contributions";
 		library = lease.NewLibrary(libraryDescriptor,&error);
 		Require(library != nil, "Cannot compile actual-world MSL: " + Error(error));
-		auto pipeline = [&](NSString* vertexName, NSString* fragmentName, bool alpha = false, bool depthOnly = false, MTLPixelFormat targetFormat = MTLPixelFormatInvalid, int shadowColorPresence = -1) -> id<MTLRenderPipelineState> {
-			MTL4LibraryFunctionDescriptor* vertexFunction = [MTL4LibraryFunctionDescriptor new]; vertexFunction.library = library; vertexFunction.name = vertexName;
-			MTL4LibraryFunctionDescriptor* fragmentFunction = [MTL4LibraryFunctionDescriptor new]; fragmentFunction.library = library; fragmentFunction.name = fragmentName;
+		auto pipeline = [&](id<MTLRenderPipelineState> __strong* target, NSString* vertexName, NSString* fragmentName, bool alpha = false, bool depthOnly = false, MTLPixelFormat targetFormat = MTLPixelFormatInvalid, int shadowColorPresence = -1) {
+			MTL4LibraryFunctionDescriptor* vertexFunction = [MTL4LibraryFunctionDescriptor new]; vertexFunction.library = library; vertexFunction.name =vertexName;
+			MTL4LibraryFunctionDescriptor* fragmentFunction = [MTL4LibraryFunctionDescriptor new]; fragmentFunction.library = library; fragmentFunction.name =fragmentName;
 			MTL4RenderPipelineDescriptor* descriptor = [MTL4RenderPipelineDescriptor new];
 			descriptor.vertexFunctionDescriptor = vertexFunction; descriptor.fragmentFunctionDescriptor = fragmentFunction;
 			if (shadowColorPresence >= 0) {
@@ -1115,32 +1120,56 @@ struct Metal4WorldRenderer::Impl {
 			descriptor.inputPrimitiveTopology = MTLPrimitiveTopologyClassTriangle;
 			MTL4PipelineOptions* options = [MTL4PipelineOptions new]; options.shaderValidation = ShaderValidationMode(validation);
 			descriptor.options = options;
+			if(parallel) { requests.push_back({descriptor,target}); return; }
 			id<MTLRenderPipelineState> result = lease.NewRenderPipeline(descriptor,&error);
 			Require(result != nil, "Cannot create actual-world Metal4 pipeline: " + Error(error));
-			return result;
+			*target=result;
 		};
-		unitPipeline = pipeline(@"UnitVertexMain", @"UnitFragmentMain", true);
-		engineModelPipeline = pipeline(@"UnitVertexMain", @"EngineModelFragmentMain");
+		pipeline(&unitPipeline, @"UnitVertexMain", @"UnitFragmentMain", true);
+		pipeline(&engineModelPipeline, @"UnitVertexMain", @"EngineModelFragmentMain");
 		// The array index is part of each PSO's identity, independently of the
 		// existing format/validation library generation. Never reuse a required
 		// texture16 signature for a frame with no shadow-color publication.
 		for (int presence = 0; presence < 2; ++presence) {
-			placementSamplePipelines[presence] = pipeline(@"PlacementSampleVertex", @"PlacementSampleFragment", true, false, MTLPixelFormatInvalid, presence);
-			engineStandardPipelines[presence] = pipeline(@"UnitVertexMain", @"EngineStandardModelFragmentMain", false, false, MTLPixelFormatInvalid, presence);
-			engineStandardAlphaPipelines[presence] = pipeline(@"UnitVertexMain", @"EngineStandardModelFragmentMain", true, false, MTLPixelFormatInvalid, presence);
-			waterStandardPipelines[presence] = pipeline(@"UnitVertexMain", @"EngineStandardModelFragmentMain", false, false, MTLPixelFormatRGBA8Unorm, presence);
-			waterStandardAlphaPipelines[presence] = pipeline(@"UnitVertexMain", @"EngineStandardModelFragmentMain", true, false, MTLPixelFormatRGBA8Unorm, presence);
+			pipeline(&placementSamplePipelines[presence], @"PlacementSampleVertex", @"PlacementSampleFragment", true, false, MTLPixelFormatInvalid, presence);
+			pipeline(&engineStandardPipelines[presence], @"UnitVertexMain", @"EngineStandardModelFragmentMain", false, false, MTLPixelFormatInvalid, presence);
+			pipeline(&engineStandardAlphaPipelines[presence], @"UnitVertexMain", @"EngineStandardModelFragmentMain", true, false, MTLPixelFormatInvalid, presence);
+			pipeline(&waterStandardPipelines[presence], @"UnitVertexMain", @"EngineStandardModelFragmentMain", false, false, MTLPixelFormatRGBA8Unorm, presence);
+			pipeline(&waterStandardAlphaPipelines[presence], @"UnitVertexMain", @"EngineStandardModelFragmentMain", true, false, MTLPixelFormatRGBA8Unorm, presence);
+		}
+
+		pipeline(&engineStandardShadowPipeline, @"EngineStandardShadowVertex", @"EngineStandardShadowFragment", false, true);
+		pipeline(&alphaPipeline, @"UnitVertexMain", @"UnitFragmentMain", true);
+		pipeline(&waterUnitPipeline, @"UnitVertexMain",@"UnitFragmentMain",true,false,MTLPixelFormatRGBA8Unorm);
+		pipeline(&waterEnginePipeline, @"UnitVertexMain",@"EngineModelFragmentMain",false,false,MTLPixelFormatRGBA8Unorm);
+		pipeline(&shadowModelPipeline, @"ShadowModelVertex", @"ShadowModelFragment", false, true);
+		pipeline(&shadowTerrainPipeline, @"ShadowTerrainVertex", @"ShadowTerrainFragment", false, true);
+		pipeline(&logicalDepthCopyPipeline, @"LogicalSceneDepthCopyVertex", @"LogicalSceneDepthCopyFragment", false, true);
+		if(parallel) {
+			const auto limit = std::max<NSUInteger>(1,std::min<NSUInteger>(4,lease.Device().maximumConcurrentCompilationTaskCount));
+			struct Result { id<MTLRenderPipelineState> state; NSError* error; };
+			std::vector<Result> results(requests.size());
+			const auto compiler=lease.Compiler();
+			for(std::size_t base=0;base<requests.size();base+=limit) {
+				auto group=dispatch_group_create();
+				auto tasks=[NSMutableArray<id<MTL4CompilerTask>> arrayWithCapacity:limit];
+				for(std::size_t n=base;n<std::min(base+limit,requests.size());++n){
+					auto* slot=&results[n];
+					dispatch_group_enter(group);
+					auto task=[compiler newRenderPipelineStateWithDescriptor:requests[n].descriptor compilerTaskOptions:nil completionHandler:^(id<MTLRenderPipelineState> state,NSError* error){
+						slot->state=state;slot->error=error;dispatch_group_leave(group);
+					}];
+					if(task)[tasks addObject:task];
+				}
+				dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+			}
+			for(const auto& result:results)
+				Require(result.state!=nil,"Cannot create actual-world Metal4 pipeline: "+Error(result.error));
+			for(std::size_t n=0;n<requests.size();++n)*requests[n].target=results[n].state;
 		}
 		SetNativePlacementSamplesAvailable(true);
-		engineStandardShadowPipeline = pipeline(@"EngineStandardShadowVertex", @"EngineStandardShadowFragment", false, true);
-		alphaPipeline = pipeline(@"UnitVertexMain", @"UnitFragmentMain", true);
-		waterUnitPipeline=pipeline(@"UnitVertexMain",@"UnitFragmentMain",true,false,MTLPixelFormatRGBA8Unorm);
-		waterEnginePipeline=pipeline(@"UnitVertexMain",@"EngineModelFragmentMain",false,false,MTLPixelFormatRGBA8Unorm);
-		shadowModelPipeline = pipeline(@"ShadowModelVertex", @"ShadowModelFragment", false, true);
-		shadowTerrainPipeline = pipeline(@"ShadowTerrainVertex", @"ShadowTerrainFragment", false, true);
-		logicalDepthCopyPipeline = pipeline(@"LogicalSceneDepthCopyVertex", @"LogicalSceneDepthCopyFragment", false, true);
 		MTL4ComputePipelineDescriptor* compute = [MTL4ComputePipelineDescriptor new];
-		MTL4LibraryFunctionDescriptor* function = [MTL4LibraryFunctionDescriptor new]; function.library = library; function.name = @"WorldTerrainNormals";
+		MTL4LibraryFunctionDescriptor* function = [MTL4LibraryFunctionDescriptor new]; function.library = library; function.name =@"WorldTerrainNormals";
 		compute.computeFunctionDescriptor = function;
 		MTL4PipelineOptions* computeOptions = [MTL4PipelineOptions new]; computeOptions.shaderValidation = ShaderValidationMode(validation); compute.options = computeOptions;
 		normalPipeline = [lease.Compiler() newComputePipelineStateWithDescriptor:compute compilerTaskOptions:nil error:&error];
@@ -1235,6 +1264,7 @@ Metal4WorldRenderer::Metal4WorldRenderer(Metal4WindowSurface& surface,int reques
 	impl->mainSampling=std::make_unique<const NativeMainSampling>(SelectMainSampling(lease,impl->mainStorage,requestedSamples,initial.renderWidth,initial.renderHeight,layer.pixelFormat).actual);
 	const auto mainSamples=impl->mainSampling->samples;
 	double compileMs = 0;
+	impl->modelDepthGPU.StartLibraryPrewarm(lease);
 	impl->Pipelines(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs);
 	impl->standardTerrainGPU->Initialize(lease,NativeDiagnosticInstrumentation,compileMs);
 	impl->screenGPU.InitializeDiagnosticPrograms(lease,layer.pixelFormat,NativeDiagnosticInstrumentation,compileMs,mainSamples);
@@ -2148,13 +2178,16 @@ void Metal4WorldRenderer::ConstructOriginalShadowPrograms(NativeEngineShadowProg
  source.Construct(NativeEngineShadowProfile::Projectile,impl->originalShadowGPU.CompileOriginalProgram(lease,NativeEngineShadowProfile::Projectile,target,NativeDiagnosticInstrumentation,milliseconds));
  source.Construct(NativeEngineShadowProfile::Terrain,impl->originalShadowGPU.CompileOriginalProgram(lease,NativeEngineShadowProfile::Terrain,target,NativeDiagnosticInstrumentation,milliseconds));
 }
-void Metal4WorldRenderer::ConstructOriginalShadowParticlePrograms(NativeOriginalShadowParticlesProgramSource& source)
+void Metal4WorldRenderer::ConstructOriginalShadowParticlePrograms(NativeOriginalShadowParticlesProgramSource& source,
+ std::shared_ptr<const NativeWorldParticleAtlas> projectile,std::shared_ptr<const NativeWorldParticleAtlas> ground)
 {
  FinishCPUWork();
  NativeRendererAccessGate::Scope cacheAccess(impl?&impl->access:nullptr);
 	MainThread();Require(impl!=nullptr,"Original ProjFX construction has no actual renderer");
 	RuntimeLease lease;auto* layer=Metal4WindowSurfaceNativeAccess::Layer(*impl->surface);
 	Require(layer&&layer.device==lease.Device(),"Original ProjFX compiler belongs to another actual device");
+ // Only approved loading snapshots can initiate the independent base copy.
+ if(projectile&&ground)impl->particlesGPU.QueueLoadingAtlases(lease,std::move(projectile),std::move(ground));
 	// ProjFX stages belong to ProjectileDrawer, not the earlier ShadowHandler.
 	// Compile both real variants before publishing either source owner. Actual
 	// draw targets select their PSOs later, including after ShadowHandler reload.
@@ -3065,6 +3098,19 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   }else if(shadowFallback&&shadowFallback->attached){
    Require(!shadowEnabled,"Actual original pre-IBL shadow producer is missing");
    initialShadow=shadowFallback->images;
+   // A disabled shadow image can be shared by overlapping frame preparations.
+   // Retire its existing initial clear before resolving or encoding it again.
+   const auto priorClearInFlight=[sourceSubmission](const auto& backing){
+    if(!backing||backing->completed.load(std::memory_order_acquire))return false;
+    const auto producer=backing->encodedSubmission.load(std::memory_order_acquire);
+    return producer!=0&&producer!=sourceSubmission;
+   };
+   if(std::any_of(initialShadow.begin(),initialShadow.end(),priorClearInFlight)){
+    LOG("[NativeShadowFallback] retiring existing disabled-shadow clear before reuse");
+    lease.RetirePreviousSubmission();
+    Require(std::none_of(initialShadow.begin(),initialShadow.end(),priorClearInFlight),
+     "Previous original disabled-shadow clear did not retire");
+   }
    for(const auto& backing:initialShadow)Require(backing&&(backing->operation==NativeShadowTextureOperation::InitialClear||backing->completed.load()),
     "Native disabled-shadow target has an unexecuted original draw producer");
    impl->shadowDepth=NativeShadowTextureImage(*initialShadow[0]);sampledShadowColor=shadowColorView(*initialShadow[1]);

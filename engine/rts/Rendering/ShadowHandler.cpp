@@ -12,6 +12,7 @@
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "Rendering/Backend/NativeShadowTextureSource.h"
 #include "Rendering/Metal4/Metal4SceneBridge.h"
+#include "Rendering/Textures/Bitmap.h"
 #endif
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -174,8 +175,46 @@ void CShadowHandler::Update()
 
 void CShadowHandler::SaveShadowMapTextures() const
 {
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	auto& source = rendering::OriginalNativeShadowTextures();
+	if (!nativeTextureOwner || !source.Attached()) {
+		LOG_L(L_WARNING, "[MetalShadowDump] No active Metal shadow maps");
+		return;
+	}
+	const auto dump = [&](uint32_t name, const char* label) {
+		try {
+			const auto image = source.Image(name);
+			// Drain submitted work only on this explicit debug command, and
+			// only for an already encoded version. Never wait on a source
+			// capture that has not reached encoding.
+			if (!image->completed.load(std::memory_order_acquire) &&
+				image->encodedSubmission.load(std::memory_order_acquire))
+				rendering::scene::FinishPendingFrame();
+			if (!image->completed.load(std::memory_order_acquire)) {
+				LOG_L(L_WARNING, "[MetalShadowDump] %s producer not completed (frame=%llu version=%llu); no export",
+					label, (unsigned long long)image->sourceDrawFrame, (unsigned long long)image->contentVersion);
+				return;
+			}
+			const auto pixels = rendering::metal4::ReadCompletedNativeShadowRGBA(*image);
+			const auto file = fmt::format("sm{}_{}.png", label, globalRendering->drawFrame);
+			const CBitmap bitmap(pixels.data(), image->request.size, image->request.size);
+			if (!bitmap.Save(file, true)) {
+				LOG_L(L_WARNING, "[MetalShadowDump] Cannot write %s", file.c_str());
+				return;
+			}
+			LOG("[MetalShadowDump] Saved %s from frame=%llu version=%llu submission=%llu",
+				file.c_str(), (unsigned long long)image->sourceDrawFrame, (unsigned long long)image->contentVersion,
+				(unsigned long long)image->encodedSubmission.load());
+		} catch (const std::exception& e) {
+			LOG_L(L_WARNING, "[MetalShadowDump] %s unavailable: %s", label, e.what());
+		}
+	};
+	dump(shadowDepthTexture, "Depth");
+	dump(shadowColorTexture, "Color");
+#else
 	glSaveTexture(shadowDepthTexture, fmt::format("smDepth_{}.png", globalRendering->drawFrame).c_str());
 	glSaveTexture(shadowColorTexture, fmt::format("smColor_{}.png", globalRendering->drawFrame).c_str());
+#endif
 }
 
 void CShadowHandler::DrawFrustumDebug() const

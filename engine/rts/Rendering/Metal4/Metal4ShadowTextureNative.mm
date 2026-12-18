@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4ShadowTextureNative.h"
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <vector>
 
 // Keep the C++ physical owner in the lease's existing completion/poison graph.
@@ -109,6 +111,63 @@ id<MTLTexture> NativeShadowTextureImage(const NativeShadowTextureBacking& backin
 	auto resource=std::dynamic_pointer_cast<const Resource>(backing.resource);
 	Require(resource&&resource->texture&&resource->request.kind==backing.request.kind&&resource->request.size==backing.request.size&&resource->request.originalFormat==backing.request.originalFormat,
 		"Original shadow backing has no matching real native resource");return resource->texture;
+}
+std::vector<uint8_t> ReadCompletedNativeShadowRGBA(const NativeShadowTextureBacking& backing)
+{
+	// Caller retains this exact backing throughout. Its production retired
+	// on the Metal 4 queue before the readback on this temporary blit queue.
+	Require([NSThread isMainThread] && backing.completed.load(std::memory_order_acquire),
+		"Cannot read an unfinished Metal shadow map");
+	@autoreleasepool {
+		auto src = NativeShadowTextureImage(backing);
+		const auto format = src.pixelFormat;
+		const bool u16 = format == MTLPixelFormatDepth16Unorm;
+		const bool f32 = format == MTLPixelFormatDepth32Float;
+		const bool r8 = format == MTLPixelFormatR8Unorm;
+		const bool rgba = format == MTLPixelFormatRGBA8Unorm;
+		Require((u16 || f32 || r8 || rgba) && src.textureType == MTLTextureType2D && src.sampleCount == 1,
+			"Unsupported Metal shadow export format");
+		const size_t width = src.width, height = src.height;
+		const size_t bytesPerPixel = u16 ? 2 : r8 ? 1 : 4;
+		const size_t pitch = (width * bytesPerPixel + 255) & ~size_t(255);
+		auto buffer = [src.device newBufferWithLength:pitch * height options:MTLResourceStorageModeShared];
+		auto queue = [src.device newCommandQueue];
+		auto command = [queue commandBuffer];
+		auto copy = [command blitCommandEncoder];
+		Require(buffer && copy, "Cannot allocate Metal shadow readback");
+		[copy copyFromTexture:src sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
+			sourceSize:MTLSizeMake(width, height, 1) toBuffer:buffer destinationOffset:0
+			destinationBytesPerRow:pitch destinationBytesPerImage:pitch * height];
+		[copy endEncoding];
+		[command commit];
+		[command waitUntilCompleted];
+		Require(command.status == MTLCommandBufferStatusCompleted, "Metal shadow readback copy failed");
+		const auto* raw = static_cast<const uint8_t*>(buffer.contents);
+		std::vector<uint8_t> pixels(width * height * 4);
+		for (size_t y = 0; y < height; ++y) {
+			for (size_t x = 0; x < width; ++x) {
+				const auto* in = raw + y * pitch + x * bytesPerPixel;
+				auto* out = pixels.data() + (y * width + x) * 4;
+				if (rgba) {
+					std::memcpy(out, in, 3);
+				} else {
+					uint8_t gray = in[0];
+					if (u16) {
+						uint16_t depth;
+						std::memcpy(&depth, in, sizeof(depth));
+						gray = uint8_t((unsigned(depth) + 128) / 257);
+					} else if (f32) {
+						float depth;
+						std::memcpy(&depth, in, sizeof(depth));
+						gray = std::isfinite(depth) ? uint8_t(std::lround(std::clamp(depth, 0.f, 1.f) * 255.f)) : 0;
+					}
+					out[0] = out[1] = out[2] = gray;
+				}
+				out[3] = 255;
+			}
+		}
+		return pixels;
+	}
 }
 NativeShadowDepthStorage QueryNativeShadowDepthStorage(const NativeShadowTextureBacking& backing)
 {

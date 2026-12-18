@@ -18,7 +18,7 @@ export function mergeSpringDefaults(settings: Map<string, string>, defaults: Rec
     // Distribution defaults win over cached remote defaults, but never over a saved
     // springsettings.cfg value. MSAALevel=0 means the engine's default 4x, not off.
     const missingDefaults = platform === "darwin"
-        ? { ...defaults, XResolution: 0, YResolution: 0, XResolutionWindowed: 0, YResolutionWindowed: 0, Fullscreen: 1, MSAA: 0, MSAALevel: -1, VSync: 0, VSyncGame: 0, VSyncGameFraction: 1, ...(isFreshNativeConfig ? { NativeInitialGraphicsPreset: "ultra" } : {}) }
+        ? { ...defaults, XResolution: 0, YResolution: 0, XResolutionWindowed: 0, YResolutionWindowed: 0, Fullscreen: 1, MSAA: 0, MSAALevel: -1, VSync: 0, VSyncGame: 0, VSyncGameFraction: 1, bar_font: "Poppins-Medium.otf", ...(isFreshNativeConfig ? { NativeInitialGraphicsPreset: "ultra" } : {}) }
         : defaults;
     let changed = false;
     for (const [key, value] of Object.entries(missingDefaults)) {

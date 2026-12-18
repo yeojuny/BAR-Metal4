@@ -41,6 +41,7 @@ private:
 class ModelDepthGPU {
 public:
 	ModelDepthGPU();~ModelDepthGPU();
+	void StartLibraryPrewarm(RuntimeLease&);
 	void Initialize(RuntimeLease&,id<MTLLibrary> actualWorldLibrary,bool validation,double& shaderMilliseconds);
 	std::unique_ptr<PreparedModelDepth> Prepare(RuntimeLease&,std::uint64_t sourceDrawFrame,const WorldCamera&,
 		std::uint32_t renderWidth,std::uint32_t renderHeight,std::uint32_t logicalWidth,std::uint32_t logicalHeight,

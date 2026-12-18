@@ -19,6 +19,41 @@
 #include <optional>
 #include <tuple>
 #include <utility>
+#include <mutex>
+#include "Rendering/Textures/Bitmap.h"
+#include "fmt/format.h"
+
+namespace rendering {
+namespace {
+struct DecalDumpRequest { uint64_t generation; std::string extension; };
+std::atomic<bool> pendingDecalDump{false};
+std::mutex decalDumpMutex;
+std::optional<DecalDumpRequest> decalDump;
+}
+void RequestNativeGroundDecalAtlasDump(uint64_t generation,const std::string& extension)
+{
+	std::lock_guard lock(decalDumpMutex);
+	if (decalDump) {
+		LOG_L(L_WARNING, "[TextureAtlas] A Metal decal atlas export is already queued");
+		return;
+	}
+	decalDump=DecalDumpRequest{generation,extension};
+	pendingDecalDump.store(true,std::memory_order_release);
+}
+static std::optional<DecalDumpRequest> TakeNativeGroundDecalAtlasDump()
+{
+	if (!pendingDecalDump.load(std::memory_order_acquire)) return {};
+	std::lock_guard lock(decalDumpMutex);
+	pendingDecalDump.store(false,std::memory_order_release);
+	return std::exchange(decalDump,std::nullopt);
+}
+void CancelNativeGroundDecalAtlasDump()
+{
+	if (TakeNativeGroundDecalAtlasDump()) {
+		LOG_L(L_WARNING,"[TextureAtlas] Metal decal atlas export cancelled: no matching draw available");
+	}
+}
+}
 
 #include "Metal4CPURecoveryCensus.h"
 namespace rendering::metal4 {
@@ -164,6 +199,13 @@ struct PreparedGroundDecal::Impl {
     bool usedIndexedDraw=false;
 	bool probeG01=false;
 	unsigned probeReasonG01=0;
+	struct DumpPlane {
+		uint32_t page,level,width,height;
+		size_t pitch;
+		__strong id<MTLBuffer> buffer;
+	};
+	std::string dumpExtension;
+	std::vector<DumpPlane> dumpPlanes;
 	std::vector<AtlasPassDraw> atlasDraws;
 	bool dependenciesEncoded=false,encoded=false;
 };
@@ -186,6 +228,21 @@ void PreparedGroundDecal::EncodeDependencies(id<MTL4CommandBuffer> command)
 		[e setArgumentTable:d.arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];[e drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6];
 	}
 	if(e){[e barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];[e endEncoding];}
+	if (!impl->dumpPlanes.empty()) {
+		auto copy=[command computeCommandEncoder];
+		if (!copy) {
+			LOG_L(L_WARNING,"[TextureAtlas] Cannot encode Metal decal atlas readback");
+			impl->dumpPlanes.clear();
+		} else {
+			copy.label=@"Metal decal atlas dump";
+			[copy barrierAfterQueueStages:MTLStageFragment beforeStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+			for (const auto& plane:impl->dumpPlanes)
+				[copy copyFromTexture:impl->atlas->texture sourceSlice:plane.page sourceLevel:plane.level
+					sourceOrigin:MTLOriginMake(0,0,0) sourceSize:MTLSizeMake(plane.width,plane.height,1)
+					toBuffer:plane.buffer destinationOffset:0 destinationBytesPerRow:plane.pitch destinationBytesPerImage:0];
+			[copy endEncoding];
+		}
+	}
 	impl->dependenciesEncoded=true;
 }
 void PreparedGroundDecal::EncodeWorldPositions(id<MTL4CommandBuffer> command)
@@ -284,6 +341,27 @@ void PreparedGroundDecal::DidComplete()
 {
     Require(impl->dependenciesEncoded&&impl->encoded,"Original ground decal cannot retire unencoded resources");
     impl->atlas->ready=true;
+	for (const auto& plane:impl->dumpPlanes) {
+		try {
+			const size_t row=size_t(plane.width)*4;
+			CBitmap bitmap;
+			bitmap.Alloc(plane.width,plane.height);
+			const auto* data=static_cast<const uint8_t*>(plane.buffer.contents);
+			for (size_t y=0;y<plane.height;++y)
+				std::memcpy(bitmap.GetRawMem()+y*row,data+y*plane.pitch,row);
+			const auto file=impl->atlas->source->pages>1
+				? fmt::format("Decals_{}_{}.{}",plane.page,plane.level,impl->dumpExtension)
+				: fmt::format("Decals_{}.{}",plane.level,impl->dumpExtension);
+			if (bitmap.Save(file,false)) {
+				LOG("[TextureAtlas] Wrote native atlas %s (%ux%u) generation=%llu",file.c_str(),plane.width,plane.height,
+					static_cast<unsigned long long>(impl->atlas->source->generation));
+			} else {
+				LOG_L(L_WARNING,"[TextureAtlas] Could not write %s",file.c_str());
+			}
+		} catch (const std::exception& e) {
+			LOG_L(L_WARNING,"[TextureAtlas] Metal decal atlas export failed: %s",e.what());
+		}
+	}
     if (!impl->coverageCounters) return;
 
     const auto& frame=*impl->frame;
@@ -439,7 +517,7 @@ struct GroundDecalGPU::Impl {
 };
 GroundDecalGPU::GroundDecalGPU():impl(std::make_unique<Impl>()){}
 GroundDecalGPU::~GroundDecalGPU()=default;
-void GroundDecalGPU::ClearResources(){impl->atlas.reset();impl->instances.reset();for(auto& slot:impl->r8Slots)slot={};impl->r8PoolBytes=0;impl->fixedIndices=nil;}
+void GroundDecalGPU::ClearResources(){CancelNativeGroundDecalAtlasDump();impl->atlas.reset();impl->instances.reset();for(auto& slot:impl->r8Slots)slot={};impl->r8PoolBytes=0;impl->fixedIndices=nil;}
 void GroundDecalGPU::Initialize(RuntimeLease& l,MTLPixelFormat color,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,uint32_t samples,bool validation,double& milliseconds)
 {
  Require(samples&&samples<=32&&(samples&(samples-1))==0&&[l.Device() supportsTextureSampleCount:samples],"Original ground decal initialization sample count invalid");
@@ -499,6 +577,30 @@ std::unique_ptr<PreparedGroundDecal> GroundDecalGPU::Prepare(RuntimeLease& l,std
 	if(!p->atlas->ready){p->atlasPipeline=impl->Pipeline(l,MTLPixelFormatRGBA8Unorm,MTLPixelFormatInvalid,MTLPixelFormatInvalid,true,false,1,validation,milliseconds);l.Retain(p->atlasPipeline);
 		for(size_t i=0;i<p->atlas->draws.size();++i){const auto& draw=p->atlas->draws[i];const auto& src=*p->atlas->source->sources[draw.source];AtlasUniforms u{draw.sourceClamp,{src.flipV,0,0,0}};
 			auto b=Buffer(l,&u,sizeof(u),"Original decal atlas source clamp");auto args=Arguments(l,2,1,1);[args setAddress:p->atlas->vertices.gpuAddress+i*6*sizeof(NativeGroundDecalAtlasVertex) atIndex:0];[args setAddress:b.gpuAddress atIndex:1];[args setTexture:p->atlas->inputs[draw.source].gpuResourceID atIndex:0];[args setSamplerState:impl->samplers[2].gpuResourceID atIndex:0];p->atlasDraws.push_back({draw.page,draw.level,args});}
+	}
+	if (const auto dump=TakeNativeGroundDecalAtlasDump()) {
+		if (dump->generation!=p->atlas->source->generation) {
+			LOG_L(L_WARNING,"[TextureAtlas] Metal decal atlas changed before export; retry the command");
+		} else {
+			p->dumpExtension=dump->extension;
+			const auto& source=*p->atlas->source;
+			bool allocated=true;
+			for (uint32_t page=0;allocated&&page<source.pages;++page) {
+				for (uint32_t level=0;level<source.levels;++level) {
+					const uint32_t width=std::max(1u,source.width>>level),height=std::max(1u,source.height>>level);
+					const size_t pitch=(size_t(width)*4+255)&~size_t(255);
+					auto buffer=[l.Device() newBufferWithLength:pitch*height options:MTLResourceStorageModeShared];
+					if (!buffer) {allocated=false;break;}
+					p->dumpPlanes.push_back({page,level,width,height,pitch,buffer});
+				}
+			}
+			if (!allocated) {
+				LOG_L(L_WARNING,"[TextureAtlas] Cannot allocate Metal decal atlas readback");
+				p->dumpPlanes.clear();
+			} else {
+				for (const auto& plane:p->dumpPlanes) l.AddAllocation(plane.buffer);
+			}
+		}
 	}
 	const bool trimTracks=TrimExpiredTrackPrefix(frame->sampleCount);
 	const bool matchingUpload=impl->instances&&impl->instances->source==frame->instances;

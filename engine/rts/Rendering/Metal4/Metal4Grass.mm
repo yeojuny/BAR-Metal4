@@ -5,6 +5,7 @@
 #include "System/Log/ILog.h"
 #include "GrassBendShortlist.h"
 #include <cstdlib>
+#include <dispatch/dispatch.h>
 #include "Metal4GrassBoundaryPolicyS01.h"
 #include "Metal4TerrainOwnerRoster.h"
 #include "Metal4InterventionMath.h"
@@ -301,19 +302,63 @@ struct GrassGPU::Impl {
 	id<MTLBuffer> Buffer(RuntimeLease& lease,const NativeBufferSnapshotRef& source){
 		auto& b=buffers[source.get()];if(b.source.expired()||b.buffer==nil){b.buffer=Upload(lease,source->bytes.data(),source->bytes.size());b.source=source;}else lease.AddAllocation(b.buffer);return b.buffer;
 	}
+	static MTL4LibraryDescriptor* LibraryDescriptor(unsigned variant){
+		auto d=[MTL4LibraryDescriptor new];d.source=String(GrassShaderSource(variant));d.name=@"Original31657 indexed Grass";auto o=[MTLCompileOptions new];o.mathMode=MTLMathModeSafe;o.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(o);d.options=o;return d;
+	}
+	static MTL4RenderPipelineDescriptor* PipelineDescriptor(id<MTLLibrary> library,MTLPixelFormat color,bool validation,const ScreenBlendState& blend,const std::array<bool,4>& mask,unsigned samples,bool coverage){
+		auto d=[MTL4RenderPipelineDescriptor new];auto vs=[MTL4LibraryFunctionDescriptor new],fs=[MTL4LibraryFunctionDescriptor new];vs.library=fs.library=library;vs.name=@"GrassVertex";fs.name=@"GrassFragment";d.vertexFunctionDescriptor=vs;d.fragmentFunctionDescriptor=fs;d.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;d.rasterSampleCount=samples;d.alphaToCoverageState=coverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
+		auto a=d.colorAttachments[0];a.pixelFormat=color;a.blendingState=blend.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;a.sourceRGBBlendFactor=effectstate::Factor(blend.sourceColor);a.destinationRGBBlendFactor=effectstate::Factor(blend.destinationColor);a.sourceAlphaBlendFactor=effectstate::Factor(blend.sourceAlpha);a.destinationAlphaBlendFactor=effectstate::Factor(blend.destinationAlpha);a.rgbBlendOperation=Equation(blend.colorEquation);a.alphaBlendOperation=Equation(blend.alphaEquation);a.writeMask=MTLColorWriteMask((mask[0]?MTLColorWriteMaskRed:0)|(mask[1]?MTLColorWriteMaskGreen:0)|(mask[2]?MTLColorWriteMaskBlue:0)|(mask[3]?MTLColorWriteMaskAlpha:0));
+		auto o=[MTL4PipelineOptions new];o.shaderValidation=ShaderValidationMode(validation);d.options=o;return d;
+	}
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,MTLPixelFormat color,unsigned variant,bool validation,const ScreenBlendState& blend,const std::array<bool,4>& mask,double& ms,unsigned samples,bool coverage){
 		const Key key{unsigned(color),variant,validation,Bits(blend,mask),lease.SampleShadingKey(samples),coverage};if(auto found=pipelines.find(key);found!=pipelines.end())return found->second;
 		const auto start=Clock::now();NSError* error=nil;auto& library=libraries[variant];
-		if(library==nil){auto d=[MTL4LibraryDescriptor new];d.source=String(GrassShaderSource(variant));d.name=@"Original31657 indexed Grass";auto o=[MTLCompileOptions new];o.mathMode=MTLMathModeSafe;o.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;ConfigureInterventionColorMath(o);d.options=o;library=lease.NewLibrary(d,&error);Require(library!=nil,"Cannot compile original Grass native source: "+Error(error));}
-		auto d=[MTL4RenderPipelineDescriptor new];auto vs=[MTL4LibraryFunctionDescriptor new],fs=[MTL4LibraryFunctionDescriptor new];vs.library=fs.library=library;vs.name=@"GrassVertex";fs.name=@"GrassFragment";d.vertexFunctionDescriptor=vs;d.fragmentFunctionDescriptor=fs;d.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;d.rasterSampleCount=samples;d.alphaToCoverageState=coverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
-		auto a=d.colorAttachments[0];a.pixelFormat=color;a.blendingState=blend.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;a.sourceRGBBlendFactor=effectstate::Factor(blend.sourceColor);a.destinationRGBBlendFactor=effectstate::Factor(blend.destinationColor);a.sourceAlphaBlendFactor=effectstate::Factor(blend.sourceAlpha);a.destinationAlphaBlendFactor=effectstate::Factor(blend.destinationAlpha);a.rgbBlendOperation=Equation(blend.colorEquation);a.alphaBlendOperation=Equation(blend.alphaEquation);a.writeMask=MTLColorWriteMask((mask[0]?MTLColorWriteMaskRed:0)|(mask[1]?MTLColorWriteMaskGreen:0)|(mask[2]?MTLColorWriteMaskBlue:0)|(mask[3]?MTLColorWriteMaskAlpha:0));
-		auto o=[MTL4PipelineOptions new];o.shaderValidation=ShaderValidationMode(validation);d.options=o;auto p=lease.NewRenderPipeline(d,&error);Require(p!=nil,"Cannot compile actual original Grass pipeline: "+Error(error));pipelines.emplace(key,p);ms+=Milliseconds(start);return p;
+		if(library==nil){auto d=LibraryDescriptor(variant);library=lease.NewLibrary(d,&error);Require(library!=nil,"Cannot compile original Grass native source: "+Error(error));}
+		auto d=PipelineDescriptor(library,color,validation,blend,mask,samples,coverage);auto p=lease.NewRenderPipeline(d,&error);Require(p!=nil,"Cannot compile actual original Grass pipeline: "+Error(error));pipelines.emplace(key,p);ms+=Milliseconds(start);return p;
 	}
 };
 GrassGPU::GrassGPU():impl(std::make_unique<Impl>()){}
 GrassGPU::~GrassGPU(){SetNativeGrassConsumerAvailable(false);}
 void GrassGPU::Initialize(RuntimeLease& lease,MTLPixelFormat color,bool validation,double& ms,unsigned samples){
-	ScreenBlendState blend;for(unsigned variant=0;variant<4;++variant)impl->Pipeline(lease,color,variant,validation,blend,{true,true,true,true},ms,samples,false);SetNativeGrassConsumerAvailable(true);
+	ScreenBlendState blend; const std::array<bool,4> mask{true,true,true,true};
+	if (!impl->libraries.empty() || !impl->pipelines.empty() || lease.SampleShadingEnabled(samples) || lease.Device().maximumConcurrentCompilationTaskCount < 4) {
+		for(unsigned v=0;v<4;++v)impl->Pipeline(lease,color,v,validation,blend,mask,ms,samples,false);
+	} else {
+		const auto start=Clock::now();
+		auto compiler=lease.Compiler();
+		struct Result { MTL4LibraryDescriptor* descriptor; id<MTLLibrary> library; id<MTLRenderPipelineState> pipeline; NSError* error; };
+		std::array<Result,4> results{};
+		auto group=dispatch_group_create();
+		NSMutableArray<id<MTL4CompilerTask>>* tasks=[NSMutableArray arrayWithCapacity:4];
+		for(unsigned v=0;v<4;++v) {
+			auto* slot=&results[v]; slot->descriptor=Impl::LibraryDescriptor(v);
+			dispatch_group_enter(group);
+			auto task=[compiler newLibraryWithDescriptor:slot->descriptor completionHandler:^(id<MTLLibrary> library,NSError* error){
+				slot->library=library; slot->error=error; dispatch_group_leave(group);
+			}];
+			if(task)[tasks addObject:task];
+		}
+		dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+		for(const auto& slot:results)Require(slot.library!=nil,"Cannot compile original Grass native source: "+Error(slot.error));
+		[tasks removeAllObjects];
+		for(unsigned v=0;v<4;++v) {
+			auto* slot=&results[v]; auto descriptor=Impl::PipelineDescriptor(slot->library,color,validation,blend,mask,samples,false);
+			dispatch_group_enter(group);
+			auto task=[compiler newRenderPipelineStateWithDescriptor:descriptor compilerTaskOptions:nil completionHandler:^(id<MTLRenderPipelineState> pipeline,NSError* error){
+				slot->pipeline=pipeline; slot->error=error; dispatch_group_leave(group);
+			}];
+			if(task)[tasks addObject:task];
+		}
+		dispatch_group_wait(group,DISPATCH_TIME_FOREVER);
+		for(const auto& slot:results)Require(slot.pipeline!=nil,"Cannot compile actual original Grass pipeline: "+Error(slot.error));
+		for(unsigned v=0;v<4;++v) {
+			auto& slot=results[v]; lease.RegisterShaderSource(slot.library,slot.descriptor);
+			impl->libraries.emplace(v,slot.library);
+			impl->pipelines.emplace(Impl::Key{unsigned(color),v,validation,Bits(blend,mask),lease.SampleShadingKey(samples),false},slot.pipeline);
+		}
+		const auto end=Clock::now(); ms+=Milliseconds(start,end);
+	}
+	SetNativeGrassConsumerAvailable(true);
 }
 void GrassGPU::ClearResources(){impl->buffers.clear();impl->zeroScaleIndices.clear();impl->compactBuffers.clear();impl->bendBounds.clear();}
 std::shared_ptr<PreparedGrass> GrassGPU::Prepare(RuntimeLease& lease,const NativeWorldDrawSelection167& selected,uint64_t sourceDrawFrame,const WorldCamera& view,unsigned width,unsigned height,unsigned logicalWidth,unsigned logicalHeight,const GrassSourceImageProviderS01& images,MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,bool validation,double& ms,unsigned samples){

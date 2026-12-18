@@ -396,7 +396,8 @@ void CModelLoader::DrainPreloadFutures(uint32_t numAllowed)
 	while (preloadFutures.size() > numAllowed) {
 		//drain queue until there are <= numAllowed items there
 		std::erase_if(preloadFutures, erasePredicate);
-		spring_sleep(spring_msecs(100));
+		if (preloadFutures.size() > numAllowed)
+			spring_sleep(spring_msecs(100));
 	}
 }
 

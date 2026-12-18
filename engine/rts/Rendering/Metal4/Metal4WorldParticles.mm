@@ -22,6 +22,9 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #ifdef RECOIL_METAL4_LIVE_SCENE
 #include "System/Log/ILog.h"
 #include <atomic>
@@ -174,24 +177,92 @@ id<MTLRenderPipelineState> NanoPipeline(RuntimeLease& lease,id<MTLLibrary> libra
 	auto options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);d.options=options;NSError* error=nil;
 	auto pipeline=lease.NewRenderPipeline(d,&error);Require(pipeline!=nil,"Cannot compile original nano Metal4 pipeline: "+Error(error));return pipeline;
 }
-std::shared_ptr<Atlas> Upload(RuntimeLease& lease,std::shared_ptr<const NativeWorldParticleAtlas> owner)
+// Owns only a fresh texture and immutable packed source; no lease, queue,
+ // renderer cache, existing resource or completion owner may enter this leaf.
+std::shared_ptr<Atlas> Upload(id<MTLDevice> device,NSUInteger maximum,const Runtime* runtime,
+ std::shared_ptr<const NativeWorldParticleAtlas> owner)
 {
 	Require(owner&&!owner->pages.empty()&&owner->pages.size()<=16,"Original particle atlas exceeds its original 16-page allocator contract");
 	Require(owner->pages.front().size()==1,"Original particle packed atlas requires exactly one CPU base level");
-	const auto& base=owner->pages.front().front();const auto maximum=lease.Capabilities().maxTextureDimension2D;
+	const auto& base=owner->pages.front().front();
 	Require(base.width&&base.height&&base.width<=maximum&&base.height<=maximum,"Original particle packed atlas exceeds actual device extent");
 	uint32_t levels=1;for(uint32_t side=std::max(base.width,base.height);side>1;side>>=1)++levels;
 	Require(owner->requestedMipLevels>=1&&owner->requestedMipLevels<=levels,"Original particle requested mip count exceeds image extent");
 	for(const auto& page:owner->pages) Require(page.size()==1&&page.front().width==base.width&&page.front().height==base.height&&page.front().rgba.size()==size_t(base.width)*base.height*4,"Original particle packed page extent/bytes mismatch");
 	auto d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm width:base.width height:base.height mipmapped:owner->generateMipmaps];
 	d.textureType=MTLTextureType2DArray;d.arrayLength=owner->pages.size();d.mipmapLevelCount=owner->requestedMipLevels;d.storageMode=MTLStorageModeShared;d.usage=MTLTextureUsageShaderRead|MTLTextureUsagePixelFormatView;
-	auto texture=[lease.Device() newTextureWithDescriptor:d];Require(texture!=nil,"Cannot allocate exact original packed particle atlas");texture.label=String(owner->sourceName);
+	auto texture=[device newTextureWithDescriptor:d];Require(texture!=nil,"Cannot allocate exact original packed particle atlas");texture.label=String(owner->sourceName);
 	for(size_t page=0;page<owner->pages.size();++page) [texture replaceRegion:MTLRegionMake2D(0,0,base.width,base.height) mipmapLevel:0 slice:page withBytes:owner->pages[page].front().rgba.data() bytesPerRow:size_t(base.width)*4 bytesPerImage:size_t(base.width)*base.height*4];
 	auto result=std::make_shared<Atlas>();result->owner=std::move(owner);result->texture=texture;result->initialized=!result->owner->generateMipmaps;
- result->runtime=lease.ContextIdentity();
+ result->runtime=runtime;
 	if(result->owner->pages.size()==1){result->image2D=[texture newTextureViewWithPixelFormat:texture.pixelFormat textureType:MTLTextureType2D levels:NSMakeRange(0,texture.mipmapLevelCount) slices:NSMakeRange(0,1)];Require(result->image2D!=nil,"Cannot expose the original single-page atlas as its actual2D view");}
 	return result;
 }
+constexpr uint64_t ParticleAtlasLoadingBudget=384ull*1024*1024;
+#if defined(RECOIL_METAL4_LIVE_SCENE)
+uint64_t AtlasLoadingBytes(const NativeWorldParticleAtlas& owner) noexcept
+{
+ uint64_t sum=0;
+ for(const auto& page:owner.pages) {
+  if(page.size()!=1||page.front().rgba.size()>ParticleAtlasLoadingBudget-sum)return 0;
+  sum+=page.front().rgba.size();
+ }
+ return sum;
+}
+#endif
+
+// Renderer-owned one-shot, two-slot loading mailbox. Each independent texture
+// is written by this worker alone; only the renderer lane can adopt it. No
+// GPU submit, residency edit, renderer callback, existing mip data or owner
+// publication is moved. Worker shutdown joins before state destruction.
+class ParticleAtlasLoadingUpload {
+ enum class Phase : unsigned { Queued, Copying, Ready, Failed, Abandoned };
+ struct Entry {
+  std::weak_ptr<const NativeWorldParticleAtlas> owner;
+  std::atomic<Phase> phase{Phase::Queued};
+  std::shared_ptr<Atlas> image;
+ };
+ std::array<Entry,2> entries;
+ std::thread copy;
+public:
+ ~ParticleAtlasLoadingUpload() {
+  for(auto& e:entries)e.phase.exchange(Phase::Abandoned,std::memory_order_acq_rel);
+  if(copy.joinable())copy.join();
+ }
+ void Start(RuntimeLease& lease,std::array<std::shared_ptr<const NativeWorldParticleAtlas>,2> inputs) {
+  const auto* runtime=lease.ContextIdentity();
+  const auto maximum=lease.Capabilities().maxTextureDimension2D;
+  __strong id<MTLDevice> device=lease.Device();
+  for(size_t i=0;i<inputs.size();++i)entries[i].owner=inputs[i];
+  copy=std::thread([this,runtime,maximum,device,inputs=std::move(inputs)]() mutable {
+   for(size_t i=0;i<inputs.size();++i)@autoreleasepool {
+    auto& entry=entries[i];
+    auto expected=Phase::Queued;
+    if(!entry.phase.compare_exchange_strong(expected,Phase::Copying,std::memory_order_acq_rel))continue;
+    try {entry.image=Upload(device,maximum,runtime,std::move(inputs[i]));}catch(...) {}
+    const auto done=entry.image?Phase::Ready:Phase::Failed;
+    expected=Phase::Copying;
+    // If the renderer has reached first use, it takes the cold path without
+    // waiting; release the speculative image here instead of pinning two.
+    if(!entry.phase.compare_exchange_strong(expected,done,std::memory_order_release,std::memory_order_relaxed))entry.image.reset();
+   }
+  });
+ }
+ std::shared_ptr<Atlas> Take(RuntimeLease& lease,const std::shared_ptr<const NativeWorldParticleAtlas>& owner) {
+  for(auto& entry:entries) {
+   const auto expected=entry.owner.lock();
+   if(expected.get()!=owner.get()||expected.owner_before(owner)||owner.owner_before(expected))continue;
+   // A single bounded exchange, never a join/poll/mutex on the live path.
+   const auto state=entry.phase.exchange(Phase::Abandoned,std::memory_order_acq_rel);
+   std::shared_ptr<Atlas> image;
+   if(state==Phase::Ready)image=std::move(entry.image);
+   if(image&&(image->owner!=owner||image->runtime!=lease.ContextIdentity()||image->texture.device!=lease.Device()))image.reset();
+   return image;
+  }
+  return {};
+ }
+};
+
 // A drawable attachment may be IOSurface-backed. Sampled inputs below must
 // additionally be standalone, so a different wrapper cannot alias its storage.
 bool ParticleRoot218(id<MTLTexture> __unsafe_unretained texture)
@@ -384,13 +455,16 @@ struct WorldParticlesGPU::Impl {
 	std::unordered_map<const NativeWorldParticleAtlas*,std::shared_ptr<Atlas>> atlases;
  // Prior request owner only for the existing unretired/same-submission checks.
  std::shared_ptr<ParticleAtlasPreparationJournal> lastAtlasPreparation;
+ std::unique_ptr<ParticleAtlasLoadingUpload> loadingAtlases;
 	std::shared_ptr<Atlas> GetAtlas(RuntimeLease& lease,std::shared_ptr<const NativeWorldParticleAtlas> owner){
 		Require(owner!=nullptr,"Original atlas cache lost its immutable publication");
 		// Evict only versions no source object/frame retains. Prepared owners and
 		// the actual runtime lease still keep any retired version's GPU storage.
 		for(auto it=atlases.begin();it!=atlases.end();)if(it->second->owner.use_count()==1&&!it->second->encodedSubmission)it=atlases.erase(it);else ++it;
 		const auto found=atlases.find(owner.get());
-		auto cached=found==atlases.end()?Upload(lease,owner):found->second;
+		auto cached=found==atlases.end()?std::shared_ptr<Atlas>{}:found->second;
+		if(!cached&&loadingAtlases)cached=loadingAtlases->Take(lease,owner);
+		if(!cached)cached=Upload(lease.Device(),lease.Capabilities().maxTextureDimension2D,lease.ContextIdentity(),owner);
 		if(found==atlases.end())atlases.emplace(owner.get(),cached);
 		if(!cached->initialized&&cached->encodedSubmission&&lease.PreparingWhilePending())lease.RetirePreviousSubmission();
 		Require(cached->texture.device==lease.Device(),"Original atlas cache belongs to another actual device");
@@ -421,8 +495,35 @@ struct WorldParticlesGPU::Impl {
 };
 WorldParticlesGPU::WorldParticlesGPU():impl(std::make_unique<Impl>()){}
 WorldParticlesGPU::~WorldParticlesGPU(){if(impl->luaPipeline!=nil)SetNativeLuaNanoConsumerAvailable(false);if(impl->enginePipeline!=nil)SetNativeEngineNanoConsumerAvailable(false);}
+void WorldParticlesGPU::QueueLoadingAtlases(RuntimeLease& lease,
+ std::shared_ptr<const NativeWorldParticleAtlas> projectile,std::shared_ptr<const NativeWorldParticleAtlas> ground) noexcept
+{
+#if defined(RECOIL_METAL4_LIVE_SCENE)
+ // Only the original, synchronous loading initialization reaches this entry.
+ // No second speculative copy or extra thread on reload before cache reset.
+ if(impl->loadingAtlases||!projectile||!ground||projectile==ground||
+    projectile->sourceName!="ExplosFXAtlas"||ground->sourceName!="GroundFXAtlas"||
+    impl->atlases.contains(projectile.get())||impl->atlases.contains(ground.get())||
+    !lease.Capabilities().unifiedMemory)return;
+ const auto a=AtlasLoadingBytes(*projectile),b=AtlasLoadingBytes(*ground);
+ if(!a||!b||a>ParticleAtlasLoadingBudget-b)return;
+ try {
+  auto pending=std::make_unique<ParticleAtlasLoadingUpload>();
+  pending->Start(lease,{std::move(projectile),std::move(ground)});
+  impl->loadingAtlases=std::move(pending);
+ } catch(...) {
+  // Pre-staging failures are performance-only. The original first consumer
+  // still runs the same Upload and mip generation path on its actual lease.
+ }
+#else
+ (void)lease;(void)projectile;(void)ground;
+#endif
+}
 void WorldParticlesGPU::ClearResources()
 {
+ // Teardown/cache reset is the only place that can join a warming worker.
+ // Stop unscheduled slots first; a running leaf owns only its fresh texture.
+ impl->loadingAtlases.reset();
 	// Preserve the actual initialized family across scene reload; the next
 	// original gadget Initialize must observe its already connected consumer.
 	for(const auto& [source,atlas]:impl->atlases)Require(!atlas->encodedSubmission||atlas->initialized,"Original atlas resources still have unretired work");

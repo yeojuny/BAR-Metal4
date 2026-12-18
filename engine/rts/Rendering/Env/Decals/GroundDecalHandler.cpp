@@ -763,7 +763,16 @@ void CGroundDecalHandler::ReloadTextures()
 void CGroundDecalHandler::DumpAtlasTextures(const std::string& fileExt)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	atlasTex->DumpTexture(fileExt);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	if (nativeRendering && (!GetDrawDecals() || !smfDrawer->UseAdvShading() || decals.empty())) {
+		LOG_L(L_WARNING, "[TextureAtlas] No active Metal ground decal draw available");
+		return;
+	}
+#endif
+	if (atlasTex)
+		atlasTex->DumpTexture(fileExt);
+	else
+		LOG_L(L_WARNING, "[TextureAtlas] No ground decal atlas available");
 }
 
 #ifdef RECOIL_METAL4_LIVE_SCENE
@@ -771,7 +780,10 @@ std::shared_ptr<const rendering::NativeGroundDecalFrame> CGroundDecalHandler::Ca
 {
 	if (!nativeRendering || !rendering::NativeGroundDecalReady())
 		throw content_error("Original ground decal native capture has no paired consumer");
-	if (!GetDrawDecals() || !smfDrawer->UseAdvShading() || decals.empty()) return {};
+	if (!GetDrawDecals() || !smfDrawer->UseAdvShading() || decals.empty()) {
+		rendering::CancelNativeGroundDecalAtlasDump();
+		return {};
+	}
 	auto atlas = atlasTex->CaptureNativeAtlas();
 	if (!atlas) throw content_error("Original ground decal atlas allocation did not complete");
 	UpdateDecalsVisibility();

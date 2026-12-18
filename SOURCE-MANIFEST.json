@@ -1,5 +1,5 @@
 {
-  "version": "1.12.61",
+  "version": "1.12.62",
   "files": [
     {
       "path": ".gitattributes",
@@ -14,6 +14,10 @@
       "sha256": "425f7351f081386788c313aba8dff4e58844ff04c031dec1efcac352766033ba"
     },
     {
+      "path": "BUILD-1.12.62.md",
+      "sha256": "e634f211188eb3ed5d0ed6de9403e4c064013a6d12ee026d8d76ce2a17141b0a"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "3725353f14cdaf1995485841551206303cf9a5fc13cc63c414e0faf3bd38d61d"
     },
@@ -23,15 +27,19 @@
     },
     {
       "path": "README.md",
-      "sha256": "9a30a1f09209d44ed5cc633adba3801f8037d7d5e193513c229068ea6b872d2d"
+      "sha256": "db2fa16d85f44091bc81842965880d72fcc95866c30686ee25b4046f04e3c011"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
       "sha256": "1bf7686aa6f3838bc60fed0b2fc5eaac7c1cd5d7baeaa398e0fe9a781c7404e7"
     },
     {
+      "path": "RELEASE-NOTES-1.12.62.md",
+      "sha256": "113f665df1fc75525b4ef63282dfadf7464eab32c18394076a26d84e106371b8"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "f5a99c3ef7b65b1bfe5c95b6c0f2ce2201754c8167b86a05493129bb277e0c40"
+      "sha256": "ed2599e638f7c5378ca98c9a4bf498b117428b9722c8e33ff34004d25f3922da"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1311,7 +1319,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "be9b094d79240b8ae406f9e7e9ed5ad7a8633d01604b424c50af71323b758d1e"
+      "sha256": "7b6a1a4adc65105f17b336ba577c78e911836ad4d138143a9378cca54d3d1a09"
     },
     {
       "path": "distribution/install-release-content-delta.sh",
@@ -12511,7 +12519,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeGroundDecalData.h",
-      "sha256": "b40b560cb5c1e9ba5744ec77b1cfff4ce41ccbb7ab30f3d704f2936cd5371118"
+      "sha256": "a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeHealthBarsData.cpp",
@@ -13215,7 +13223,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeShadowTextureSource.h",
-      "sha256": "2f359edd414c98225fe6b6b8b10d00e01f03a075c2dedbb06298adb546ed4495"
+      "sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeSharedProgramPilot.h",
@@ -13967,7 +13975,7 @@
     },
     {
       "path": "engine/rts/Rendering/Env/Decals/GroundDecalHandler.cpp",
-      "sha256": "d9702d9ec3ef43d25c094bee9798c37fb6dfc0809308c4a7b9c3b981be2b2e1b"
+      "sha256": "929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29"
     },
     {
       "path": "engine/rts/Rendering/Env/Decals/GroundDecalHandler.h",
@@ -14575,7 +14583,7 @@
     },
     {
       "path": "engine/rts/Rendering/IconHandler.cpp",
-      "sha256": "896c5a35dd7f74d295a573fa5b1a5e803072086062e5fbfbe9bca3fe8b692f48"
+      "sha256": "e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96"
     },
     {
       "path": "engine/rts/Rendering/IconHandler.h",
@@ -14887,7 +14895,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4DeferredLights.mm",
-      "sha256": "07c5e0ef78ad2c8a9c042cef6fa574b7d74f543879ef974c2776e9e4493cf738"
+      "sha256": "bcc67be2126d774f7ec4937bcbff0a1201a54493d2f8d5c98f33be70facb2fff"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4DeferredResidencyOwners.inc",
@@ -15019,7 +15027,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Grass.mm",
-      "sha256": "e583d31c90b1e7d01d0d528a559510f0db87caa037453642d74b2d87bc745908"
+      "sha256": "a11a42ef4cb96b7a371b94e2b4646e21632b8f65445d060d18ec5180a4d5eb89"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4GrassBoundaryPolicyS01.h",
@@ -15031,7 +15039,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4GroundDecal.mm",
-      "sha256": "083e1a46d421b55a8f6ee5bc4eaebaa6b65df5b3b6144c6206607b88ff52c724"
+      "sha256": "6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4GroundDecalDepthMapping.h",
@@ -15179,11 +15187,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ModelDepthNative.h",
-      "sha256": "fc10284e656e67ea46b3d6a4924b74350e77952097494f9c5c51a8ef826ba5e7"
+      "sha256": "9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ModelDepthNative.mm",
-      "sha256": "9cbd02f5703a93fc8a1e47719bffb877cce2bbe14dab24668b0fa81d467366f0"
+      "sha256": "d279036a4d1e9c7498f7ff985a47a10c744d30721c8d0153e2c0185149b9843a"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ModelGeometry155.h",
@@ -15463,7 +15471,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SceneBridge.cpp",
-      "sha256": "73aadcbb1d6aeb34055081eac73b22fffb4ab525df72f903ce7c220282d0e150"
+      "sha256": "a545088d53996b52f8b0f3fe8d33fe5eefafcd377f35a219868e961dabbebacc"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SceneBridge.h",
@@ -15547,7 +15555,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorPreviewNative.mm",
-      "sha256": "6615bcac08a7f2d2f5fdb9bb4a915d00782d03e03dc481d3daa95c7aeda6bec6"
+      "sha256": "7f9b072fc9bacc8d30cde2ac72198151a038cddd2711c6e44a5b30c21177db36"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SepiaShaderSource.h",
@@ -15567,7 +15575,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ShadowTextureNative.mm",
-      "sha256": "50366a8f81599a6a014faba06cbeb70529c6e02658a6a630b39f4fe5d41dbb40"
+      "sha256": "a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SharedProgramPilot.h",
@@ -15583,7 +15591,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ShieldNative.mm",
-      "sha256": "e03488778624b93ac8b566f90d9b238638972e7af013ebd1028c5291eebec9ef"
+      "sha256": "8c890f0d6b6e82ed7e4ed125d826e55a283aee09cae94561154444aa56c92438"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SkyCubeDecode.h",
@@ -15667,7 +15675,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4TerrainSourceGPU.mm",
-      "sha256": "e2fcb1437cfa6a95cfa6194c582af09c482aa04faeeaf9bb9f10bc774869956b"
+      "sha256": "0254a82ef6d83524e65b5321d6b14a5fa46839207c50cfab638e1fe3a4349756"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4TerrainSquareSource.h",
@@ -15815,15 +15823,15 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldParticles.h",
-      "sha256": "55458ad6240b514f086b90f3a552eb8d2d1eead845b4b50f2e6a52e4416851e1"
+      "sha256": "2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldParticles.mm",
-      "sha256": "222167c70d6a275eb145845704150c78a2edec458a9c5ecf48f9713deef27816"
+      "sha256": "77240daca25b966cdd18d16899a65770096956fcbba1eed207e2d6c5beb32b00"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.h",
-      "sha256": "256034034c88454349ca4956362d49f86db31c685532c2546349a590ce4ea811"
+      "sha256": "213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.md",
@@ -15831,7 +15839,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm",
-      "sha256": "6ef7ac84cc400d38bbec41655b4f1ae5bfd0caf2867ab7a96c2850a53b849040"
+      "sha256": "36833461208a8c1bda8ce9bbc5814ad8ebc09051fe3e3024246ed0817eba03ed"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldShaderSource.h",
@@ -16271,7 +16279,7 @@
     },
     {
       "path": "engine/rts/Rendering/Models/IModelParser.cpp",
-      "sha256": "2edb5b6d5446021bdf34400808a84c95352bff8701269e99f68ad892288d21fb"
+      "sha256": "20592c07c5b1d7428fa4f90771ac928411b3f1fac80d6cbc7838dac333ea4242"
     },
     {
       "path": "engine/rts/Rendering/Models/IModelParser.h",
@@ -16419,7 +16427,7 @@
     },
     {
       "path": "engine/rts/Rendering/ShadowHandler.cpp",
-      "sha256": "f921f74b54ac7ed8685629611ace76df60af1a876a3527269af76d8c5618a8b8"
+      "sha256": "98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089"
     },
     {
       "path": "engine/rts/Rendering/ShadowHandler.h",
@@ -16443,7 +16451,7 @@
     },
     {
       "path": "engine/rts/Rendering/Textures/3DOTextureHandler.cpp",
-      "sha256": "03a10df3df6921e98c2b63f9d947d2e8cfa5b4001ea168c0b1e65e47a1f59ddb"
+      "sha256": "84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665"
     },
     {
       "path": "engine/rts/Rendering/Textures/3DOTextureHandler.h",
@@ -16563,7 +16571,7 @@
     },
     {
       "path": "engine/rts/Rendering/Textures/TextureAtlas.cpp",
-      "sha256": "3281be1e1820e5fbfab68ea51ae776f34c40a52a302887b62b04b804df84a732"
+      "sha256": "aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d"
     },
     {
       "path": "engine/rts/Rendering/Textures/TextureAtlas.h",
@@ -16595,7 +16603,7 @@
     },
     {
       "path": "engine/rts/Rendering/Textures/TextureRenderAtlas.cpp",
-      "sha256": "4b156cfec820f68e09e15fa9586d3d04af8bf8f6309c95b862dacadeb9553ce9"
+      "sha256": "1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573"
     },
     {
       "path": "engine/rts/Rendering/Textures/TextureRenderAtlas.h",
@@ -16655,7 +16663,7 @@
     },
     {
       "path": "engine/rts/Rendering/WorldFrameCapture.cpp",
-      "sha256": "010cafafab4697f733fbd03496379876efc4141dacb0c4f0dd288556cfd57ca8"
+      "sha256": "fc65ba10c06a967e1cd90b6a08ca2e9c20232bc94d01523caa0f5de77d8990a2"
     },
     {
       "path": "engine/rts/Rendering/WorldFrameCapture.h",
@@ -43287,7 +43295,7 @@
     },
     {
       "path": "lobby/src/main/game/springsettings.ts",
-      "sha256": "6c6ffe7923cd621c58209e9745f50b15ebcc0d9274c9b1e12f75f06da04167da"
+      "sha256": "d629dccbc419cd164ab8734d20938ffea61e577fa34ae3e492aea176bbcdd7b6"
     },
     {
       "path": "lobby/src/main/json/file-store.ts",
@@ -44987,7 +44995,7 @@
     },
     {
       "path": "lobby/tests/unit/main/chobby-display-settings.spec.ts",
-      "sha256": "b9e15d2b5b5726a07c57710fb5d7f5915d662fb8c96a7f473c0554187583c637"
+      "sha256": "478e26278838c0eb5155e87736e001b0e7a99abf55498045ac190e7aec18a14a"
     },
     {
       "path": "lobby/tests/unit/main/config-service.spec.ts",

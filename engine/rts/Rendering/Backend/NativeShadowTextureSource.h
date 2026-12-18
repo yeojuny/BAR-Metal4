@@ -79,4 +79,8 @@ private:
 	void SamplerRaw(bool compare);
 };
 NativeShadowTextureSource& OriginalNativeShadowTextures();
+namespace metal4 {
+// Debug-only CPU copy of a pinned, fully completed source version.
+std::vector<uint8_t> ReadCompletedNativeShadowRGBA(const NativeShadowTextureBacking&);
+}
 } // namespace rendering

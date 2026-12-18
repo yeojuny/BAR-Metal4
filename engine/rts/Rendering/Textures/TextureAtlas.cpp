@@ -397,6 +397,32 @@ void CTextureAtlas::DumpTexture(const char* newFileName, const std::string& file
 
 	std::string filename = newFileName ? newFileName : name.c_str();
 
+#if defined(RECOIL_METAL4_LIVE_SCENE)
+	// Metal publishes CPU-side RGBA atlas pages, not a GL texture object.
+	const auto snapshot = GetNativeAtlas();
+	if (!snapshot || snapshot->pages.empty()) {
+		LOG_L(L_WARNING, "[TextureAtlas] No native atlas available to dump for %s", name.c_str());
+		return;
+	}
+	for (size_t page = 0; page < snapshot->pages.size(); ++page) {
+		const auto& levels = snapshot->pages[page];
+		if (levels.empty())
+			continue;
+		const auto& base = levels.front();
+		const auto output = snapshot->pages.size() > 1
+			? fmt::format("{}_{}.{}", filename, page, fileExt)
+			: fmt::format("{}.{}", filename, fileExt);
+		CBitmap bitmap(base.rgba.data(), base.width, base.height);
+		if (bitmap.Save(output, false)) {
+			LOG("[TextureAtlas] Wrote native atlas %s (%ux%u)", output.c_str(), base.width, base.height);
+		} else {
+			LOG_L(L_WARNING, "[TextureAtlas] Couldn't write native atlas %s", output.c_str());
+		}
+	}
+#else
+	if (!atlasTex)
+		return;
+
 	const auto numPages = atlasAllocator->GetNumPages();
 
 	if (numPages > 1) {
@@ -408,6 +434,7 @@ void CTextureAtlas::DumpTexture(const char* newFileName, const std::string& file
 		filename += "." + fileExt;
 		glSaveTexture(atlasTex->GetId(), filename.c_str());
 	}
+#endif
 }
 
 

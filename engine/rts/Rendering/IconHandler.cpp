@@ -62,6 +62,28 @@ void CIconHandler::Kill()
 
 void CIconHandler::DumpAtlasTextures(const std::string& fileExt) const
 {
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	bool available=false;
+	for (size_t i=0; i<nativeAtlasTextures.size(); ++i) {
+		const auto atlas=nativeAtlasTextures[i];
+		if (!atlas || atlas->format != rendering::ScreenTextureFormat::RGBA8Unorm) continue;
+		for (size_t level=0; level<atlas->mips.size(); ++level) {
+			const auto& mip=atlas->mips[level];
+			if (!mip.width || !mip.height || mip.bytesPerRow != size_t(mip.width)*4 ||
+				mip.bytes.size()!=mip.bytesPerRow*mip.height) continue;
+			available=true;
+			const auto file=fmt::format("IconsAtlas{}-{}.{}",i+1,level,fileExt);
+			CBitmap bitmap(mip.bytes.data(),mip.width,mip.height);
+			if (bitmap.Save(file,false)) {
+				LOG("[TextureAtlas] Wrote native atlas %s (%ux%u)",file.c_str(),mip.width,mip.height);
+			} else {
+				LOG_L(L_WARNING,"[TextureAtlas] Could not write %s",file.c_str());
+			}
+		}
+	}
+	if (!available)
+		LOG_L(L_WARNING,"[TextureAtlas] No completed Metal icon atlas available");
+#else
 	if (atlasTextureIDs[0]) {
 		for (int level = 0; level < DEFAULT_NUM_OF_TEXTURE_LEVELS; ++level) {
 			glSaveTexture(atlasTextureIDs[0], fmt::format("IconsAtlas1-{}.{}", level, fileExt).c_str(), level);
@@ -72,6 +94,7 @@ void CIconHandler::DumpAtlasTextures(const std::string& fileExt) const
 			glSaveTexture(atlasTextureIDs[1], fmt::format("IconsAtlas2-{}.{}", level, fileExt).c_str(), level);
 		}
 	}
+#endif
 }
 
 bool CIconHandler::UpdateAtlasData(size_t atlasIdx)

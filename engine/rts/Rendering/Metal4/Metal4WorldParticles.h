@@ -73,6 +73,9 @@ public:
 	void CompleteAtlasImages(RuntimeLease&,uint64_t actualSubmission);
  std::function<void()> TakeAtlasCompletion(RuntimeLease&,uint64_t submission); // same successful common wait
 	void ClearResources(); // Only after the same runtime's previous retirement.
+ // Optional loading-only base upload of the exact two immutable engine owners.
+ void QueueLoadingAtlases(RuntimeLease&,std::shared_ptr<const NativeWorldParticleAtlas> projectile,
+  std::shared_ptr<const NativeWorldParticleAtlas> ground) noexcept;
 private:
 	struct Impl;std::unique_ptr<Impl> impl;
 };
