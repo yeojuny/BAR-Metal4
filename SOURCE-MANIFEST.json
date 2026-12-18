@@ -1,5 +1,5 @@
 {
-  "version": "1.12.71",
+  "version": "1.12.72",
   "files": [
     {
       "path": ".gitattributes",
@@ -22,6 +22,10 @@
       "sha256": "0b717092e7d990d95451f2ed6055e5c9997c66b956abd5f5ba1f0b4f20d4d2d2"
     },
     {
+      "path": "BUILD-1.12.72.md",
+      "sha256": "7fd1ccb1af9889790dc80d61fc1bcecf6890671884a9851ac4062b4a49f9876c"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "3725353f14cdaf1995485841551206303cf9a5fc13cc63c414e0faf3bd38d61d"
     },
@@ -31,7 +35,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "a1edb2ab20c5e1609c94427bfbddedac9ae1856c48fb9eba1a290becb6296d41"
+      "sha256": "cb91dc5fbdcd826271576b303c9db6600772cdbebde01829af7a044e1a147d06"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -46,8 +50,12 @@
       "sha256": "694ef276cae568e0cefaae1358f0810b90c0b6ccc1f6e2b6644a608730dd7a49"
     },
     {
+      "path": "RELEASE-NOTES-1.12.72.md",
+      "sha256": "03bff1cf7686e3a1391b0330bde45f5d4f730ba72d66df48b1a8c26e1963c856"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "b491f24a6f1dc7608cf3dd515aa8c9afeed50d8fab0786d1126941cffdc705e2"
+      "sha256": "3ce9cadd70f5b7bd1d0aec73e8164a80f55261542f0ae90a3c9c28977684d61c"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1327,7 +1335,11 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "ebdd5389944896399ee8d575b2bcc3e457ba552141dae0b195ef52cf660cc7e9"
+      "sha256": "8a6318bb54f7d506670b8e2733e89bbc481ac54373bf87c5bb68ac8d56a9033a"
+    },
+    {
+      "path": "distribution/finalize-native-macos-package.py",
+      "sha256": "745f8427880f6b84752e6f21185dff2214ecddbcb7c10c7438804ef38a48cded"
     },
     {
       "path": "distribution/install-release-content-delta.sh",
