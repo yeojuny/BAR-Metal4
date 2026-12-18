@@ -112,6 +112,13 @@ struct Sensor31657CircleGPU::Impl {
 		const char* tightQuad=std::getenv("BAR_NATIVE_RADAR_SONAR_TIGHT_QUAD");
 		if(tightQuad&&std::string_view(tightQuad)=="1")
 			source+="#define RECOIL_SENSOR31657_TIGHT_QUAD 1\n";
+		const char* saturate=std::getenv("BAR_SENSOR_CIRCLE_SATURATE");
+		const bool saturationEnabled=saturate&&std::string_view(saturate)=="1";
+		if(saturationEnabled)source+="#define RECOIL_SENSOR31657_SATURATE 1\n";
+		const char* heightSkip=std::getenv("BAR_SENSOR_CIRCLE_HEIGHT_SKIP");
+		const bool heightSkipEnabled=heightSkip&&std::string_view(heightSkip)=="1";
+		if(heightSkipEnabled)source+="#define RECOIL_SENSOR31657_HEIGHT_SKIP 1\n";
+		LOG("[SensorSaturation] enabled=%d height_skip=%d", int(saturationEnabled), int(heightSkipEnabled));
 		descriptor.source=String(source+NativeSensor31657CircleShaderSource);
 		auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;
 		options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;

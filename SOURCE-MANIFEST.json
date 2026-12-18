@@ -1,5 +1,5 @@
 {
-  "version": "1.12.73",
+  "version": "1.12.81",
   "files": [
     {
       "path": ".gitattributes",
@@ -30,6 +30,10 @@
       "sha256": "8a42bf1beaaa7d3facaad23c2dc037c174a8f768504f44b83ae105f987feade7"
     },
     {
+      "path": "BUILD-1.12.81.md",
+      "sha256": "1e02460bd880c0fd2cd3ed09e909504450414be04844ac32871be7c762229373"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "3725353f14cdaf1995485841551206303cf9a5fc13cc63c414e0faf3bd38d61d"
     },
@@ -39,7 +43,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "ceb98ca9ef756fd702ad813ab1d1dbc7f798ac7b088ebccb3a0a84d016a2d4a6"
+      "sha256": "fbe2181ea484bbec71456744ca19edffb5a191399f5d9cc7487521ffb3fea980"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -62,8 +66,12 @@
       "sha256": "080e51520b661b3851b81c0bdb00b9e4f1c90464f4b1dea007777f71258eef06"
     },
     {
+      "path": "RELEASE-NOTES-1.12.81.md",
+      "sha256": "70a55697048b9742d85361b0abb2b2f847253ba35adf9b47f543aa9e8a748b51"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "a7f7280caeac6b30311ff451d12cfd9f75859e222826d640513b3d5a2c6fa70d"
+      "sha256": "ad1a04b7e1ff2cf1833793985010679fe796ee97eeaa0ac4e513e31a51ec8571"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1335,7 +1343,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "d39097724112f876b2eff94f75d6c99bb014f04d316b6b3eaa8e901c8966eff8"
+      "sha256": "d4e0e794889b1706897436b8fa32e7167b54a1fcf9241c8880f47cd2172b93f7"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1343,7 +1351,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "25910b0d3885ce6610d2d130601d5fef3ed8ef2f7b46590b03e994621930b792"
+      "sha256": "f6c6f6593015045726976b4ce4450883f236318ca13e5190de9c95c4a036dceb"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -15567,7 +15575,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm",
-      "sha256": "acafb1e48232598edda12130d4907175c32a89d47bdf69d5e850762bb0527654"
+      "sha256": "95ab3a2d3d1857ee3d4790f100d37cddf38fabdd3e2aa6b6e25d5f5e104559fd"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.h",
@@ -16139,7 +16147,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSensor31657CircleShaders.h",
-      "sha256": "df711fea210623c16cbb78a364ca774732dbebaf610455c7f576899a1c774c2d"
+      "sha256": "44d0725e9afdc302e10dcefb3f6ba08f0d318ee0cc9789aab6bd33379fccb238"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSensorLOSShaders.h",
@@ -19147,7 +19155,7 @@
     },
     {
       "path": "engine/rts/System/Platform/Mac/MacSDL3WindowGeometry.mm",
-      "sha256": "6d98f5071806c77beb734c72ff5f34c675c8dd421437b907dc7779a247fc7ea8"
+      "sha256": "abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1"
     },
     {
       "path": "engine/rts/System/Platform/Mac/MessageBox.cpp",

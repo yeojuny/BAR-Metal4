@@ -1,24 +1,24 @@
 {
-  "engineSHA256": "2c1bec080daa526b8c07034463e99d8c42ef75670082d7289c1f811b09ab982e",
-  "engineTextSHA256": "6e0c5dbdd2e9b3163e1dcf5c572dea6ffc716511609e565fdf791b55662f447c",
-  "engineTree": "28896d864d2836d8e4a0bcc75cdd76a3c0f5f7a0",
+  "engineSHA256": "590598da56b85b4440f4c554508e1eb273ec3e61507cc09d73a735dba1b39507",
+  "engineTextSHA256": "6cc30c00ae17ddfe7301e7e2332d3a5b4c51db5fb31b9f4d3dd1830cf4951c2f",
+  "engineTree": "ebee180432b2818fd026e9fd7be801a703783b12",
   "lobbyASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
-  "version": "1.12.73",
-  "baseTag": "v1.12.72",
-  "baseSourceCommit": "8061b233215c2ee728d63cbd33a195f8416ccf07",
+  "version": "1.12.81",
+  "baseTag": "v1.12.73",
+  "baseSourceCommit": "144f128b47faddbef9526282a5f9b5ec90246733",
   "engineBinaryChanged": true,
   "lobbyCodeChanged": false,
   "pinnedGameChanged": false,
   "changedBundleMembers": [
     "Contents/Info.plist",
+    "Contents/MacOS/BAR-Metal4",
     "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/bin/spring-metal4-scene",
     "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/manifest.json",
-    "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/data/LuaUI/NativeWidgets/gui_pip.lua",
     "signatures"
   ],
-  "engineManifestSHA256": "0d4d31edee1117604bfaee99d6d2d8e672ae703d2e4674fbefd413fac7594894",
-  "engineTestBuildSHA256": "1af9d9e2af662e8fd41e765ad2e52e26da481672ea6ee24f49380753f81e5977",
+  "engineManifestSHA256": "671a9c9a103f43f18632943b85ee9110bca6ebd7d4c697efd9a1b1b2b536b730",
+  "engineTestBuildSHA256": "590598da56b85b4440f4c554508e1eb273ec3e61507cc09d73a735dba1b39507",
   "piPAdapterSHA512": "b5a2f3ed75412606901e292dce2a85efc4d53c2e194b4b4b5b0f3ed86fa278e03ddab0cf095a7b1a4a30c1c4de2b0759d80ac01d633156ad74e900ce9d8ec685"
 }

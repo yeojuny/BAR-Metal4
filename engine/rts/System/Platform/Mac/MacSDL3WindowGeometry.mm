@@ -326,6 +326,17 @@ static void ApplyWindowGeometryImpl(SDL_Window* window, bool fullscreen, bool bo
 	auto* presentation = static_cast<WindowPresentation*>(SDL_GetPointerProperty(properties, windowPresentationProperty, nullptr));
 	const bool firstPresentation = presentation == nullptr;
 	if (firstPresentation) {
+		// In the managed application, the lobby owns the Dock icon. Keep
+		// this renderer's window activatable without adding an exec tile.
+		const char* accessory = std::getenv("BAR_MACOS_GAME_ACCESSORY");
+		if (accessory != nullptr && std::string_view(accessory) == "1") {
+			if ([NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory]) {
+				std::fputs("[NativeWindowPresentation] accessory=1\n", stdout);
+			} else {
+				std::fputs("[NativeWindowPresentation] accessory=0\n", stderr);
+			}
+			std::fflush(stdout);
+		}
 		auto* native = (__bridge NSWindow*)SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 		Require(native != nil, "Cannot query the native game window");
 		presentation = new WindowPresentation(native);

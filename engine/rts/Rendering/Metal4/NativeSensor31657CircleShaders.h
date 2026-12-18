@@ -228,13 +228,25 @@ inline bool SensorAlpha(float a,float reference,uint packed) {
  if(!(packed&256))return true;
  switch(packed&255){case 0:return false;case 1:return a<reference;case 2:return a==reference;case 3:return a<=reference;case 4:return a>reference;case 5:return a!=reference;case 6:return a>=reference;default:return true;}
 }
+#ifdef RECOIL_SENSOR31657_HEIGHT_SKIP
+struct Sensor31657Footprint {float2 position;float pixelSize;};
+inline Sensor31657Footprint Sensor31657MakeFootprint(float2 sourceFragment,float ground,constant Sensor31657Uniform& u) {
+#else
 inline float Sensor31657Outside(float2 sourceFragment,float ground,constant Sensor31657Uniform& u,
 	const device Sensor31657Instance* circles,const device float4* positions) {
+#endif
 	const float2 ndc=(sourceFragment-u.viewGeometry.zw)/u.viewGeometry.xy*2.0f-1.0f;
 	const float4 rayEnd=u.cameraViewProjectionInverse*float4(ndc,1,1);
 	const float3 cam=u.cameraViewInverse[3].xyz,ray=rayEnd.xyz/rayEnd.w-cam;
 	const float2 pos=(cam+ray*((max(0.0f,ground)-cam.y)/ray.y)).xz;
 	const float pixelSize=max(length(dfdx(pos)),length(dfdy(pos)));
+#ifdef RECOIL_SENSOR31657_HEIGHT_SKIP
+	return {pos,pixelSize};
+}
+inline float Sensor31657OutsideFromFootprint(Sensor31657Footprint footprint,constant Sensor31657Uniform& u,
+	const device Sensor31657Instance* circles,const device float4* positions) {
+	const float2 pos=footprint.position;const float pixelSize=footprint.pixelSize;
+#endif
 	const float now=u.timeInfo.x+u.timeInfo.w,segment=6.2831853f/u.parameters.z;float nearest=1.0f;
 	for(uint i=0;i<u.counts.w;++i){
 		const auto radius=circles[i].radiusParams;const auto drawPos=positions[i];
@@ -248,6 +260,10 @@ inline float Sensor31657Outside(float2 sourceFragment,float ground,constant Sens
 		const float edgeRadius=(r+256.0f/(r+32.0f))*cos(0.5f*segment)/cos(local);
 		const float edgeWidth=max(pixelSize,0.64f*(r+16.0f)/(r+32.0f));
 		nearest=min(nearest,(length(toPos)-edgeRadius)/edgeWidth);
+#ifdef RECOIL_SENSOR31657_SATURATE
+        // A lower minimum cannot change a saturated smoothstep result.
+        if(nearest<=-0.5f)return 0.0f;
+#endif
 	}
 	return smoothstep(-0.5f,0.5f,nearest);
 }
@@ -267,11 +283,22 @@ fragment Sensor31657Fragment OriginalSensor31657CircleFragment(Sensor31657Varyin
 	const float reciprocalW=mix(in.lineA.w,in.lineB.w,t);
 	const float4 data=mix(in.dataA*in.lineA.w,in.dataB*in.lineB.w,t)/reciprocalW;
 	const float2 sourceFragment=float2(p.x*u.fragmentToLogical.x,u.fragmentToLogical.y-p.y*u.fragmentToLogical.z);
-	const float outside=Sensor31657Outside(sourceFragment,data.z,u,circles,positions);
-	float4 color=float4(u.rangeColor.rgb,u.rangeColor.a*outside);color.a*=data.w;
-	if((u.options.w&512u)&&data.z>u.values.w)color.a=0.0f;
+#ifdef RECOIL_SENSOR31657_HEIGHT_SKIP
+	// All quad derivatives (including helper lanes) precede the optional skip.
+	const auto footprint=Sensor31657MakeFootprint(sourceFragment,data.z,u);
 	const float phase=data.y*u.values.z+u.timeInfo.x*-0.2f;
 	const float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));
+	const bool heightMasked=(u.options.w&512u)&&data.z>u.values.w;
+	const float outside=heightMasked?0.0f:Sensor31657OutsideFromFootprint(footprint,u,circles,positions);
+#else
+	const float outside=Sensor31657Outside(sourceFragment,data.z,u,circles,positions);
+#endif
+	float4 color=float4(u.rangeColor.rgb,u.rangeColor.a*outside);color.a*=data.w;
+	if((u.options.w&512u)&&data.z>u.values.w)color.a=0.0f;
+#ifndef RECOIL_SENSOR31657_HEIGHT_SKIP
+	const float phase=data.y*u.values.z+u.timeInfo.x*-0.2f;
+	const float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));
+#endif
 	const float stipple=max(3.0f*sin(phase),0.0f);
 	color.a*=mix(stipple,0.9549297f,smoothstep(1.5f,3.0f,phasePerPixel));
 	const float2 centre=(mix(in.lineNDC.xy,in.lineNDC.zw,t)*0.5f+0.5f)*u.values.xy;
@@ -299,11 +326,22 @@ fragment Sensor31657Fragment OriginalSensor31657CircleFragmentMSAA(Sensor31657Va
 	const float reciprocalW=mix(in.lineA.w,in.lineB.w,t);
 	const float4 data=mix(in.dataA*in.lineA.w,in.dataB*in.lineB.w,t)/reciprocalW;
 	const float2 sourceFragment=float2(p.x*u.fragmentToLogical.x,u.fragmentToLogical.y-p.y*u.fragmentToLogical.z);
-	const float outside=Sensor31657Outside(sourceFragment,data.z,u,circles,positions);
-	float4 color=float4(u.rangeColor.rgb,u.rangeColor.a*outside);color.a*=data.w;
-	if((u.options.w&512u)&&data.z>u.values.w)color.a=0.0f;
+#ifdef RECOIL_SENSOR31657_HEIGHT_SKIP
+	// All quad derivatives (including helper lanes) precede the optional skip.
+	const auto footprint=Sensor31657MakeFootprint(sourceFragment,data.z,u);
 	const float phase=data.y*u.values.z+u.timeInfo.x*-0.2f;
 	const float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));
+	const bool heightMasked=(u.options.w&512u)&&data.z>u.values.w;
+	const float outside=heightMasked?0.0f:Sensor31657OutsideFromFootprint(footprint,u,circles,positions);
+#else
+	const float outside=Sensor31657Outside(sourceFragment,data.z,u,circles,positions);
+#endif
+	float4 color=float4(u.rangeColor.rgb,u.rangeColor.a*outside);color.a*=data.w;
+	if((u.options.w&512u)&&data.z>u.values.w)color.a=0.0f;
+#ifndef RECOIL_SENSOR31657_HEIGHT_SKIP
+	const float phase=data.y*u.values.z+u.timeInfo.x*-0.2f;
+	const float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));
+#endif
 	const float stipple=max(3.0f*sin(phase),0.0f);
 	color.a*=mix(stipple,0.9549297f,smoothstep(1.5f,3.0f,phasePerPixel));
 	const float2 centre=(mix(in.lineNDC.xy,in.lineNDC.zw,t)*0.5f+0.5f)*u.values.xy;
