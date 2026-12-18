@@ -208,7 +208,6 @@ void UpdateMiniMap()
 	if (cache.image && cache.updateSerial==state.updateSerial) return;
 	auto& recorder=GetRecorder();
 	bool targetOpen=false,cacheDraw=false;
-	recorder.BeginResourceStage();
 	try {
 		auto background=cache.capture.Capture(state);
 		auto next=(cache.image && cache.image->width==state.size[0] && cache.image->height==state.size[1])?
@@ -242,7 +241,6 @@ void UpdateMiniMap()
 		if (cache.failure!=error.what()) LOG_L(L_ERROR,"[NativeMiniMap] Original cache update failed: %s",error.what());
 		cache.failure=error.what();
 	}
-	recorder.EndResourceStage();
 }
 
 void DrawMiniMap(bool defaultTransform)

@@ -1624,7 +1624,6 @@ bool CGame::Draw() {
 		if (drawScreen) {
 			CTeamHighlight::Enable(spring_tomsecs(nativeDrawStart));
 			minimap->Update();
-			LuaNativeUI::UpdateMiniMap();
 			LuaNativeBlueprint::BeginWorldFrame();
 			LuaNativeBlockout::BeginWorldFrame();
 			rendering::scene::PrepareEnvironmentBeforePreUnit();
@@ -1723,6 +1722,12 @@ bool CGame::Draw() {
 				nativeUI.EndScreenStage();
 			}
 			nativeWorldCallinsComplete=true;
+			// Native cached DrawInMiniMap can read this frame's terrain-produced
+			// sensor previews. Preserve the minimap tick above, but record its
+			// cache in the screen stage after the world producers have run.
+			nativeUI.BeginScreenStage();
+			LuaNativeUI::UpdateMiniMap();
+			nativeUI.EndScreenStage();
 			eventHandler.DrawScreenEffects();
 			if (!hideInterface) {
 				// The original setup drawer also dispatches GameSetup and sends the

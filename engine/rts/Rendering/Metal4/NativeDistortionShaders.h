@@ -1045,7 +1045,9 @@ void Run()
 		ismodel = 1;
 	}
 
-	float4 fragWorldPos =  float4( float3(v_screenUV.xy * 2.0 - 1.0, worlddepth),  1.0);
+	// The sampled Metal depth is normalized. The engine inverse still uses the original camera clip convention.
+	const float clipDepth = (drawUniforms->transport.y & 1u) != 0u ? (2.0f * worlddepth - 1.0f) : worlddepth;
+	float4 fragWorldPos = float4(v_screenUV.xy * 2.0f - 1.0f, clipDepth, 1.0f);
 
 	// reconstruct view position from depth and camera view proj inv:
 

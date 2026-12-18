@@ -510,7 +510,9 @@ const float JammerSheet_offMapOutlineFade = max(float(OFFMAP_OUTLINE_FADE), 1.0)
 
 	float2 screenUV = (sourceFragment - engineParams[2].zw) / engineParams[2].xy;
 	float mapDepth = PreviewSample(mapDepths,sampler0,screenUV,0u,u).x;
-	float4 world = engineMatrices[9] * float4(screenUV * 2.0 - 1.0, mapDepth, 1.0);
+	// Depth attachments store [0,1]; match the camera projection used for unprojection.
+	const float clipDepth = u.imageOptions.y != 0u ? mapDepth : (2.0f * mapDepth - 1.0f);
+	float4 world = engineMatrices[9] * float4(screenUV * 2.0 - 1.0, clipDepth, 1.0);
 	float3 worldPos = world.xyz / world.w;
 	// over water the coverage lies on the water surface, where the view ray crosses y = 0
 	float3 camPos = engineMatrices[7][3].xyz;

@@ -1,5 +1,5 @@
 {
-  "version": "1.12.72",
+  "version": "1.12.73",
   "files": [
     {
       "path": ".gitattributes",
@@ -26,6 +26,10 @@
       "sha256": "7fd1ccb1af9889790dc80d61fc1bcecf6890671884a9851ac4062b4a49f9876c"
     },
     {
+      "path": "BUILD-1.12.73.md",
+      "sha256": "8a42bf1beaaa7d3facaad23c2dc037c174a8f768504f44b83ae105f987feade7"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "3725353f14cdaf1995485841551206303cf9a5fc13cc63c414e0faf3bd38d61d"
     },
@@ -35,7 +39,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "cb91dc5fbdcd826271576b303c9db6600772cdbebde01829af7a044e1a147d06"
+      "sha256": "ceb98ca9ef756fd702ad813ab1d1dbc7f798ac7b088ebccb3a0a84d016a2d4a6"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -54,8 +58,12 @@
       "sha256": "03bff1cf7686e3a1391b0330bde45f5d4f730ba72d66df48b1a8c26e1963c856"
     },
     {
+      "path": "RELEASE-NOTES-1.12.73.md",
+      "sha256": "080e51520b661b3851b81c0bdb00b9e4f1c90464f4b1dea007777f71258eef06"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "3ce9cadd70f5b7bd1d0aec73e8164a80f55261542f0ae90a3c9c28977684d61c"
+      "sha256": "a7f7280caeac6b30311ff451d12cfd9f75859e222826d640513b3d5a2c6fa70d"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1335,7 +1343,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "8a6318bb54f7d506670b8e2733e89bbc481ac54373bf87c5bb68ac8d56a9033a"
+      "sha256": "25910b0d3885ce6610d2d130601d5fef3ed8ef2f7b46590b03e994621930b792"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1352,6 +1360,10 @@
     {
       "path": "distribution/native-adapters/1.12.2/LuaRules/Gadgets/cus_gl4.lua",
       "sha256": "9ca8416b3a016d679060ca64155e79a067fa8e2754a85e7e7ac781be960458ab"
+    },
+    {
+      "path": "distribution/native-adapters/1.12.73/LuaUI/NativeWidgets/gui_pip.lua",
+      "sha256": "239fc1abc23909b3dd4a9de9f03191a99d36028957da8689a74fabcacd0f01cc"
     },
     {
       "path": "distribution/official-content-recipe/LOBBY-MEDIA-NOTICES.txt",
@@ -10163,7 +10175,7 @@
     },
     {
       "path": "engine/rts/Game/Game.cpp",
-      "sha256": "c550642dedc105478b1dc4e17610709b0b9e60ac1e3decb6421cdd50a01fe373"
+      "sha256": "86191df0fa9fafc03fc7fb3a484799b2c6140a991ace0fc6e533d5e51abdbd09"
     },
     {
       "path": "engine/rts/Game/Game.h",
@@ -11051,7 +11063,7 @@
     },
     {
       "path": "engine/rts/Lua/LuaNativeMiniMap.cpp",
-      "sha256": "8d87487939cead05b4b3da1462f27cbe93371fd0f2eac3dcb15ed5bf2c2ba561"
+      "sha256": "e24cdac6b9c732a1a0592d6eb15ca9a9a9cbf872da32fdc2ad761783b21566d2"
     },
     {
       "path": "engine/rts/Lua/LuaNativeMissileThruster.cpp",
@@ -11619,7 +11631,7 @@
     },
     {
       "path": "engine/rts/Lua/NativeWidgetAdapters.h",
-      "sha256": "65c5b3edfa97142e32694b88f6e8c71523ac3c894e876833b97d456cd769b21f"
+      "sha256": "42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92"
     },
     {
       "path": "engine/rts/Lua/library/RulesSyncedCallins.lua",
@@ -15919,7 +15931,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeDeferredLightShaders.h",
-      "sha256": "a0fb7f743f29226761e0706656d0daef65cce91a1d9f3ce7e48307276cad75b2"
+      "sha256": "c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeDiffusePainterShaders.h",
@@ -15927,7 +15939,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeDistortionShaders.h",
-      "sha256": "ca80096f6d7ab5b5e126a42657355b388f4dbe9e99a1eeda7cc6b2d2ca7b5831"
+      "sha256": "1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeDynamicWaterShaders.h",
@@ -15999,7 +16011,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeJammerPreviewShaders.h",
-      "sha256": "cd1f09ada7061d1ae452f51db3d4b7136d2c647d5ba49608773d36a284b2e860"
+      "sha256": "d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeLegacyWaterBumpShaders.h",
@@ -16135,7 +16147,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSensorPreviewShaders.h",
-      "sha256": "82cd0309d1904a1e47f9d0765349c8eb4a7478a1ce8424437760ea317081be15"
+      "sha256": "01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSepiaGeneratedProgram.h",

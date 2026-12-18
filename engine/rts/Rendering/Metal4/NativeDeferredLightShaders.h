@@ -1430,7 +1430,9 @@ void Run()
 	normals.xyz = DeferredLightNormalize(normals.xyz);
 	
 	
-	float4 fragWorldPos =  float4( float3(v_screenUV.xy * 2.0 - 1.0, worlddepth),  1.0);
+	// The sampled Metal depth is normalized. The engine inverse still uses the original camera clip convention.
+	const float clipDepth = (drawUniforms->transport.y & 1u) != 0u ? (2.0f * worlddepth - 1.0f) : worlddepth;
+	float4 fragWorldPos = float4(v_screenUV.xy * 2.0f - 1.0f, clipDepth, 1.0f);
 	fragWorldPos = matrixBuffer->cameraViewProjInv * fragWorldPos;
 	fragWorldPos.xyz = fragWorldPos.xyz / fragWorldPos.w; // YAAAY this works!
 	

@@ -1,23 +1,24 @@
 {
-  "engineSHA256": "46b6c5d5b947d54b7abd9862bbbb517d35196d307782f21fed1b471f658b07a7",
-  "engineTextSHA256": "f62250aed91fa1d707cbcd5e991dba7e6de2effe4a2ace716f994dbe974e3041",
-  "engineTree": "8c050a9abbffb916b8837bf778b2bf96178b7b68",
+  "engineSHA256": "2c1bec080daa526b8c07034463e99d8c42ef75670082d7289c1f811b09ab982e",
+  "engineTextSHA256": "6e0c5dbdd2e9b3163e1dcf5c572dea6ffc716511609e565fdf791b55662f447c",
+  "engineTree": "28896d864d2836d8e4a0bcc75cdd76a3c0f5f7a0",
   "lobbyASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
-  "version": "1.12.72",
-  "baseTag": "v1.12.71",
-  "baseSourceCommit": "5d6f3ff9bdda49f79d9d3e7081a571a6dcc0dbdf",
-  "engineBinaryChanged": false,
+  "version": "1.12.73",
+  "baseTag": "v1.12.72",
+  "baseSourceCommit": "8061b233215c2ee728d63cbd33a195f8416ccf07",
+  "engineBinaryChanged": true,
   "lobbyCodeChanged": false,
   "pinnedGameChanged": false,
   "changedBundleMembers": [
     "Contents/Info.plist",
-    "Contents/Resources/BAR.app/Contents/MacOS/BAR",
+    "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/bin/spring-metal4-scene",
     "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/manifest.json",
-    "Contents/Resources/BAR.app/Contents/_CodeSignature/CodeResources",
-    "Contents/_CodeSignature/CodeDirectory",
-    "Contents/_CodeSignature/CodeResources"
+    "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/data/LuaUI/NativeWidgets/gui_pip.lua",
+    "signatures"
   ],
-  "engineManifestSHA256": "462b2372021fa53b7fbb82ddc51b16deeaf2c12e992c5d8ec4fa0d6185852709"
+  "engineManifestSHA256": "0d4d31edee1117604bfaee99d6d2d8e672ae703d2e4674fbefd413fac7594894",
+  "engineTestBuildSHA256": "1af9d9e2af662e8fd41e765ad2e52e26da481672ea6ee24f49380753f81e5977",
+  "piPAdapterSHA512": "b5a2f3ed75412606901e292dce2a85efc4d53c2e194b4b4b5b0f3ed86fa278e03ddab0cf095a7b1a4a30c1c4de2b0759d80ac01d633156ad74e900ce9d8ec685"
 }
