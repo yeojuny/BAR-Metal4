@@ -1,5 +1,5 @@
 {
-  "version": "1.12.62",
+  "version": "1.12.71",
   "files": [
     {
       "path": ".gitattributes",
@@ -18,6 +18,10 @@
       "sha256": "e634f211188eb3ed5d0ed6de9403e4c064013a6d12ee026d8d76ce2a17141b0a"
     },
     {
+      "path": "BUILD-1.12.71.md",
+      "sha256": "0b717092e7d990d95451f2ed6055e5c9997c66b956abd5f5ba1f0b4f20d4d2d2"
+    },
+    {
       "path": "CONTRIBUTING.md",
       "sha256": "3725353f14cdaf1995485841551206303cf9a5fc13cc63c414e0faf3bd38d61d"
     },
@@ -27,7 +31,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "db2fa16d85f44091bc81842965880d72fcc95866c30686ee25b4046f04e3c011"
+      "sha256": "a1edb2ab20c5e1609c94427bfbddedac9ae1856c48fb9eba1a290becb6296d41"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -38,8 +42,12 @@
       "sha256": "113f665df1fc75525b4ef63282dfadf7464eab32c18394076a26d84e106371b8"
     },
     {
+      "path": "RELEASE-NOTES-1.12.71.md",
+      "sha256": "694ef276cae568e0cefaae1358f0810b90c0b6ccc1f6e2b6644a608730dd7a49"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "ed2599e638f7c5378ca98c9a4bf498b117428b9722c8e33ff34004d25f3922da"
+      "sha256": "b491f24a6f1dc7608cf3dd515aa8c9afeed50d8fab0786d1126941cffdc705e2"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1319,7 +1327,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "7b6a1a4adc65105f17b336ba577c78e911836ad4d138143a9378cca54d3d1a09"
+      "sha256": "ebdd5389944896399ee8d575b2bcc3e457ba552141dae0b195ef52cf660cc7e9"
     },
     {
       "path": "distribution/install-release-content-delta.sh",

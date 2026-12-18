@@ -1,4 +1,4 @@
-# BAR Metal4 1.12.62
+# BAR Metal4 1.12.71
 
 BAR Metal4 for Apple Silicon on macOS 27.2 or later. This is the normal release channel for the project’s experimental native Metal 4 single-player build. It does not certify multiplayer, cross-version replays, or Linux graphics parity.
 
@@ -9,6 +9,6 @@ brew install --cask yeojuny/bar-metal4/bar-metal4
 open "/Applications/BAR Metal4.app"
 ```
 
-Use the [1.12.62 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.62) for manual download, checksums, and release notes. The app is ad-hoc signed, not notarized. Allow at least 10 GB of free space and a stable internet connection for first-time content preparation. The app retrieves pinned official BAR content and original Recoil resources, then applies the bundled verified code updates. Maps are downloaded separately in the lobby.
+Use the [1.12.71 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.71) for manual download, checksums, and release notes. The app is ad-hoc signed, not notarized. Allow at least 10 GB of free space and a stable internet connection for first-time content preparation. The app retrieves pinned official BAR content and original Recoil resources, then applies the bundled verified code updates. Maps are downloaded separately in the lobby.
 
 See [source reconstruction and provenance](distribution/official-content-recipe/SOURCE-RECONSTRUCTION.md), [lobby media notices](distribution/official-content-recipe/LOBBY-MEDIA-NOTICES.txt), and [NOTICE](NOTICE.md).
