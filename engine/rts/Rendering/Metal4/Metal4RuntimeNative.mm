@@ -1168,7 +1168,7 @@ void ReportAllocationPreparation148(const RuntimeFrameResources& frame,uint64_t 
 }
 
 void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t frameIndex,
- id<MTLDrawable> drawable, std::function<void(const FrameMetrics&)> retire)
+ id<MTLDrawable> drawable, uint64_t sourceDraw, double drawableEnvelopeMs, std::function<void(const FrameMetrics&)> retire)
 {
  Require(!runtime.poisoned, "Cannot submit a poisoned Metal4 request");
  FinishResourceCommit();
@@ -1226,7 +1226,14 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
  }
 #endif
  pending->retire=std::move(retire);pending->metrics.frameIndex=frameIndex;
- pending->probe=BeginFrameOverlapProbe(frameIndex);
+ pending->probe=BeginFrameOverlapProbe(frame->simulationFrame);
+ if(auto* p=pending->probe){
+  p->frame=frameIndex;p->sim=frame->simulationFrame;p->draw=sourceDraw;p->drawableEnvelopeMs=drawableEnvelopeMs;
+  p->predecessor=predecessorEvent;p->pendingAtSubmit=runtime.pendingSubmissions.size()+1;
+  const auto& t=pending->traceIdentity;
+  p->request=t.request;p->job=t.job;p->lease=t.lease;p->submission=t.submission;
+  p->workerSim=t.simulation;p->workerDraw=t.draw;
+ }
  if constexpr(NativeCPUTimingInstrumentation)pending->metrics.cpuCommandPrepMs=Milliseconds(preparationStart);
  MTL4CommitOptions* options=[MTL4CommitOptions new];
  [options addFeedbackHandler:^(id<MTL4CommitFeedback> feedback){
@@ -1239,6 +1246,7 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
  [frame->slot->command endCommandBuffer];frame->recording=false;
  pending->eventValue=++runtime.nextEventValue;
  if(pending->traceIdentity.lease)pending->traceIdentity.event=pending->eventValue;
+ if(pending->probe)pending->probe->event=pending->eventValue;
  pending->uniformSources220=TerrainUniformSources220(pending->resources.retained);
  pending->uniformReceipt220=StampTerrainUniform220(runtime.queue,pending->uniformSources220,pending->eventValue);
  if(ResidencyReleaseEnabled220()||ResidencyReleaseCounters220()){
@@ -1344,11 +1352,12 @@ void Runtime::DrainOldestLocked(std::shared_ptr<RuntimePendingSubmission>* compl
   if(pending->probe){pending->probe->drain=FrameOverlapHostTime();pending->probe->ready=completionEvent.signaledValue>=pending->eventValue;}
   {NativeCPUPhaseScope trace(NativeCPUPhaseKind::EventWait);
    Require([completionEvent waitUntilSignaledValue:pending->eventValue timeoutMS:30000],"GPU completion shared-event timeout (30 seconds)");}
+  if(pending->probe)pending->probe->eventDone=FrameOverlapHostTime();
   {NativeCPUPhaseScope trace(NativeCPUPhaseKind::FeedbackWait);
    Require(dispatch_semaphore_wait(pending->feedback,dispatch_time(DISPATCH_TIME_NOW,30*NSEC_PER_SEC))==0,"MTL4 commit feedback timeout (30 seconds)");}
   if constexpr(NativeCPUTimingInstrumentation)pending->metrics.cpuCompletionWaitMs=Milliseconds(start);
   frame->pending=false;
-  if(pending->probe){pending->probe->done=FrameOverlapHostTime();pending->probe->complete.store(true,std::memory_order_release);}
+  if(pending->probe){pending->probe->done=FrameOverlapHostTime();pending->probe->success=pending->error==nil;pending->probe->complete.store(true,std::memory_order_release);}
   if(pending->error!=nil) {
    NSString* details=pending->error.userInfo.description;
    if(details.length>4096)details=[details substringToIndex:4096];

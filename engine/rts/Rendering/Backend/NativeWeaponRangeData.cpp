@@ -115,7 +115,10 @@ void ValidateNativeWeaponRangeDraw(const NativeWeaponRangeDraw& draw)
   Check(draw.height.knowledge==NativeCUSBindingKnowledge::BoundObject && draw.height.object && draw.height.object->identity && draw.height.object->contextGeneration && draw.height.object->version && draw.height.object->target==NativeCUSTextureTarget::Image2D && draw.height.object->storage!=NativeTextureStorageKnowledge::Unobserved,"Original range has no real observed height image binding");
  }
  Check(draw.firstVertex<=draw.vertices->layout.elements && draw.vertexCount<=draw.vertices->layout.elements-draw.firstVertex && draw.firstInstance<=draw.instances->layout.elements && draw.instanceCount<=draw.instances->layout.elements-draw.firstInstance,"Original range draw exceeds uploaded buffers");
- Check(draw.stage==NativeWorldDrawStage::World && (draw.program.inMiniMap<=0.5f || draw.program.defines->family==NativeWeaponRangeFamily::Attack),"Original range family or callback differs");
+ const bool pipOverlay=draw.stage==NativeWorldDrawStage::PiPMinimapOverlay&&draw.program.inMiniMap==1.f&&
+  !draw.program.defines->maskPass&&!draw.program.defines->composite&&draw.program.defines->family==NativeWeaponRangeFamily::Attack;
+ Check((pipOverlay||(draw.stage==NativeWorldDrawStage::World && (draw.program.inMiniMap<=0.5f ||
+    draw.program.defines->family==NativeWeaponRangeFamily::Attack))),"Original range family or callback differs");
  if(draw.program.defines->maskPass)Check(draw.primitive==NativeDrawPrimitive::TriangleFan && draw.program.inMiniMap<0.5f,"Original31657 coverage is world filled discs only");
  if(composite || draw.program.maskClip>0.5f){
   Check(draw.program.maskUnit>=0 && draw.program.maskUnit<int(NativeCUSTextureHistory::Units) && draw.coverageMask.knowledge==NativeCUSBindingKnowledge::BoundObject && draw.coverageMask.object && draw.coverageMask.object->version && draw.coverageDependencyImage,"Original31657 mask read lacks an observed version/producer");

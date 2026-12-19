@@ -28,8 +28,14 @@ public:
 	~PreparedWeaponRangeDraw();
 	bool Empty() const;
 	void Encode(id<MTL4RenderCommandEncoder>) const;
+ // Only invoked for explicitly opted-in scoped basic-minimap diagnostic packets.
+ void EncodeDiagnosticBindingsOnly(id<MTL4RenderCommandEncoder>) const;
+ bool DiagnosticUsesIndexBuffer() const noexcept;
+ bool DiagnosticBasicSupportEligible81() const noexcept;
+ uint32_t DiagnosticBasicSupportEncodedInstances81() const noexcept;
 private:
 	PreparedWeaponRangeDraw();
+ void EncodeImpl(id<MTL4RenderCommandEncoder>,bool omitDiagnostics) const;
 	struct Impl;std::unique_ptr<Impl> impl;
 	friend class WeaponRangeGPU;
 };
@@ -37,6 +43,7 @@ private:
 // Original source vertices are evaluated in the native VS. The existing
 // map owner and render pass retain producer order; no new compute pass,
 // source tessellation, framebuffer copy, submission or host wait is added.
+bool NativeBasicMinimapSupportEnabled81() noexcept;
 class WeaponRangeGPU {
 public:
 	WeaponRangeGPU();~WeaponRangeGPU();
@@ -47,6 +54,13 @@ public:
 		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,
 		unsigned samples,bool validation,double& shaderMilliseconds,
 		std::optional<NativePostprocessConsumer> consumer=std::nullopt);
+ // Caller must prove the exact actual engine basic minimap RTT owner. Old
+ // ABI remains available to all world, PiP, and general screen consumers.
+ std::unique_ptr<PreparedWeaponRangeDraw> PrepareBasicSupport81(RuntimeLease&,const NativeWeaponRangeDraw&,
+  const StartBoxImageResolver&,MTLViewport,MTLScissorRect,std::array<std::uint32_t,2> targetExtent,
+  MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,
+  unsigned samples,bool validation,double& shaderMilliseconds,
+  std::optional<NativePostprocessConsumer>,bool originalBasicMinimapCache,bool actualPiPRootScreen=false);
 private:
 	struct Impl;std::unique_ptr<Impl> impl;
 };

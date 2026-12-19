@@ -4,6 +4,12 @@
 #include "Metal4WeaponRangeNative.h"
 #include "Metal4TransientUpload177.h"
 #include "NativeWeaponRangeShaders.h"
+#include "NativeBasicMinimapSupportShaders81.h"
+#include "NativePiPRangeSupportShaders81.h"
+#include "PiPSupportProbe81.inc"
+#include "PiPStencilOriginal81.h"
+#include "Rendering/Backend/NativeWeaponRangeEarlyMask.h"
+#include "Rendering/Backend/NativeWeaponRangeInnerStrip.h"
 #include "Rendering/Metal4/Metal4NativeEffectState.h"
 #include <map>
 #include <tuple>
@@ -18,7 +24,43 @@
 #include "System/Log/ILog.h"
 
 namespace rendering::metal4 {
+bool NativeBasicMinimapSupportEnabled81() noexcept {
+ static const bool enabled=[](){const char* v=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
 namespace {
+bool PiPRangeSupportEnabled81() noexcept{
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool PiPRangeAASupportEnabled81() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_AA_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool PiPRangeNoExitEnabled81() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_NO_EXIT");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool PiPRangeShortDiamondEnabled81() noexcept {
+ static const bool on=[](){
+  const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_SHORT_DIAMOND");
+  const char* division=std::getenv("BAR_NATIVE_RANGE_DIVISION233");
+  return v&&std::strcmp(v,"1")==0&&division&&std::strcmp(division,"1")==0;
+ }();
+ return on;
+}
+bool BasicRangeRefinementEnabled81() noexcept {
+ static const bool on=[](){
+  const char* v=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_REFINEMENT");
+  const char* division=std::getenv("BAR_NATIVE_RANGE_DIVISION233");
+  return v&&std::strcmp(v,"1")==0&&division&&std::strcmp(division,"1")==0;
+ }();
+ return on;
+}
+bool PiPReadOnlyStencil81(const NativeWorldStencilFace& f) {
+ constexpr auto keep=NativeWorldStencilOp::Keep;
+ return (f.writeMask&255)==0||(f.fail==keep&&f.depthFail==keep&&f.pass==keep);
+}
 // RANGE199_ALGORITHM_BEGIN
 constexpr uint32_t MaxRangeLineVertices = 1024;
 
@@ -61,12 +103,34 @@ bool RangeWarmEnabled(){static const bool v=[](){const char* p=std::getenv("BAR_
 bool RangeWarmWitness(){static const bool v=[](){const char* p=std::getenv("BAR_NATIVE_WEAPON_RANGE_WARM_WITNESS");return p&&std::strcmp(p,"1")==0;}();return v;}
 struct RangeWarmResult {__strong id<MTLLibrary> library=nil;uint64_t finished=0;std::atomic<bool> ready{false};};
 struct RangeWarmEntry {const Runtime* context=nullptr;__strong id<MTLDevice> device=nil;__strong id<MTL4Compiler> compiler=nil;__strong MTL4LibraryDescriptor* descriptor=nil;__strong id<MTL4CompilerTask> task=nil;std::shared_ptr<RangeWarmResult> result;uint64_t queued=0;};
+bool EarlyMaskEnabled();
+bool InnerStripEnabled() {
+ static const bool v=[] {const char* p=std::getenv("BAR_NATIVE_WEAPON_RANGE_INNER_STRIP");return p&&std::strcmp(p,"1")==0;}();
+ return v;
+}
+bool InnerStripWitness() {
+ static const bool v=[] {const char* p=std::getenv("BAR_NATIVE_WEAPON_RANGE_INNER_STRIP_WITNESS");return p&&std::strcmp(p,"1")==0;}();
+ return v;
+}
 MTL4LibraryDescriptor* RangeLibraryDescriptor(){
  auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Exact31657 original Attack/Defense range coverage and composite";const char* division233=std::getenv("BAR_NATIVE_RANGE_DIVISION233");
  const bool useDivision233=division233&&std::strcmp(division233,"1")==0;
  const char* exactInterior=std::getenv("BAR_NATIVE_WEAPON_RANGE_EXACT_INTERIOR");
  const bool useExactInterior=!useDivision233&&exactInterior&&std::strcmp(exactInterior,"1")==0;
  std::string text=std::string("#define RECOIL_RANGE_DIVISION233 ")+(useDivision233?"1\n":"0\n")+(useExactInterior?"#define RECOIL_WEAPON_RANGE_EXACT_INTERIOR 1\n":"")+NativeWeaponRangeShaderSource;
+ if(EarlyMaskEnabled())text+=NativeWeaponRangeEarlyMaskShaderSource;
+ if(InnerStripEnabled())text+=NativeWeaponRangeInnerStripShaderSource;
+ const bool basicRefinement=NativeBasicMinimapSupportEnabled81()&&BasicRangeRefinementEnabled81();
+ if(NativeBasicMinimapSupportEnabled81())text+=NativeBasicMinimapSupportShaderSource81;
+ if(basicRefinement)text+=NativeBasicNoExitShaderSource81;
+ if(PiPRangeSupportEnabled81()){
+  text+=NativePiPRangeSupportShaderSource81;
+  if(PiPRangeNoExitEnabled81()){
+   text+=NativePiPNoExitShaderSource81;
+
+  }
+ }
+ if(basicRefinement||(PiPRangeSupportEnabled81()&&PiPRangeNoExitEnabled81()&&PiPRangeShortDiamondEnabled81()))text+=NativePiPShortDiamondShaderSource81;
  descriptor.source=String(text);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;return descriptor;
 }
 
@@ -88,6 +152,14 @@ std::shared_ptr<RangeWarmEntry> SharedRangeWarm(RuntimeLease& lease,bool queue,i
  return shared;
 }
 
+bool EarlyMaskEnabled() {
+ static const bool enabled=[] {const char* v=std::getenv("BAR_NATIVE_WEAPON_RANGE_MASK_EARLY_DISCARD");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
+bool EarlyMaskWitness() {
+ static const bool enabled=[] {const char* v=std::getenv("BAR_NATIVE_WEAPON_RANGE_MASK_DISCARD_WITNESS");return v&&std::strcmp(v,"1")==0;}();
+ return enabled;
+}
 uint64_t PipelineBits(const ScreenBlendState& b,const std::array<bool,4>& m)
 {
 	return uint64_t(b.enabled)|uint64_t(b.sourceColor)<<1|uint64_t(b.destinationColor)<<5|uint64_t(b.sourceAlpha)<<9|uint64_t(b.destinationAlpha)<<13|
@@ -104,12 +176,23 @@ struct PreparedWeaponRangeDraw::Impl {
 	NativeWorldDrawState rasterState;
 	effectstate::Raster raster;
 	uint32_t count=0,instances=0;
+ bool witnessStrip=false,stripApplied=false,basicSupportEligible81=false,basicSupport81=false;
+ PiPSupportRow81 pipProbe;
+ BasicRefinementRow81 basicProbe;
     __strong id<MTLBuffer> lineIndices=nil;
 };
 PreparedWeaponRangeDraw::PreparedWeaponRangeDraw():impl(std::make_unique<Impl>()){}
 PreparedWeaponRangeDraw::~PreparedWeaponRangeDraw()=default;
 bool PreparedWeaponRangeDraw::Empty()const{return !impl->count || !impl->instances;}
+bool PreparedWeaponRangeDraw::DiagnosticBasicSupportEligible81()const noexcept{return impl->basicSupportEligible81;}
+uint32_t PreparedWeaponRangeDraw::DiagnosticBasicSupportEncodedInstances81()const noexcept{return impl->basicSupport81?impl->instances:0;}
 void PreparedWeaponRangeDraw::Encode(id<MTL4RenderCommandEncoder> encoder)const
+{EncodeImpl(encoder,false);}
+bool PreparedWeaponRangeDraw::DiagnosticUsesIndexBuffer() const noexcept
+{return impl->lineIndices!=nil;}
+void PreparedWeaponRangeDraw::EncodeDiagnosticBindingsOnly(id<MTL4RenderCommandEncoder> encoder)const
+{EncodeImpl(encoder,true);}
+void PreparedWeaponRangeDraw::EncodeImpl(id<MTL4RenderCommandEncoder> encoder,bool omitDiagnostics)const
 {
 	if(Empty())return;
 	if(impl->height.requireReadable)impl->height.requireReadable();
@@ -119,6 +202,10 @@ void PreparedWeaponRangeDraw::Encode(id<MTL4RenderCommandEncoder> encoder)const
 	[encoder setCullMode:cull==NativeWorldCull::Front?MTLCullModeFront:cull==NativeWorldCull::Back?MTLCullModeBack:MTLCullModeNone];
 	[encoder setDepthStencilState:impl->depth];[encoder setRenderPipelineState:impl->pipeline];
 	[encoder setArgumentTable:impl->arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
+    if(omitDiagnostics)return;
+    if(impl->witnessStrip)LOG("[WeaponRangeInnerStrip] stage=encoded frame=%llu seq=%llu instances=%u strip=%u indexed=%u",
+     (unsigned long long)impl->source.sourceDrawFrame,(unsigned long long)impl->source.sequence,impl->instances,
+     unsigned(impl->stripApplied),unsigned(impl->lineIndices!=nil));
     // RANGE199_DRAW_BEGIN
     if (impl->lineIndices) {
         [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:impl->count indexType:MTLIndexTypeUInt16
@@ -128,6 +215,8 @@ void PreparedWeaponRangeDraw::Encode(id<MTL4RenderCommandEncoder> encoder)const
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:impl->count instanceCount:impl->instances];
     }
     // RANGE199_DRAW_END
+    if(impl->pipProbe.submit)RecordPiPSupport81(impl->pipProbe);
+    if(impl->basicProbe.submit)RecordBasicRefinement81(impl->basicProbe);
 }
 struct WeaponRangeGPU::Impl {
  TransientUploadPool177 uploads177{"weapon_range"};
@@ -178,11 +267,11 @@ struct WeaponRangeGPU::Impl {
 		lease.AddAllocation(entry.buffer);return entry.buffer;
 	}
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const NativeWeaponRangeDraw& draw,
-		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill)
+		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill,bool earlyMaskedLine,bool innerStrip,bool basicSupport81,bool pipSupport81,bool pipNoExit81,bool pipShortDiamond81,bool basicRefinement81)
 	{
 		const bool line=draw.primitive==NativeDrawPrimitive::LineLoop;
 		const unsigned program=draw.program.defines->composite?5:draw.program.defines->maskPass?2:draw.program.maskClip>0.5f?(line?3:4):(line?1:0);
-		const PipelineKey key{program|(rebaseFill?8u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
+		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(found->second);return found->second;}
 		const auto start=Clock::now();NSError* error=nil;
 		if(!library&&!Adopt(lease)){
@@ -193,9 +282,15 @@ struct WeaponRangeGPU::Impl {
   }
 		lease.Retain(library);auto descriptor=[MTL4RenderPipelineDescriptor new];
 		auto vertex=[MTL4LibraryFunctionDescriptor new],fragment=[MTL4LibraryFunctionDescriptor new];vertex.library=fragment.library=library;
-		vertex.name=program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
+		Require(!innerStrip||(program==1&&samples==1),"Inner strip outside validated single-sample line program");
+  Require(!basicSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill),
+    "Basic minimap conservative support outside proved program");
+  Require(!pipSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill&&!basicSupport81),
+    "PiP support outside its original AA0 line pipeline");
+		vertex.name=basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
-		fragment.name=String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
+		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
+		fragment.name=(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
 		descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=draw.raster.alphaToCoverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
 		const auto& b=draw.surface.blend;const auto& m=draw.raster.colorWrite;auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;
 		attachment.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
@@ -216,6 +311,13 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::Prepare(RuntimeLease& l
 	const StartBoxImageResolver& resolver,MTLViewport viewport,MTLScissorRect scissor,std::array<std::uint32_t,2> targetExtent,
 	MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& milliseconds,
 	std::optional<NativePostprocessConsumer> consumer)
+{
+ return PrepareBasicSupport81(lease,draw,resolver,viewport,scissor,targetExtent,color,depth,stencil,samples,validation,milliseconds,consumer,false);
+}
+std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(RuntimeLease& lease,const NativeWeaponRangeDraw& draw,
+	const StartBoxImageResolver& resolver,MTLViewport viewport,MTLScissorRect scissor,std::array<std::uint32_t,2> targetExtent,
+	MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& milliseconds,
+	std::optional<NativePostprocessConsumer> consumer,bool originalBasicMinimapCache,bool actualPiPRootScreen)
 {
 	ValidateNativeWeaponRangeDraw(draw);
 	auto result=std::unique_ptr<PreparedWeaponRangeDraw>(new PreparedWeaponRangeDraw);
@@ -289,6 +391,56 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::Prepare(RuntimeLease& l
  u.outputViewport={0,0,float(targetExtent[0]),float(targetExtent[1])};
  u.renderOptions={unsigned(line),unsigned(draw.surface.alphaTest.compare)|(unsigned(draw.surface.alphaTest.enabled)<<8),0,0};
  if(out.coverageMask.texture)Require(u.viewGeometry[0]>0 && u.viewGeometry[1]>0 && out.coverageMask.texture.width==u.viewGeometry[0] && out.coverageMask.texture.height==u.viewGeometry[1],"Original31657 mask extent differs from source world view");
+
+ bool earlyMaskedLine=false;
+ if(line && draw.program.maskClip>0.5f && (EarlyMaskEnabled() || EarlyMaskWitness())){
+  const bool mainOwner=consumer && consumer->stage==NativePostprocessStage::World &&
+   draw.sequence && consumer->sequence==draw.sequence && !consumer->screenCommandOffset && !consumer->commandSequence;
+  const bool boundMask=out.coverageMask.texture && out.coverageMask.texture.pixelFormat==MTLPixelFormatR8Unorm &&
+   out.coverageMask.texture.width==NSUInteger(u.viewGeometry[0]) && out.coverageMask.texture.height==NSUInteger(u.viewGeometry[1]);
+  const auto rejected=weaponRangeEarlyMask::RejectBits(draw,out.rasterState,u,targetExtent,mainOwner,
+   color==MTLPixelFormatBGRA8Unorm,boundMask,samples);
+  earlyMaskedLine=weaponRangeEarlyMask::EnableDraw(EarlyMaskEnabled(),rejected,draw.instanceCount);
+  if(EarlyMaskWitness()){
+   static std::atomic<unsigned> remaining{12};
+   auto n=remaining.load(std::memory_order_relaxed);
+   while(n && !remaining.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
+   static std::atomic<bool> largeRecorded{false};
+   const bool firstLarge=draw.instanceCount>=weaponRangeEarlyMask::MinSourceInstances&&!largeRecorded.exchange(true,std::memory_order_relaxed);
+   if(n||firstLarge){
+    const auto& b=draw.surface.blend;const auto& r=out.rasterState;
+    LOG("[WeaponRangeMaskedDiscard] frame=%llu seq=%llu instances=%u vertices=%u threshold=30 main=%u apply=%u reject=0x%02x color=%llu depth=%llu stencil=%llu samples=%u depth_test=%u depth_write=%u stencil_test=%u blends=%u,%u,%u,%u,%u,%u,%u alpha_test=%u alpha_coverage=%u mask_flip=%u bit=%.0f vp=%.4g,%.4g,%.4g,%.4g scissor=%llu,%llu,%llu,%llu",
+     (unsigned long long)draw.sourceDrawFrame,(unsigned long long)draw.sequence,draw.instanceCount,draw.vertexCount,unsigned(mainOwner),
+     unsigned(earlyMaskedLine),rejected,(unsigned long long)color,(unsigned long long)depth,(unsigned long long)stencil,samples,
+     unsigned(r.depthTest),unsigned(r.depthTest&&r.depthWrite),unsigned(r.stencilTest),unsigned(b.enabled),
+     unsigned(b.sourceColor),unsigned(b.destinationColor),unsigned(b.colorEquation),unsigned(b.sourceAlpha),unsigned(b.destinationAlpha),unsigned(b.alphaEquation),
+     unsigned(draw.surface.alphaTest.enabled),unsigned(r.alphaToCoverage),u.programOptions[3],u.maskParameters[2],
+     viewport.originX,viewport.originY,viewport.width,viewport.height,(unsigned long long)scissor.x,(unsigned long long)scissor.y,
+     (unsigned long long)scissor.width,(unsigned long long)scissor.height);
+   }
+  }
+ }
+ bool innerStrip=false,recordInnerStrip=false;
+ if(line && draw.program.drawMode==2.f && (InnerStripEnabled() || InnerStripWitness())){
+  const bool mainOwner=consumer && consumer->stage==NativePostprocessStage::World &&
+   draw.sequence && consumer->sequence==draw.sequence && !consumer->screenCommandOffset && !consumer->commandSequence;
+  const bool nativeAttachments=color==MTLPixelFormatBGRA8Unorm && depth==MTLPixelFormatDepth32Float && stencil==MTLPixelFormatStencil8;
+  const auto rejected=weaponRangeInnerStrip::RejectBits(draw,out.rasterState,u,targetExtent,mainOwner,nativeAttachments,samples);
+  innerStrip=InnerStripEnabled() && !rejected;
+  if(InnerStripWitness()){
+   static std::atomic<unsigned> remaining{8};
+   auto n=remaining.load(std::memory_order_relaxed);
+   while(n && !remaining.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
+   static std::atomic<bool> largeRecorded{false};
+   const bool large=draw.instanceCount>=30&&!largeRecorded.exchange(true,std::memory_order_relaxed);
+   recordInnerStrip=n||large;
+   if(recordInnerStrip)LOG("[WeaponRangeInnerStrip] stage=prepared frame=%llu seq=%llu instances=%u vertices=%u main=%u enable=%u reject=0x%02x color=%llu depth=%llu stencil=%llu samples=%u width=%.5f static=%.4g vp=%.4g,%.4g,%.4g,%.4g",
+    (unsigned long long)draw.sourceDrawFrame,(unsigned long long)draw.sequence,draw.instanceCount,draw.vertexCount,
+    unsigned(mainOwner),unsigned(innerStrip),rejected,(unsigned long long)color,(unsigned long long)depth,
+    (unsigned long long)stencil,samples,u.raster[1],draw.program.staticUnits,
+    viewport.originX,viewport.originY,viewport.width,viewport.height);
+  }
+ }
  auto vertices=impl->Buffer(lease,draw.vertices),uniforms=upload177(&u,sizeof(u));
  auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=4;descriptor.maxTextureBindCount=2;descriptor.maxSamplerStateBindCount=1;descriptor.initializeBindings=YES;
  NSError* error=nil;out.arguments=[lease.Device()newArgumentTableWithDescriptor:descriptor error:&error];Require(out.arguments!=nil,"Cannot allocate original31657 range arguments: "+Error(error));lease.Retain(out.arguments);
@@ -306,7 +458,85 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::Prepare(RuntimeLease& l
     // owns submitted storage even after the private cache has been cleared.
     if (CanIndexRangeLine(composite,draw.primitive,draw.vertexCount,samples))
         out.lineIndices=impl->LineIndices(lease);
-	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
+ // Geometry-only change: preserve original per-segment endpoints, clip depths,
+ // fragment shader, indexed triangles/invocation order, render target and rate.
+ // This first opt-in deliberately tests only real basic, full-viewport, dense
+ // stock 128-point mobile outer/inner lines, with no sampled coverage mask.
+ out.basicSupportEligible81=originalBasicMinimapCache&&line&&out.lineIndices&&
+  draw.program.defines->family==NativeWeaponRangeFamily::Attack&&!composite&&!draw.program.defines->maskPass&&
+  draw.program.maskClip==0.f&&draw.program.inMiniMap==1.f&&
+  draw.program.pipVisibleArea==std::array<float,4>{0,1,0,1}&&draw.program.rotation>=0&&draw.program.rotation<=3&&
+  (draw.program.drawMode==1.f||draw.program.drawMode==2.f)&&draw.program.staticUnits==0.f&&
+  draw.vertexCount==128&&draw.instanceCount>=30&&samples==1&&color==MTLPixelFormatRGBA8Unorm&&
+  depth==MTLPixelFormatInvalid&&stencil==MTLPixelFormatInvalid&&
+  !out.rasterState.depthTest&&!out.rasterState.depthWrite&&!out.rasterState.stencilTest&&
+  !out.rasterState.alphaToCoverage&&!out.rasterState.depthClamp&&!draw.raster.inheritedClipPlane&&
+  !draw.raster.lineStipple&&!contract.extended&&!innerStrip&&!earlyMaskedLine&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==targetExtent[0]&&viewport.height==targetExtent[1]&&
+  targetExtent[0]<=4096&&targetExtent[1]<=4096&&std::isfinite(u.raster[1])&&u.raster[1]>0.f&&
+  std::max(1.f,std::floor(u.raster[1]+.5f))==1.f;
+ out.basicSupport81=out.basicSupportEligible81&&NativeBasicMinimapSupportEnabled81();
+ const bool basicRefinement81=out.basicSupport81&&BasicRangeRefinementEnabled81();
+ if(out.basicSupport81&&BasicRefinementProbePath81()){
+  out.basicProbe={lease.SourceSubmission(),draw.sourceDrawFrame,draw.sequence,draw.instanceCount,draw.vertexCount,
+   unsigned(draw.program.drawMode),unsigned(basicRefinement81),samples,unsigned(color),unsigned(depth),unsigned(stencil),
+   targetExtent[0],targetExtent[1],unsigned(out.lineIndices!=nil),u.raster[1]};
+ }
+ // The parent PiP rectangle/cache still renders transparently in its old order.
+ // These forwarded packets are root DrawScreen with real BGRA/D32/S8, not a basic RTT.
+ bool pipSupport81=false,pipNoExit81=false,pipShortDiamond81=false;
+ if(draw.stage==NativeWorldDrawStage::PiPMinimapOverlay&&(PiPRangeSupportEnabled81()||PiPProbePath81())){
+  const auto& r=out.rasterState;
+  unsigned reject=0;
+  // Class bit4 is the observed ally anti-air class; preserve all other 1024 cases.
+  const bool aaClass=draw.vertexCount==1024&&draw.instanceCount>=20&&
+    r.frontStencil.reference==4&&r.backStencil.reference==4&&
+    r.frontStencil.readMask==4&&r.backStencil.readMask==4&&
+    r.frontStencil.writeMask==4&&r.backStencil.writeMask==4;
+  const bool knownClass=(draw.vertexCount==128&&draw.instanceCount>=30)||aaClass;
+  if(!actualPiPRootScreen||originalBasicMinimapCache||draw.program.inMiniMap!=1.f||
+     draw.program.defines->family!=NativeWeaponRangeFamily::Attack||composite||draw.program.defines->maskPass||
+     draw.program.maskClip!=0.f||draw.program.pipVisibleArea!=std::array<float,4>{0,1,0,1}||
+     draw.program.rotation<0||draw.program.rotation>3||!line||!out.lineIndices||draw.program.staticUnits!=0.f||!knownClass||
+     (draw.program.drawMode!=1.f&&draw.program.drawMode!=2.f))reject|=1;
+  if(samples!=1||color!=MTLPixelFormatBGRA8Unorm||depth!=MTLPixelFormatDepth32Float||stencil!=MTLPixelFormatStencil8)reject|=2;
+  const bool exactOuterWrite=PiPOriginalOuterStencil81(r,draw.program.drawMode,aaClass);
+  const bool testedStencilState=!r.stencilTest||(PiPReadOnlyStencil81(r.frontStencil)&&PiPReadOnlyStencil81(r.backStencil))||exactOuterWrite;
+  if((r.depthTest&&r.depthWrite)||!testedStencilState||r.alphaToCoverage||r.depthClamp||r.inheritedClipPlane||
+     r.lineStipple||earlyMaskedLine||innerStrip||out.basicSupport81)reject|=4;
+  const auto width=u.raster[1];
+  const unsigned rounded=std::isfinite(width)&&width>0.f&&width<=64.f?unsigned(std::max(1.f,std::floor(width+.5f))):0;
+  if((draw.program.drawMode==1.f&&rounded!=(aaClass?4u:3u))||(draw.program.drawMode==2.f&&rounded!=1))reject|=8;
+  // Honor original restricted real scissor and virtual source viewport. A
+  // path outside the numeric test domain keeps the original line geometry.
+  if(!draw.surface.viewport||!draw.surface.scissor||contract.extended||
+      targetExtent[0]>4096||targetExtent[1]>4096||
+      (scissor.width==targetExtent[0]&&scissor.height==targetExtent[1]))reject|=16;
+  pipSupport81=!reject&&PiPRangeSupportEnabled81()&&(!aaClass||PiPRangeAASupportEnabled81());
+  pipNoExit81=pipSupport81&&PiPRangeNoExitEnabled81();
+  pipShortDiamond81=pipNoExit81&&PiPRangeShortDiamondEnabled81();
+  if(PiPProbePath81()){
+   const unsigned mode=draw.program.drawMode==0.f?0u:draw.program.drawMode==1.f?1u:draw.program.drawMode==2.f?2u:3u;
+   auto& probe=out.pipProbe;
+   probe.submit=lease.SourceSubmission();probe.source=draw.sourceDrawFrame;probe.mode=mode;probe.count=draw.instanceCount;
+   probe.points=draw.vertexCount;probe.indexed=unsigned(out.lineIndices!=nil);probe.apply=unsigned(pipSupport81);probe.noExit=unsigned(pipNoExit81);probe.shortDiamond=unsigned(pipShortDiamond81);
+   probe.rejected=reject;probe.roundedWidth=rounded;probe.targetW=targetExtent[0];probe.targetH=targetExtent[1];
+   probe.format=unsigned(color);probe.depth=unsigned(depth);probe.stencil=unsigned(stencil);probe.samples=samples;
+   probe.depthTest=unsigned(r.depthTest);probe.depthWrite=unsigned(r.depthTest&&r.depthWrite);probe.stencilTest=unsigned(r.stencilTest);
+   probe.frontMask=r.frontStencil.writeMask;probe.backMask=r.backStencil.writeMask;
+   probe.outerExactReplace=unsigned(exactOuterWrite);
+   probe.frontFunction=unsigned(r.frontStencil.compare);probe.frontReference=r.frontStencil.reference;
+   probe.frontRead=r.frontStencil.readMask;probe.frontFail=unsigned(r.frontStencil.fail);probe.frontDepthFail=unsigned(r.frontStencil.depthFail);
+   probe.frontPass=unsigned(r.frontStencil.pass);
+   probe.backFunction=unsigned(r.backStencil.compare);probe.backReference=r.backStencil.reference;
+   probe.backRead=r.backStencil.readMask;probe.backFail=unsigned(r.backStencil.fail);probe.backDepthFail=unsigned(r.backStencil.depthFail);
+   probe.backPass=unsigned(r.backStencil.pass);
+   probe.scX=unsigned(scissor.x);probe.scY=unsigned(scissor.y);probe.scW=unsigned(scissor.width);probe.scH=unsigned(scissor.height);
+   probe.vpX=viewport.originX;probe.vpY=viewport.originY;probe.vpW=viewport.width;probe.vpH=viewport.height;probe.width=width;
+  }
+ }
+	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
+ out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
 	out.count=composite?draw.vertexCount:line?draw.vertexCount*6:(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
 }
 }

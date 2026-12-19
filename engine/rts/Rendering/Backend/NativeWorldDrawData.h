@@ -40,6 +40,7 @@ enum class NativeWorldDrawStage : std::uint8_t {
 	PreUnit, World, WaterReflection, WaterRefraction, WaterPost, AlphaBelowWater, AlphaAboveWater, AlphaAll, ShadowTransparent, PreDecals, ShadowOpaque,
 	Ground, TerrainReflection, // Append; retain all existing source-stage ordinals.
 	ModelDeferred, // Phase-local model MRT clear only; never a generic world draw.
+ PiPMinimapOverlay, // Tagged NativeWeaponRange root UI only, never a world plan stage.
 };
 enum class NativeWorldCull : std::uint8_t { None, Front, Back, FrontAndBack };
 enum class NativePolygonMode : std::uint8_t { Point, Line, Fill };

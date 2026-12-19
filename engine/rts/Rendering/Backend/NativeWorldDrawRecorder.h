@@ -21,6 +21,7 @@ public:
 	void AbortFrame() noexcept;
 	void Reset() noexcept;
 	bool IsActive() const noexcept {return bool(frame);}
+	std::uint64_t LastRecordedDrawForSonarQA() const noexcept {return frame && !frame->draws.empty() ? frame->draws.back().sequence : 0;}
 	void RecordGPUFont(NativeWorldDrawCommand command);
  void RecordGPUFill(NativeWorldDrawCommand command);
  void RecordSourceLines(NativeWorldDrawCommand command);

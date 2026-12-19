@@ -33,6 +33,9 @@
 #include "Rendering/IconHandler.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/GL/glExtra.h"
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include "Rendering/Backend/NativeMiniMapCommandRangeGeometry.h"
+#endif
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Rendering/Textures/Bitmap.h"
 #include "Rendering/Textures/NamedTextures.h"
@@ -50,6 +53,12 @@
 #include "System/EventHandler.h"
 #include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include "Rendering/Backend/NativeWorldDrawRecorder.h"
+#include "Rendering/Backend/NativeSelectedSonarGroupQA.h"
+#include <cstdlib>
+#include <cstring>
+#endif
 #include "System/SpringMath.h"
 #include "System/UnorderedMap.hpp"
 #include "System/UnorderedSet.hpp"
@@ -3594,6 +3603,7 @@ static inline void DrawWeaponArc(const CUnit* unit)
 static void PlacementDepthTest(bool enabled)
 {
 	#ifdef RECOIL_METAL4_LIVE_SCENE
+	if (NativeMiniMapRangeCapture::Active()) return;
 	if (LuaNativePlacement::CapturingEngine()) {
 		LuaNativePlacement::EngineDepthTest(enabled);
 		return;
@@ -3626,7 +3636,10 @@ void CGuiHandler::DrawBuildingPlacement(bool onMiniMap, const float3& tracePos, 
 					SColor color = SColor{ cmdColors.rangeBuild } * mult;
 
 					if (radius > 0.0f) {
-						glDisable(GL_TEXTURE_2D);
+						#ifdef RECOIL_METAL4_LIVE_SCENE
+						if(!NativeMiniMapRangeCapture::Active())
+#endif
+							glDisable(GL_TEXTURE_2D);
 						glSurfaceCircle(builder->pos, radius, color, 40);
 					}
 				}
@@ -3676,6 +3689,11 @@ void CGuiHandler::DrawBuildingPlacement(bool onMiniMap, const float3& tracePos, 
 						glSurfaceCircle(buildPos, wd->coverageRange, { cmdColors.rangeInterceptorOn }, 40);
 					}
 
+					#ifdef RECOIL_METAL4_LIVE_SCENE
+					// The build square/model is not a concentric range. Do not
+					// invoke its legacy GL state in the basic minimap line tap.
+					if(NativeMiniMapRangeCapture::Active())continue;
+#endif
 					if (GetQueueKeystate()) {
 						buildCommands.clear();
 
@@ -3727,9 +3745,8 @@ void CGuiHandler::DrawBuildingPlacement(bool onMiniMap, const float3& tracePos, 
 // The shared range producer preserves hover -> building -> selected order and
 // pointee identity. Only the surrounding consumer state differs.
 void CGuiHandler::DrawMapRanges(bool onMiniMap, bool minimapCoors,
-	const float3& tracePos, const float3& traceDir, bool nativeRanges)
+	const float3& tracePos, const float3& traceDir, bool legacyPersistentSelectedSonar)
 {
-	// The extra selected native sonar ring is drawn once by the dedicated pass below.
 
 	// draw the ranges for the unit that is being pointed at
 	const CUnit* pointeeUnit = nullptr;
@@ -3756,10 +3773,10 @@ void CGuiHandler::DrawMapRanges(bool onMiniMap, bool minimapCoors,
 			if (enemyUnit && unitdef->decoyDef != nullptr)
 				unitdef = unitdef->decoyDef;
 
-			// Avoid double-bright sonar when the dedicated selection pass draws it.
-			// Radar remains the original command/hover range, not a persistent selection overlay.
-			const auto selectedSensors = SelectedSensorRadii(unit);
-			const bool selectedSonarPass = nativeRanges && !game->hideInterface && selectedSensors[1] > 0;
+			// Linux OpenGL draws the pointed unit's range here regardless of
+			// selection. Suppress it only in the explicit old native QA mode
+			// where the separate persistent ring would otherwise duplicate it.
+			const bool selectedSonarPass = legacyPersistentSelectedSonar && !game->hideInterface && SelectedSensorRadii(unit)[1] > 0;
 			DrawUnitDefRanges(unit, unitdef, unit->pos, !selectedSonarPass);
 
 			// draw (primary) weapon range
@@ -3776,6 +3793,14 @@ void CGuiHandler::DrawMapRanges(bool onMiniMap, bool minimapCoors,
 					mat.RotateX(90.0f * math::DEG_TO_RAD);
 					mat.Scale(OnesVector * pointeeUnit->decloakDistance);
 
+					#ifdef RECOIL_METAL4_LIVE_SCENE
+					if(NativeMiniMapRangeCapture::Active()){
+						std::vector<float3> vertices,points;std::vector<uint32_t> indices;
+						GL::BuildWireSphereGeometry(16,16,vertices,indices);points.reserve(indices.size());
+						for(const auto id:indices)points.push_back(mat*vertices.at(id));
+						NativeMiniMapRangeCapture::Emit(points,{cmdColors.rangeDecloak},false);
+					}else
+#endif
 					GL::shapes.DrawWireSphere(16, 16, mat, cmdColors.rangeDecloak);
 				} else { // cylindrical
 					glSurfaceCircle(unit->pos, unit->decloakDistance, { cmdColors.rangeDecloak }, 40);
@@ -3850,21 +3875,31 @@ void CGuiHandler::DrawNativeMapRanges()
 	const bool building = (size_t(inCommand) < commands.size() && commands[inCommand].type == CMDTYPE_ICON_BUILDING);
 	if (!building && !GetQueueKeystate() && selectedUnitsHandler.selectedUnits.empty())
 		return;
-	const bool minimapInput = (activeReceiver != this && !mouse->offscreen && GetReceiverAt(mouse->lastx, mouse->lasty) == minimap);
-	const bool minimapCoors = (minimap->ProxyMode() || (!game->hideInterface && minimapInput));
-	const float3 tracePos = minimapCoors ? minimap->GetMapPosition(mouse->lastx, mouse->lasty) : camera->GetPos();
-	const float3 traceDir = minimapCoors ? -UpVector : mouse->dir;
+	float3 tracePos, traceDir;
+	const bool minimapCoors = GetMapPreviewTrace(tracePos, traceDir);
 	// Line-only capture needs an open world frame, not the building-grid/model provider.
 	LuaNativePlacement::EngineScope capture(cmdColors.SelectedLineWidth(), cmdColors.SelectedBlendSrc(), cmdColors.SelectedBlendDst(),
 		rendering::NativeWorldDrawStage::World, building);
-	DrawMapRanges(false, minimapCoors, tracePos, traceDir, true);
-	// Retain the individual selected sonar ring. The game's radar coverage widget
-	// is the normal radar indicator; do not add a duplicate persistent radar ring.
-	if (!game->hideInterface) {
+	// The original world path has queue/hover and build-preview sonar,
+	// not a persistent selected sonar overlay. Keep the old behavior only
+	// as an explicit standalone benchmark/control, never by default.
+	static const bool legacyPersistentSelectedSonar = [] {
+		const char* flag = std::getenv("BAR_NATIVE_QA_LEGACY_WORLD_SELECTED_SONAR");
+		return flag && std::strcmp(flag, "1") == 0;
+	}();
+	DrawMapRanges(false, minimapCoors, tracePos, traceDir, legacyPersistentSelectedSonar);
+	if (legacyPersistentSelectedSonar && !game->hideInterface) {
 		for (const int id: selectedUnitsHandler.selectedUnits) {
 			const CUnit* unit = unitHandler.GetUnit(id);
 			const auto radii = SelectedSensorRadii(unit);
-			if (radii[1] > 0) DrawSensorRange(int(radii[1]), rendering::SelectedSensorColor(cmdColors.rangeSonar).data(), unit->pos, 128);
+			if (radii[1] > 0) {
+				auto& recorder=rendering::GetWorldDrawRecorder();
+				const bool group=rendering::selectedSonarGroupQA::Enabled();
+				const auto before=group?recorder.LastRecordedDrawForSonarQA():0;
+				DrawSensorRange(int(radii[1]), rendering::SelectedSensorColor(cmdColors.rangeSonar).data(), unit->pos, 128);
+				if(group&&recorder.LastRecordedDrawForSonarQA()!=before)
+					rendering::selectedSonarGroupQA::Mark(recorder.LastRecordedDrawForSonarQA());
+			}
 		}
 	}
 #endif
@@ -4001,6 +4036,21 @@ std::optional<CGuiHandler::NativeAreaCommandPreview> CGuiHandler::GetNativeAreaC
 	GetMapPreviewTrace(tracePos, traceDir);
 	return GetAreaCommandPreview(button, cmdDesc, tracePos, traceDir);
 }
+
+#ifdef RECOIL_METAL4_LIVE_SCENE
+void CGuiHandler::GetNativeBasicMiniMapCommandRanges(std::vector<rendering::NativeMiniMapLine>& output)
+{
+	const bool building=size_t(inCommand)<commands.size()&&commands[inCommand].type==CMDTYPE_ICON_BUILDING;
+	if(!rendering::NativeBasicMiniMapMayDrawCommandRanges(building,GetQueueKeystate(),!selectedUnitsHandler.selectedUnits.empty()))return;
+	float3 tracePos,traceDir;
+	const bool minimapCoors=GetMapPreviewTrace(tracePos,traceDir);
+	NativeMiniMapRangeCapture capture(&output,[](void* target,std::span<const float3> points,const SColor& color,bool loop){
+		const float4 c=color;
+		rendering::AppendNativeMiniMapCommandRing(*static_cast<std::vector<rendering::NativeMiniMapLine>*>(target),points,{c.x,c.y,c.z,c.w},loop);
+	});
+	DrawMapRanges(true,minimapCoors,tracePos,traceDir,false);
+}
+#endif
 
 void CGuiHandler::DrawNativeCommandPreviews()
 {

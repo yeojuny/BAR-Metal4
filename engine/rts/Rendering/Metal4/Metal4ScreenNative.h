@@ -185,6 +185,7 @@ private:
 		MTLPixelFormat format, bool shaderValidation, double& shaderCompileMs,
 		const std::vector<const ScreenTexture*>& availableTargets,bool rootScreen=false,
 		std::optional<NativePostprocessConsumer> targetConsumer=std::nullopt,
-		MTLPixelFormat depthFormat=MTLPixelFormatInvalid, MTLPixelFormat stencilFormat=MTLPixelFormatInvalid, std::uint32_t samples=1, std::uint32_t firstOriginalCommand=0);
+		MTLPixelFormat depthFormat=MTLPixelFormatInvalid, MTLPixelFormat stencilFormat=MTLPixelFormatInvalid, std::uint32_t samples=1, std::uint32_t firstOriginalCommand=0,
+  bool originalBasicMinimapCache=false);
 };
 } // namespace rendering::metal4

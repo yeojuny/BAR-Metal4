@@ -14,7 +14,9 @@
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
+#include <cstdlib>
 #include <stdexcept>
+#include "Rendering/Backend/NativeMiniMapCommandRangeGeometry.h"
 #include <utility>
 
 namespace LuaNativeUI {
@@ -56,14 +58,7 @@ constexpr std::array<MiniMapPoint,4> unitQuad{{{0,0},{1,0},{1,1},{0,1}}};
 
 MiniMapPoint MapPosition(const NativeMiniMapState& state,const std::array<float,2>& p)
 {
-	const float x=p[0]/float(mapDims.mapx*SQUARE_SIZE),z=p[1]/float(mapDims.mapy*SQUARE_SIZE);
-	switch(state.rotation) {
-		case 0:return {x,1-z};
-		case 1:return {z,x};
-		case 2:return {1-x,z};
-		case 3:return {1-z,1-x};
-		default:throw std::runtime_error("Invalid original minimap quarter turn");
-	}
+	return NativeMiniMapNormalizedPosition(state.rotation,p,float(mapDims.mapx*SQUARE_SIZE),float(mapDims.mapy*SQUARE_SIZE));
 }
 
 void Background(NativeUIRecorder& recorder,const NativeMiniMapState& state,std::shared_ptr<const NativeMiniMapBackground> background)
@@ -169,6 +164,27 @@ void Commands(NativeUIRecorder& recorder,const NativeMiniMapState& state)
 	}
 }
 
+void BasicCommandRanges(NativeUIRecorder& recorder,const NativeMiniMapState& state)
+{
+	if(state.drawCommands<=0)return;
+	static const bool legacyOmit=[] {const char* p=std::getenv("BAR_NATIVE_QA_OMIT_BASIC_MINIMAP_COMMAND_RANGES");return p&&p[0]=='1'&&!p[1];}();
+	if(legacyOmit)return;
+	std::vector<NativeMiniMapLine> ranges;
+	guihandler->GetNativeBasicMiniMapCommandRanges(ranges);
+	if(ranges.empty())return;
+	recorder.PushAttrib(Current|Texture|Scissor|rendering::ui::Blend);
+	try {
+		recorder.SetScissor(ScreenScissor{0,0,state.size[0],state.size[1]});
+		recorder.SetTexture({});
+		recorder.SetTexture({}, {}, 1);
+		recorder.SetBlend({}); // Original base map calls glBlendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA).
+		Lines(recorder,state,ranges);
+	} catch (...) {recorder.PopAttrib();throw;}
+	recorder.PopAttrib();
+	static unsigned reports=0;
+	if(reports<12){++reports;LOG("[BasicMiniMapCommandRangesQA] lines=%zu serial=%llu",ranges.size(),(unsigned long long)state.updateSerial);}
+}
+
 void AreaCommands(NativeUIRecorder& recorder,const NativeMiniMapState& state)
 {
 	if (state.drawCommands<=0) return;
@@ -228,6 +244,7 @@ void UpdateMiniMap()
 		Projectiles(recorder,state);
 		Commands(recorder,state);
 		AreaCommands(recorder,state);
+		BasicCommandRanges(recorder,state);
 		Lines(recorder,state,minimap->GetNativeRangeLines());
 		eventHandler.DrawInMiniMap();
 		cursorIcons.Enable(true);

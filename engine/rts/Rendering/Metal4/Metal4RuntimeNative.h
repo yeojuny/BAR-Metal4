@@ -246,7 +246,7 @@ public:
 	// itself is retained through feedback, including a late completion on error.
 	FrameMetrics SubmitAndWait(Clock::time_point preparationStart, uint64_t frameIndex, id<MTLDrawable> drawable = nil);
 	// Bounded CPU-update overlap. The next native lease/cleanup drains it.
-	void SubmitAndDefer(Clock::time_point, uint64_t, id<MTLDrawable>, std::function<void(const FrameMetrics&)>);
+	void SubmitAndDefer(Clock::time_point, uint64_t, id<MTLDrawable>, uint64_t sourceDraw, double drawableEnvelopeMs, std::function<void(const FrameMetrics&)>);
 	std::vector<uint8_t> Readback(id<MTLTexture> texture, uint32_t width, uint32_t height, double& milliseconds);
 private:
  RuntimeLease(std::function<void()> previousRetired,Runtime&,Retirement);

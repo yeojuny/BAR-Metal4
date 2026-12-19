@@ -1,5 +1,5 @@
 {
-  "version": "1.12.81",
+  "version": "1.12.82",
   "files": [
     {
       "path": ".gitattributes",
@@ -32,6 +32,10 @@
     {
       "path": "BUILD-1.12.81.md",
       "sha256": "1e02460bd880c0fd2cd3ed09e909504450414be04844ac32871be7c762229373"
+    },
+    {
+      "path": "BUILD-1.12.82.md",
+      "sha256": "1b390d95c6b463d358223fb33f4e4b3a3169b13ab50c422c8ae5e6b7827f9ab8"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -70,8 +74,12 @@
       "sha256": "70a55697048b9742d85361b0abb2b2f847253ba35adf9b47f543aa9e8a748b51"
     },
     {
+      "path": "RELEASE-NOTES-1.12.82.md",
+      "sha256": "bce60c8fd33eb726f3d8b13329636cec514c6f767616da7fc669f66610506f57"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "ad1a04b7e1ff2cf1833793985010679fe796ee97eeaa0ac4e513e31a51ec8571"
+      "sha256": "bcb10328bba4257ecb00406c7b9d25b87076b7cca3370e5a8153c9068bf736a9"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1343,7 +1351,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "d4e0e794889b1706897436b8fa32e7167b54a1fcf9241c8880f47cd2172b93f7"
+      "sha256": "bdc18230c74ab2f03e904842cf33eb989332360139ace4c1d6fd3912b6bcf025"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1351,7 +1359,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "f6c6f6593015045726976b4ce4450883f236318ca13e5190de9c95c4a036dceb"
+      "sha256": "fce68e73bad1b8d3a577c16eaf2f68b000a462f714a2f379768c6e5fbb6c2d38"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -10451,11 +10459,11 @@
     },
     {
       "path": "engine/rts/Game/UI/GuiHandler.cpp",
-      "sha256": "547618849440e24524cfc7ade64183ae2829c7c9f44a78e0a1a602fad2987693"
+      "sha256": "910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2"
     },
     {
       "path": "engine/rts/Game/UI/GuiHandler.h",
-      "sha256": "0830b4547bc9fdd44519b7b6c5fe38a10ca04b18edc82967422baeae7528e74d"
+      "sha256": "5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73"
     },
     {
       "path": "engine/rts/Game/UI/HwMouseCursor.cpp",
@@ -11071,7 +11079,7 @@
     },
     {
       "path": "engine/rts/Lua/LuaNativeMiniMap.cpp",
-      "sha256": "e24cdac6b9c732a1a0592d6eb15ca9a9a9cbf872da32fdc2ad761783b21566d2"
+      "sha256": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41"
     },
     {
       "path": "engine/rts/Lua/LuaNativeMissileThruster.cpp",
@@ -12459,7 +12467,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeExactWorldLine.h",
-      "sha256": "d75a65934ca8aa7a2b00aa53a1fb4a90b9515c20295c54ef85d86dd7283164bb"
+      "sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeFireGL4Data.cpp",
@@ -12756,6 +12764,10 @@
     {
       "path": "engine/rts/Rendering/Backend/NativeMiniMapCapture.h",
       "sha256": "a922dedea6d05d52b02bca25291975022a2f501a49f948a0aab049051bcfa96a"
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeMiniMapCommandRangeGeometry.h",
+      "sha256": "8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeMiniMapData.h",
@@ -13182,6 +13194,10 @@
       "sha256": "7f701d4c39e3207df69dfd01c613743155f36d5da3bea585eca2c5ffed73d8b4"
     },
     {
+      "path": "engine/rts/Rendering/Backend/NativeSelectedSonarGroupQA.h",
+      "sha256": "77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64"
+    },
+    {
       "path": "engine/rts/Rendering/Backend/NativeSensor31657CircleData.cpp",
       "sha256": "ca7a420b989f18b99bfa27bf86de16e47523cdbbe572549a77cfd66a764a8fe7"
     },
@@ -13459,7 +13475,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeUIRecorder.cpp",
-      "sha256": "0a54d0efe1417ebc8c08f474154c1478787fc2e6a27bd8c0517622f996d37925"
+      "sha256": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeUIRecorder.h",
@@ -13595,11 +13611,19 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangeData.cpp",
-      "sha256": "abc21ee49b50632fbe723bb5fdfba8d77afbc2ec31b3d9c5dc0f7e67263ad82b"
+      "sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangeData.h",
       "sha256": "d779b5558a2e4c11b0a6e0f68d5bb9043b2990bf4c1ee6ec262ec3d0e24d4c97"
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeEarlyMask.h",
+      "sha256": "97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4"
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeInnerStrip.h",
+      "sha256": "b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangePrograms.h",
@@ -13607,7 +13631,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWorldDrawData.h",
-      "sha256": "0e89953b9a2fe01583fb59d83da3c8b503da67c1ca327061ce126f759d924a0d"
+      "sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWorldDrawGeometry.cpp",
@@ -13627,7 +13651,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWorldDrawRecorder.h",
-      "sha256": "e4b958eb713d587f05decc197eb5efd1f6104dd92d637bf7bb01a25421db91cf"
+      "sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWorldDrawSequence.h",
@@ -14539,11 +14563,11 @@
     },
     {
       "path": "engine/rts/Rendering/GL/glExtra.cpp",
-      "sha256": "e63663b5bd4107b1b47a41057afdfed7819aa9c7dbef9b3886bd970187efe456"
+      "sha256": "153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6"
     },
     {
       "path": "engine/rts/Rendering/GL/glExtra.h",
-      "sha256": "f0f70076928b65cae1485a469afb81e0ddbad97d7bde8e21dd2403efd1155e54"
+      "sha256": "555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42"
     },
     {
       "path": "engine/rts/Rendering/GL/glHelpers.h",
@@ -15039,7 +15063,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4FrameOverlapProbe.inc",
-      "sha256": "f92d02b647e58c1a3c6d040be2fdadbc311dbe2bc4d074e486e54900d092b677"
+      "sha256": "f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4FrameResources.h",
@@ -15483,11 +15507,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.h",
-      "sha256": "6e49819c96c300aeeb046e4674cae7d510fd446c60f04e5cd883e64b9e92ed59"
+      "sha256": "da89c19915c61cc6dc34525b31755900e07604dc83c597a3f2de5f04aa950470"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.mm",
-      "sha256": "c1dc98ac152c0c98ba2658fa3c7bb5b7cad6310f918680de1276d99c649c2fdd"
+      "sha256": "b79c242f0b458994468184db0ea6171e23e316b9ec040e31e8077567902279de"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SMFTextures.h",
@@ -15531,11 +15555,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.h",
-      "sha256": "9ddf5142dd151bee48950ac4b49fc8af351ad5cf46780d6c05ffd0b07571affc"
+      "sha256": "029d346f61e5048fbafcfc7b9323fdf3305178567762a404b75f5cd7cfafa276"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.mm",
-      "sha256": "4b28bc71b1dbbca4193e006e2d5863c1de268992fea15e085eee5f7ef8a3daca"
+      "sha256": "06d2d7bad957330c122cc7375153fe557a3244d87578c84de61c75c78fef0c86"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenPresenter.h",
@@ -15787,11 +15811,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.h",
-      "sha256": "33f93530855266cbed3f8b7481c45818db4a298a8079e3152d903588357aa1ef"
+      "sha256": "151dba91ff6535233a87b6dc7778e66e7dbcda184823559536d001ecb12078bf"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
-      "sha256": "2082342cf30ed274ba9cd913d0e16d4e12e6135b93f146cd3f0cce165904096c"
+      "sha256": "acca8766921c1bcc236d547b4672ffcc986a01e097cb499daea3bea7be41cfad"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeViewport.h",
@@ -15859,7 +15883,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.mm",
-      "sha256": "9ab923bc32c18cfb396d88663424fc0e09cf5f88f961b96afbd869eeac635d48"
+      "sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldParticles.h",
@@ -15879,7 +15903,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm",
-      "sha256": "36833461208a8c1bda8ce9bbc5814ad8ebc09051fe3e3024246ed0817eba03ed"
+      "sha256": "aa3158764435c5ca1754a9b46205d6ddcdd7f5efc75c549d98da980af94c9410"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldShaderSource.h",
@@ -15896,6 +15920,10 @@
     {
       "path": "engine/rts/Rendering/Metal4/NativeAirjetsShaders.h",
       "sha256": "227acfe951bf9e9dc2fdec689024b9849a1d4f79e49371693d40859dcedcbc3b"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeBasicMinimapSupportShaders81.h",
+      "sha256": "6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeBasicWaterShaders.h",
@@ -16078,6 +16106,10 @@
       "sha256": "43dc61e45a21fa29aba6974519dc0c0705cef68df42ae67de8a543bceccc6035"
     },
     {
+      "path": "engine/rts/Rendering/Metal4/NativePiPRangeSupportShaders81.h",
+      "sha256": "9cc448b8d0a7edf9af144de6ef9217270e3fb75521a6a700aa08d217055141fd"
+    },
+    {
       "path": "engine/rts/Rendering/Metal4/NativePiPShaders.h",
       "sha256": "1feb16754cbb00b98cb615f7bee7557f02a1e547beb98643151e4619360da986"
     },
@@ -16227,7 +16259,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeWeaponRangeShaders.h",
-      "sha256": "e6e863f28ea0729a8333dea0da59e61f1946c2a59d75230e2121df28f0e3d474"
+      "sha256": "103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeWorldFontShaders.h",
@@ -16236,6 +16268,14 @@
     {
       "path": "engine/rts/Rendering/Metal4/NativeWorldNanoShaders.h",
       "sha256": "31c1d897b9ce02ab892286a1da1a3b32ae257a87b86d0123fb0a4a208570d3cb"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPStencilOriginal81.h",
+      "sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPSupportProbe81.inc",
+      "sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159"
     },
     {
       "path": "engine/rts/Rendering/Metal4/WorldParticleIndexLength220.h",

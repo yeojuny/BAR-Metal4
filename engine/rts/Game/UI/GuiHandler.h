@@ -25,6 +25,8 @@ struct SCommandDescription;
 /**
  * The C and part of the V in MVC (Model-View-Controller).
  */
+namespace rendering {struct NativeMiniMapLine;}
+
 class CGuiHandler : public CInputReceiver {
 public:
 	CGuiHandler();
@@ -33,6 +35,9 @@ public:
 
 	void Draw();
 	void DrawMapStuff(bool onMiniMap);
+#ifdef RECOIL_METAL4_LIVE_SCENE
+	void GetNativeBasicMiniMapCommandRanges(std::vector<rendering::NativeMiniMapLine>& output);
+#endif
 	void DrawNativeMapRanges();
 	void DrawNativeCommandPreviews();
 	struct NativeAreaCommandPreview {
@@ -41,7 +46,7 @@ public:
 		std::array<float, 4> color;
 	};
 	std::optional<NativeAreaCommandPreview> GetNativeAreaCommandPreview() const;
-	void DrawMapRanges(bool onMiniMap, bool minimapCoors, const float3& tracePos, const float3& traceDir, bool nativeRanges);
+	void DrawMapRanges(bool onMiniMap, bool minimapCoors, const float3& tracePos, const float3& traceDir, bool legacyPersistentSelectedSonar);
 	void DrawBuildingPlacement(bool onMiniMap, const float3& tracePos, const float3& traceDir, float maxTraceDist, const CUnit* pointeeUnit);
 	void DrawCentroidCursor();
 

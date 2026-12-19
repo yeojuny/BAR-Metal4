@@ -675,4 +675,89 @@ fragment RangeFragment OriginalWeaponRangeMaskedLineFragmentMSAA(RangeVarying in
  if(!RangeAlpha(color.a,u.raster.z,u.renderOptions.y))discard_fragment();return {color,depth};
 }
 )MSL";
+// Appended to the library source only when the opt-in is explicitly enabled.
+inline constexpr const char* NativeWeaponRangeEarlyMaskShaderSource=R"MSL(
+fragment RangeFragment OriginalWeaponRangeMaskedLineEarlyDiscardFragment(
+ RangeVarying input [[stage_in]],constant RangeUniform& u [[buffer(3)]],
+ texture2d<float> mask [[texture(1)]] RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
+	RECOIL_SAMPLE_FIX_POSITION(input.position,get_sample_position(recoilOriginalSampleID));
+ const float2 p=input.position.xy;
+ // Same source mask/version, class and coordinate formula as MaskedRangeColor.
+ const bool masked=u.maskParameters.y>0.5f && (ReadRangeMask(p,u,mask)&int(u.maskParameters.z))!=0;
+ // With the observed zero-alpha blend and no depth/stencil mutation, finite
+ // RGB contributes exactly zero. Preserve old behavior for nonfinite input.
+ if(masked&&all(isfinite(input.color.rgb)))discard_fragment();
+ float depth=input.position.z;
+ if(!RangeLineCoveredAA0(input.lineA,input.lineB,float2(p.x,-p.y),u.raster.y,depth))discard_fragment();
+ float4 color=input.color;if(masked)color.a=0.0f;
+ if(!RangeAlpha(color.a,u.raster.z,u.renderOptions.y))discard_fragment();return {color,depth};
 }
+)MSL";
+inline constexpr const char* NativeWeaponRangeInnerStripShaderSource=R"MSL(
+// Opt-in vertex entry for the validated single-sample world Attack inner pass.
+// It uses the unchanged original AA0 fragment, same two indexed triangles,
+// same ordered segment instances and the same per-segment flat inputs.
+inline bool WeaponRangeInnerStripPixel(float2 originalA,float2 originalB,float width,
+ float2 low,float2 high,uint corner,thread float2& pixel) {
+ if(!all(isfinite(originalA))||!all(isfinite(originalB))||
+    any(abs(originalA)>16384.f)||any(abs(originalB)>16384.f))return false;
+ // Match RangeLineCovered's 1/256 pixel snap and major-axis tie exactly.
+ const int2 a=int2(floor(originalA*256.f+0.5f)),b=int2(floor(originalB*256.f+0.5f));
+ const int2 delta=b-a;const bool xMajor=abs(delta.x)>=abs(delta.y);
+ const int dm=xMajor?delta.x:delta.y,di=xMajor?delta.y:delta.x;
+ if(abs(dm)<256)return false; // Preserve old quad for short/degenerate segments.
+ const float ma=float(xMajor?a.x:a.y)*(1.f/256.f),mb=float(xMajor?b.x:b.y)*(1.f/256.f);
+ const float mi=float(xMajor?a.y:a.x)*(1.f/256.f),slope=float(di)/float(dm);
+ // A unit diamond hit implies its major sample center lies within the
+ // clipped endpoints +/- 0.5 pixel (+ symbolic epsilon). Let k be the minor
+ // crossing at that center; RangeLineCovered's band begins at
+ // floor(k+(1-width)/2-1/(2*d)), d=256*abs(dm). The extreme minor centers
+ // are within width/2+1/(2*d) of k. Bounds below include >=.248 pixels
+ // for the snap, safe float operations, projection, and raster precision.
+ const float majorLow=min(ma,mb)-.75f,majorHigh=max(ma,mb)+.75f;
+ const float halfBand=max(1.f,floor(width+.5f))*.5f+.25f;
+ const float minorLow=mi+(majorLow-ma)*slope,minorHigh=mi+(majorHigh-ma)*slope;
+ const float2 stripLow=float2(majorLow,min(minorLow,minorHigh)-halfBand);
+ const float2 stripHigh=float2(majorHigh,max(minorLow,minorHigh)+halfBand);
+ // Both triangles live strictly inside the old AABB. Keep an inset for
+ // float/projection/raster rounding, and do not use a marginally smaller strip.
+ const float2 insetLow=low+.125f,insetHigh=high-.125f;
+ const float area=(majorHigh-majorLow)*(2.f*halfBand);
+ if(any((xMajor?stripLow:stripLow.yx)<=insetLow)||any((xMajor?stripHigh:stripHigh.yx)>=insetHigh)||
+    !(area<(high.x-low.x)*(high.y-low.y)*.85f))return false;
+ constexpr uint xIndices[6]={0,1,2,0,2,3},yIndices[6]={0,3,2,0,2,1};
+ constexpr float2 settings[4]={float2(0,0),float2(1,0),float2(1,1),float2(0,1)};
+ // Swapping axes reverses orientation. The separate permutation preserves
+ // winding, including reused IDs 0/2 in the unchanged 6-index buffer.
+ const float2 c=settings[(xMajor?xIndices:yIndices)[corner]];
+ const float2 next=float2(c.x!=0.f?majorHigh:majorLow,(c.x!=0.f?minorHigh:minorLow)+(c.y!=0.f?halfBand:-halfBand));
+ pixel=xMajor?next:next.yx;return true;
+}
+inline RangeVarying WeaponRangeInnerStripCoverage(float4 a,float4 b,float4 color,uint corner,constant RangeUniform& u) {
+ RangeVarying out;out.color=color;
+ out.lineA=out.lineB=float3(0);out.position=float4(2,2,2,1);
+ if(!all(isfinite(a))||!all(isfinite(b))||!ClipRangeLine(a,b))return out;
+ const float3 av=a.xyz/a.w,bv=b.xyz/b.w;
+ out.lineA=float3(u.viewport.x+(av.x+1.0f)*0.5f*u.viewport.z,-u.viewport.y-(1.0f-av.y)*0.5f*u.viewport.w,av.z);
+ out.lineB=float3(u.viewport.x+(bv.x+1.0f)*0.5f*u.viewport.z,-u.viewport.y-(1.0f-bv.y)*0.5f*u.viewport.w,bv.z);
+ const float extent=max(1.0f,floor(u.raster.y+0.5f))*0.5f+2.0f;
+ const float2 low=min(out.lineA.xy,out.lineB.xy)-extent,high=max(out.lineA.xy,out.lineB.xy)+extent;
+ constexpr uint indices[6]={0,1,2,0,2,3};constexpr float2 corners[4]={float2(0,0),float2(1,0),float2(1,1),float2(0,1)};
+ float2 pixel;
+ if(!WeaponRangeInnerStripPixel(out.lineA.xy,out.lineB.xy,u.raster.y,low,high,corner,pixel))
+  pixel=mix(low,high,corners[indices[corner]]);
+ out.position=float4((pixel.x-u.outputViewport.x)/u.outputViewport.z*2.0f-1.0f,1.0f+2.0f*(pixel.y+u.outputViewport.y)/u.outputViewport.w,0.5f,1.0f);return out;
+}
+vertex RangeVarying OriginalWeaponRangeInnerStrip(uint vertexIndex [[vertex_id]],uint instance [[instance_id]],
+ const device float4* vertices [[buffer(0)]],const device RangeInstance* rows [[buffer(1)]],
+ const device float4* positions [[buffer(2)]],constant RangeUniform& u [[buffer(3)]],
+ texture2d<float> height [[texture(0)]],sampler hs [[sampler(0)]]) {
+ const uint segment=vertexIndex/6,corner=vertexIndex%6;
+ const float4 model=u.values1.w>0.5f?float4(0):positions[instance];
+ const auto va=OriginalRangeVertex(vertices[segment],rows[instance],model,instance,u,height,hs);
+ const auto vb=OriginalRangeVertex(vertices[(segment+1)%u.options.w],rows[instance],model,instance,u,height,hs);
+ return WeaponRangeInnerStripCoverage(va.position,vb.position,vb.color,corner,u);
+}
+)MSL";
+}
+

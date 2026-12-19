@@ -1752,6 +1752,12 @@ void NativeUIRecorder::AppendWeaponRange(NativeWeaponRangeDraw draw)
 		Require(!i.miniMapStages.empty() || pipScreen || coverageTarget,"Original range requires actual minimap/PiP or world coverage target");
 		Require(i.CanDraw(),"Original range minimap has no screen/target output");
 		auto packet=std::make_shared<NativeWeaponRangeDraw>(draw);packet->surface=i.DrawState().draw;packet->raster=i.state.world;
+  // The adapter wrapped the actual forwarded DrawInMiniMap via the private
+  // RunPiPMiniMapCallback. Stamp that owner only, never generic screen ranges.
+  if(pipScreen&&i.miniMapStages.empty()&&!i.pipMiniMapOutputs.empty()&&
+     i.pipMiniMapOutputs.back()==i.activeOutput&&i.activeOutput==&i.output&&
+     draw.program.inMiniMap==1.f&&!draw.program.defines->maskPass&&!draw.program.defines->composite)
+   packet->stage=NativeWorldDrawStage::PiPMinimapOverlay;
 		ScreenDrawCommand marker;marker.weaponRange=packet;
 		for(const auto& image:ScreenCommandImages(marker))i.CheckSample(image);
 		i.Output().AppendWeaponRange(std::move(packet));

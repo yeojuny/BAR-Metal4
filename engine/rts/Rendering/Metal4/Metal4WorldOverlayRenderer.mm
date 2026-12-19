@@ -2,6 +2,7 @@
 #include "Rendering/Backend/NativePreparationTrace.h"
 #include "Metal4RetiredArguments.h"
 #include "Rendering/Backend/NativeExactWorldLine.h"
+#include "Rendering/Backend/NativeSelectedSonarGroupQA.h"
 #include "NativeExactWorldLineShaders.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4WorldOverlayRenderer.h"
@@ -546,9 +547,11 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
   const auto offset=fontCursor;std::memcpy(static_cast<uint8_t*>(fontBuffer.contents)+offset,data,length);fontCursor+=length;return offset;
  };
  WorldBorrowMetrics168 borrowWork168;
-	uint64_t lastSequence=0;std::size_t sourceOrdinal92=0;
+	uint64_t lastSequence=0;std::size_t sourceOrdinal92=0, groupedEnd=0, nextGroupProbe=0;
+ const bool groupSonar=selectedSonarGroupQA::Enabled()&&samples==1&&!mapMRTBroadcast&&!mapCombinedColor;
 	for(const auto& source:frame) {
   const auto lineOrdinal92=sourceOrdinal92++;
+  if(lineOrdinal92<groupedEnd){Require(source.sequence>lastSequence,"Grouped world sonar sequence differs");lastSequence=source.sequence;continue;}
   auto* row174=observed174?&observed174->Select(source):nullptr;
   const auto validationStart174=row174?WorldGeometryProbe174::Clock::now():WorldGeometryProbe174::Clock::time_point{};
 		const ScopedWorldBorrow168 validatedBorrow168(source,borrowWork168);Require(source.sequence>lastSequence,"Native world draw ordinal must retain actual call order");lastSequence=source.sequence;
@@ -566,10 +569,37 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
    (source.world.frontPolygonMode!=NativePolygonMode::Fill||source.world.backPolygonMode!=NativePolygonMode::Fill)?31:source.world.inheritedClipPlane?28:27;
   const auto geometryStart91=StartPreparationScope();
   const auto meshStart174=row174?WorldGeometryProbe174::Clock::now():WorldGeometryProbe174::Clock::time_point{};
-  const auto cachedLines=source.sourceLines?nullptr:impl->lineGeometry.Find(lease,source,lineOrdinal92,mapped->viewport,width,height,samples);
+  std::optional<exactWorldLine::Packet> groupedPacket;
+  if(groupSonar&&lineOrdinal92>=nextGroupProbe&&selectedSonarGroupQA::Eligible(source,source)){
+   using namespace selectedSonarGroupQA;
+   std::size_t end=lineOrdinal92+1;
+   while(end<frame.size()&&end-lineOrdinal92<MaxRings){
+    const auto& next=frame.At(end);
+    if(next.sequence!=frame.At(end-1).sequence+1||!Eligible(next,source))break;
+    ++end;
+   }
+   nextGroupProbe=end;
+   if(end-lineOrdinal92>=MinRings){
+    exactWorldLine::Packet packet;bool accepted=true;
+    for(std::size_t k=lineOrdinal92;k<end;++k){
+     auto one=exactWorldLine::TryBuild(frame.At(k),mapped->viewport,width,height,samples,0);
+     if(!one||!Append(packet,*one)){accepted=false;break;}
+    }
+    if(accepted&&packet.quads>=MinQuads){
+     // No cache publication under the first original draw's key; this job owns
+     // multiple logical draws. Remaining original records stay in the frame.
+     groupedPacket=std::move(packet);groupedEnd=end;
+     static std::atomic<unsigned> witness=0;
+     if(witness.fetch_add(1,std::memory_order_relaxed)<8)
+      LOG("[WorldSonarGroupQA] frame=%llu seq=%llu rings=%zu segments=%zu quads=%u samples=%u",(unsigned long long)frame.SourceDrawFrame(),(unsigned long long)source.sequence,end-lineOrdinal92,groupedPacket->segments.size(),groupedPacket->quads,samples);
+    }
+   }
+  }
+  const bool grouped=groupedPacket.has_value();
+  const auto cachedLines=(source.sourceLines||grouped)?nullptr:impl->lineGeometry.Find(lease,source,lineOrdinal92,mapped->viewport,width,height,samples);
   if(cachedLines&&cachedLines->completed&&LineProbe().Enabled())LineProbe().hits.fetch_add(1,std::memory_order_relaxed);
-  std::optional<exactWorldLine::Packet> linePacket;
-  if(!source.sourceLines&&!cachedLines)linePacket=exactWorldLine::TryBuild(source,mapped->viewport,width,height,samples);
+  auto linePacket=std::move(groupedPacket);
+  if(!grouped&&!source.sourceLines&&!cachedLines)linePacket=exactWorldLine::TryBuild(source,mapped->viewport,width,height,samples);
   NativeWorldRasterMesh mesh;
   if(source.sourceLines)mesh.fullViewport=true;
   else if(linePacket)mesh.fullViewport=samples>1;
@@ -648,7 +678,7 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
    draw.line=std::make_shared<ExactLineJob>();draw.line->pipeline=impl->linePipeline;draw.line->quads=packet.quads;draw.line->completed=std::make_shared<std::atomic<bool>>(false);
    auto descriptor=[MTL4ArgumentTableDescriptor new];descriptor.maxBufferBindCount=5;descriptor.initializeBindings=YES;NSError* error=nil;draw.line->arguments=impl->argumentPool.Acquire(lease,descriptor,result->impl->argumentOwners,&error);Require(draw.line->arguments,"Cannot allocate exact world line arguments: "+Error(error));lease.Retain(draw.line->arguments);
    [draw.line->arguments setAddress:upload.gpuAddress atIndex:0];[draw.line->arguments setAddress:upload.gpuAddress+spanOffset atIndex:1];[draw.line->arguments setAddress:vertices.gpuAddress atIndex:2];[draw.line->arguments setAddress:upload.gpuAddress+paramsOffset atIndex:3];[draw.line->arguments setAddress:draw.indices.gpuAddress atIndex:4];
-   impl->lineGeometry.StoreGenerated(lease,source,lineOrdinal92,mapped->viewport,width,height,samples,draw.count,vertices,draw.indices,draw.line->completed);
+   if(!grouped)impl->lineGeometry.StoreGenerated(lease,source,lineOrdinal92,mapped->viewport,width,height,samples,draw.count,vertices,draw.indices,draw.line->completed);
    if(StageProbe124().Enabled()){auto& row=StageProbe124().rows.at(size_t(source.stage));row.draws.fetch_add(1,std::memory_order_relaxed);row.vertices.fetch_add(uint64_t(packet.quads)*4,std::memory_order_relaxed);if(source.reclaimField)row.reclaim.fetch_add(1,std::memory_order_relaxed);}
    if(LineProbe().Enabled()){LineProbe().draws.fetch_add(1,std::memory_order_relaxed);LineProbe().vertices.fetch_add(uint64_t(packet.quads)*4,std::memory_order_relaxed);LineProbe().bytes.fetch_add(packetBytes,std::memory_order_relaxed);LineProbe().allocations.fetch_add(2+unsigned(!packetSlot||impl->fontUploadPool.CachedCount()>cachedUploadCount),std::memory_order_relaxed);}
   }else if(packedFont){

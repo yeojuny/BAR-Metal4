@@ -6225,7 +6225,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   if(defer){
    auto owned=std::make_shared<decltype(complete)>(std::move(complete));
    preparationDetail.Mark(37);
-   lease.SubmitAndDefer(prepStart,impl->presentationFrame++,drawable,
+   lease.SubmitAndDefer(prepStart,impl->presentationFrame++,drawable,frame.sourceDrawFrame,result.cpuDrawableAcquireMs,
     [owned,notify=options.deferredCompleted](const FrameMetrics& metrics){notify((*owned)(metrics));});
    preparationDetail.Mark(38);
    originalSubmission.retired=true; // Ownership transferred, NOT GPU-completed.

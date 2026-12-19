@@ -16,6 +16,20 @@
 #include "System/Misc/TracyDefs.h"
 
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include <stdexcept>
+namespace { thread_local NativeMiniMapRangeCapture* rangeCapture=nullptr; }
+NativeMiniMapRangeCapture::NativeMiniMapRangeCapture(void* context,Callback cb):context(context),callback(cb) {
+ if(rangeCapture || !callback)throw std::logic_error("Invalid nested basic minimap ring capture");
+ rangeCapture=this;
+}
+NativeMiniMapRangeCapture::~NativeMiniMapRangeCapture(){rangeCapture=nullptr;}
+bool NativeMiniMapRangeCapture::Active(){return rangeCapture!=nullptr;}
+void NativeMiniMapRangeCapture::Emit(std::span<const float3> points,const SColor& color,bool loop){
+ if(rangeCapture)rangeCapture->callback(rangeCapture->context,points,color,loop);
+}
+#endif
+
 /**
  *  Draws a trigonometric circle in 'resolution' steps.
  */
@@ -42,6 +56,12 @@ void glSurfaceCircle(const float3& center, float radius, const SColor& col, uint
 
 
 #ifdef RECOIL_METAL4_LIVE_SCENE
+	if (NativeMiniMapRangeCapture::Active()) {
+		std::vector<float3> points; points.reserve(res);
+		glSurfaceCircleImpl(center,radius,col,res,[&](const float3& point,const SColor&){points.push_back(point);});
+		NativeMiniMapRangeCapture::Emit(points,col);
+		return;
+	}
 	if (LuaNativePlacement::CapturingEngine()) {
 		std::vector<float3> points; points.reserve(res);
 		glSurfaceCircleImpl(center, radius, col, res, [&](auto&& point, const auto&) { points.push_back(point); });
@@ -164,6 +184,13 @@ void glBallisticCircle(const CWeapon* weapon, const WeaponDef* weaponDef, const 
 
 
 #ifdef RECOIL_METAL4_LIVE_SCENE
+	if (NativeMiniMapRangeCapture::Active()) {
+		const auto vertices=glBallisticCircleImpl(weapon,weaponDef,resolution,center,params);
+		std::vector<float3> points; points.reserve(vertices.size());
+		for(const auto& v:vertices)points.push_back(v.pos);
+		NativeMiniMapRangeCapture::Emit(points,color);
+		return;
+	}
 	if (LuaNativePlacement::CapturingEngine()) {
 		auto vertices = glBallisticCircleImpl(weapon, weaponDef, resolution, center, params);
 		std::vector<float3> points; points.reserve(vertices.size());

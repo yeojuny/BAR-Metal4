@@ -138,7 +138,7 @@ inline bool SupportedOverlayStage(NativeWorldDrawStage stage) {
   default: return false;
  }
 }
-inline std::optional<Packet> TryBuild(const NativeWorldDrawCommand& d,const std::array<double,4>& vp,unsigned width,unsigned height,unsigned samples){
+inline std::optional<Packet> TryBuild(const NativeWorldDrawCommand& d,const std::array<double,4>& vp,unsigned width,unsigned height,unsigned samples,unsigned minimumQuads=8192){
  if(!SupportedOverlayStage(d.stage)||d.primitive!=NativeDrawPrimitive::Lines||d.surface.material!=ScreenMaterial::Solid||d.surface.secondary.texture||
   d.originalShadowInput||d.easyFacing||d.squadHull||d.terraformOverlay||d.losView||d.waterOverlay||d.unitEffect||d.unitGlass||d.distortion||d.objectSpotlight||d.grass||d.resourceSpots||d.sensorLOS||d.surface.splatPainter)return {};
  if(!width||!height||width>16384||height>16384||!samples||samples>32||d.world.lineWidth<=0||d.world.lineWidth>64)return {};
@@ -150,12 +150,12 @@ inline std::optional<Packet> TryBuild(const NativeWorldDrawCommand& d,const std:
  // Ordinary unstippled MSAA emits only one quad per segment. Avoid building a
  // second clipped packet for the common small case that cannot use this path.
  if(samples>1&&!d.world.lineStipple&&d.indices.size()/2<8192)return {};
- if(samples==1&&std::isfinite(d.world.lineWidth)&&uint64_t(d.indices.size()/2)*(std::max(width,height)+4)*uint64_t(std::max(1,int(std::floor(d.world.lineWidth+.5f))))<8192)return {};
+ if(samples==1&&std::isfinite(d.world.lineWidth)&&uint64_t(d.indices.size()/2)*(std::max(width,height)+4)*uint64_t(std::max(1,int(std::floor(d.world.lineWidth+.5f))))<minimumQuads)return {};
  // Reclaim outlines already carry the exact evaluated source vertices. Build
  // validates their PreUnit/Lines owner; fills remain with their paired renderer.
  Packet p;try{p=Build(d,vp,width,height,samples,samples>1?1048576u:500000u);}catch(const BudgetExceeded&){return {};}
  const uint64_t upper=p.quads;
- if(upper<(samples>1?8192u:8192u)||upper>(samples>1?1048576u:500000u))return {};
+ if(upper<(samples>1?8192u:minimumQuads)||upper>(samples>1?1048576u:500000u))return {};
  if(samples==1&&d.world.lineStipple&&upper*std::popcount(d.world.stipplePattern)<8192u*16u)return {};
  // Perspective inverse is affine in the rounded tag; testing conservative
  // endpoint extrema prevents changing the existing CPU interpolation errors.

@@ -18,6 +18,20 @@
 class CWeapon;
 struct WeaponDef;
 
+#ifdef RECOIL_METAL4_LIVE_SCENE
+#include <span>
+struct NativeMiniMapRangeCapture {
+ using Callback=void(*)(void*,std::span<const float3>,const SColor&,bool);
+ NativeMiniMapRangeCapture(void* context,Callback cb);
+ ~NativeMiniMapRangeCapture();
+ NativeMiniMapRangeCapture(const NativeMiniMapRangeCapture&)=delete;
+ NativeMiniMapRangeCapture& operator=(const NativeMiniMapRangeCapture&)=delete;
+ static bool Active();
+ static void Emit(std::span<const float3>,const SColor&,bool loop=true);
+ private: void* context; Callback callback;
+};
+#endif
+
 extern void glSurfaceCircle(const float3& center, float radius, const SColor& col, uint32_t res);
 extern void glSurfaceCircleLua(const float3& center, float radius, const SColor& col, uint32_t res);
 

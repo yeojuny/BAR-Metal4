@@ -1,5 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4ScreenNative.h"
+#include <fcntl.h>
+#include <unistd.h>
+#include <mutex>
 #include "Metal4FixedTriangleIndexBuffer.h"
 #include "Metal4CoverageRTTPool220.h"
 #include "Metal4RTTFullClear244.h"
@@ -774,6 +777,65 @@ struct ExactScreenLineJob {
  __strong id<MTLComputePipelineState> pipeline=nil;__strong id<MTL4ArgumentTable> arguments=nil;
  uint32_t quads=0;mutable bool encoded=false;
 };
+namespace {
+struct BasicMiniMapRefresh81 {
+ uint64_t submit=0,generation=0,sourceDraw=0,outer=0,inner=0,fill=0,otherAttack=0;
+ unsigned width=0,height=0,packetCount=0,nonTypedSkipped=0;
+ unsigned typedBasicSupport81=0;
+ std::array<uint64_t,4> authoredPoints81{},supportEligible81{},supportEncoded81{};
+ // Stored family order: 0 fill, 1 outer, 2 inner, 3 other.
+ std::array<unsigned,4> packets{},indexedPackets{},encodedOmissions{};
+};
+struct BasicMiniMapProbe81 {
+ std::mutex mutex;
+ std::array<BasicMiniMapRefresh81,1024> rows{};
+ unsigned used=0,overflow=0;
+};
+static BasicMiniMapProbe81*& BasicMiniMapProbeStorage81(){static BasicMiniMapProbe81* out=nullptr;return out;}
+static const char* BasicMiniMapProbePath81(){
+ static const char* out=[](){const auto* p=std::getenv("BAR_NATIVE_QA_MINIMAP_REFRESH_FILE");
+  return p&&p[0]=='/'&&std::strlen(p)<=2048?p:nullptr;}();
+ return out;
+}
+static unsigned BasicMiniMapOmit81(){
+ static const unsigned familyMask=[](){
+  const char* p=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_OMIT");
+  if(!p)return 0u;
+  if(!std::strcmp(p,"fill"))return 1u;
+  if(!std::strcmp(p,"outer"))return 2u;
+  if(!std::strcmp(p,"inner"))return 4u;
+  if(!std::strcmp(p,"1")||!std::strcmp(p,"all"))return 15u;
+  return 0u;
+ }();
+ return familyMask;
+}
+static void FlushBasicMiniMapProbe81() noexcept {
+ auto* probe=BasicMiniMapProbeStorage81();const auto* path=BasicMiniMapProbePath81();if(!probe||!path)return;
+ std::lock_guard lock(probe->mutex);
+ const int fd=open(path,O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)return;
+ dprintf(fd,"submission,generation,attack_source_draw,width,height,prepared_attack_packets,outer_instances,inner_instances,fill_instances,other_attack_instances,unprepared_typed,encoded_attack_omissions,dropped_before_exit,fill_packets,outer_packets,inner_packets,other_packets,indexed_fill,indexed_outer,indexed_inner,indexed_other,omit_fill,omit_outer,omit_inner,omit_other,typed_basic_support,points_fill,points_outer,points_inner,support_eligible_outer,support_eligible_inner,support_encoded_outer,support_encoded_inner\n");
+ for(unsigned i=0;i<probe->used;++i){
+  const auto& r=probe->rows[i];
+  dprintf(fd,"%llu,%llu,%llu,%u,%u,%u,%llu,%llu,%llu,%llu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%llu,%llu,%llu,%llu,%llu,%llu,%llu\n",(unsigned long long)r.submit,(unsigned long long)r.generation,
+   (unsigned long long)r.sourceDraw,r.width,r.height,r.packetCount,(unsigned long long)r.outer,(unsigned long long)r.inner,
+   (unsigned long long)r.fill,(unsigned long long)r.otherAttack,r.nonTypedSkipped,
+   r.encodedOmissions[0]+r.encodedOmissions[1]+r.encodedOmissions[2]+r.encodedOmissions[3],probe->overflow,
+   r.packets[0],r.packets[1],r.packets[2],r.packets[3],r.indexedPackets[0],r.indexedPackets[1],r.indexedPackets[2],r.indexedPackets[3],
+   r.encodedOmissions[0],r.encodedOmissions[1],r.encodedOmissions[2],r.encodedOmissions[3],r.typedBasicSupport81,
+   (unsigned long long)r.authoredPoints81[0],(unsigned long long)r.authoredPoints81[1],(unsigned long long)r.authoredPoints81[2],
+   (unsigned long long)r.supportEligible81[1],(unsigned long long)r.supportEligible81[2],
+   (unsigned long long)r.supportEncoded81[1],(unsigned long long)r.supportEncoded81[2]);
+ }
+ close(fd);
+}
+static void RecordBasicMiniMapProbe81(const BasicMiniMapRefresh81& r){
+ if(!r.submit)return;
+ static auto* probe=[](){auto* p=new BasicMiniMapProbe81;BasicMiniMapProbeStorage81()=p;std::atexit(FlushBasicMiniMapProbe81);return p;}();
+ std::lock_guard lock(probe->mutex);
+ if(probe->used>=probe->rows.size()){++probe->overflow;return;}
+ probe->rows[probe->used++]=r;
+}
+}
 struct PreparedScreenFrame::Impl {
 	struct Draw {
 		__strong id<MTLRenderPipelineState> pipeline=nil; __strong id<MTLDepthStencilState> depth=nil;
@@ -782,6 +844,7 @@ struct PreparedScreenFrame::Impl {
 		std::unique_ptr<PreparedPiPDraw> pip;std::shared_ptr<const NativePiPDraw> pipOwner;
 		std::unique_ptr<PreparedStartBoxDraw> startBox;
 		std::unique_ptr<PreparedWeaponRangeDraw> weaponRange;
+  unsigned omitBasicAttack81=0,basicRangeFamily81=0; // family index + 1, zero = no omission
 		std::unique_ptr<PreparedBuildSquareDraw> buildSquare;
 		std::unique_ptr<PreparedSensorPreviewCommand> sensorPreview;
   std::unique_ptr<PreparedSensorLOSDraw> sensorLOS;
@@ -834,6 +897,8 @@ struct PreparedScreenFrame::Impl {
    (unsigned long long)oldSharedTables220[0],(unsigned long long)oldSharedTables220[1],(unsigned long long)actualSharedTables220[0],(unsigned long long)actualSharedTables220[1],(unsigned long long)argumentAcquires220,(unsigned long long)oldPrepareSetters220,(unsigned long long)prepareSetters220);
  }
 	uint32_t uploads=0,sourceCommandCount=0;
+ mutable std::array<unsigned,4> encodedBasicOmissions81{};
+ mutable std::array<uint64_t,4> encodedBasicSupport81{};
 	struct TargetPass {
 		__strong id<MTLTexture> previous = nil;
 		__strong MTL4RenderPassDescriptor* descriptor = nil;
@@ -850,6 +915,7 @@ struct PreparedScreenFrame::Impl {
 		std::function<void()> requirePreviousDepthReadable;
 		uint64_t submission=0;
   unsigned discard244=0;
+  BasicMiniMapRefresh81 minimapRefresh81{};
 	};
 	std::vector<TargetPass> targets;
 	std::vector<std::shared_ptr<const ScreenTexture>> producedImages;
@@ -964,6 +1030,11 @@ void PreparedScreenFrame::EncodeDeferredTarget(id<MTL4CommandBuffer> command,std
 	const ScreenTargetVersionEncoding encoded{target.submission,target.stored};
 	*target.encodedVersion=encoded;
 	if(target.depthEncoded)*target.depthEncoded=encoded;
+ if(target.minimapRefresh81.submit){
+   auto row=target.minimapRefresh81;row.encodedOmissions=target.frame->impl->encodedBasicOmissions81;
+   row.supportEncoded81=target.frame->impl->encodedBasicSupport81;
+   RecordBasicMiniMapProbe81(row);
+ }
 }
 void PreparedScreenFrame::DidComplete() const
 {
@@ -1103,7 +1174,12 @@ void PreparedScreenFrame::EncodeRange(id<MTL4RenderCommandEncoder> encoder,std::
 			[encoder setFrontFacingWinding:MTLWindingCounterClockwise];continue;
 		}
 		if(draw.weaponRange){
-			draw.weaponRange->Encode(encoder);
+   if(draw.omitBasicAttack81){
+    draw.weaponRange->EncodeDiagnosticBindingsOnly(encoder);++impl->encodedBasicOmissions81[draw.omitBasicAttack81-1];
+   }else{
+    draw.weaponRange->Encode(encoder);
+    if(draw.basicRangeFamily81)impl->encodedBasicSupport81[draw.basicRangeFamily81-1]+=draw.weaponRange->DiagnosticBasicSupportEncodedInstances81();
+   }
 			[encoder setCullMode:MTLCullModeNone];[encoder setTriangleFillMode:MTLTriangleFillModeFill];
 			[encoder setDepthBias:0 slopeScale:0 clamp:0];[encoder setDepthClipMode:MTLDepthClipModeClip];
 			[encoder setFrontFacingWinding:MTLWindingCounterClockwise];continue;
@@ -1701,13 +1777,26 @@ std::unique_ptr<PreparedScreenFrame> ScreenGPU::Prepare(RuntimeLease& lease,cons
 				NativePostprocessConsumer{source.sourceStage,source.commandSequence,0,source.commandSequence},
 				[&](PreparedScreenExternalImage image){requirePreviousDepthReadable=std::move(image.requireReadable);});
 		}
+ // Recognize the actual named core RTT *and* the typed native minimap
+ // background produced by LuaNativeMiniMap::UpdateMiniMap in its command list.
+ // A generic Lua RTT or PiP target cannot qualify through a name/flag alone.
+ const bool originalBasicMinimapCache=(NativeBasicMinimapSupportEnabled81()||BasicMiniMapProbePath81())&&
+  source.sourceStage==NativePostprocessStage::Screen&&source.destination->sourceName=="original minimap cache"&&
+  source.destination->renderTarget&&source.destination->generation&&source.store==ScreenTargetStore::Store&&
+  !source.editorTarget&&!source.depthDestination&&!source.previousDepth&&
+  destination.image.pixelFormat==MTLPixelFormatRGBA8Unorm&&destination.image.sampleCount==1&&
+  source.coordinateWidth==source.destination->width&&source.coordinateHeight==source.destination->height&&
+  std::count_if(source.drawList->Commands().begin(),source.drawList->Commands().end(),[](const auto& cmd){
+   return cmd.state.material==ScreenMaterial::MiniMapBackground&&cmd.state.minimapBackground&&cmd.state.minimapBackground->base&&
+      cmd.state.minimapBackground->heights&&cmd.state.minimapBackground->updateSerial&&cmd.indexCount!=0;
+  })==1;
 		const ScreenFrameView targetFrame{source.drawList.get(),source.coordinateWidth,source.coordinateHeight,std::nullopt,{}};
 		std::unique_ptr<PreparedScreenFrame> target;
 		try {
 			target = PrepareList(lease,targetFrame,source.destination->width,source.destination->height,
 			source.coordinateWidth,source.coordinateHeight,destination.image.pixelFormat,validation,shaderMs,available,false,
 				(source.sourceDependent||source.sourceStage!=NativePostprocessStage::Screen||std::any_of(source.drawList->Commands().begin(),source.drawList->Commands().end(),[](const auto& c){return bool(c.sensorPreview)||bool(c.sensorLOS);}))?
-     std::optional(NativePostprocessConsumer{source.sourceStage,source.sourceStage==NativePostprocessStage::Screen?0:source.commandSequence,source.screenCommandOffset,source.commandSequence}):std::nullopt,depth?depth->image.pixelFormat:MTLPixelFormatInvalid,MTLPixelFormatInvalid);
+     std::optional(NativePostprocessConsumer{source.sourceStage,source.sourceStage==NativePostprocessStage::Screen?0:source.commandSequence,source.screenCommandOffset,source.commandSequence}):std::nullopt,depth?depth->image.pixelFormat:MTLPixelFormatInvalid,MTLPixelFormatInvalid,1,0,originalBasicMinimapCache);
 		} catch (const std::exception& error) {
 			throw std::runtime_error("Native UI target-pass " + std::to_string(index) + " [" + source.destination->sourceName +
 				"/generation=" + std::to_string(source.destination->generation) + "] draws: " + error.what());
@@ -1721,7 +1810,39 @@ std::unique_ptr<PreparedScreenFrame> ScreenGPU::Prepare(RuntimeLease& lease,cons
 		d.colorAttachments[0].clearColor = MTLClearColorMake(source.clearColor[0],source.clearColor[1],source.clearColor[2],source.clearColor[3]);
 		if(depth){d.depthAttachment.texture=depth->image;d.depthAttachment.loadAction=source.previousDepth&&!(discard244&2)?MTLLoadActionLoad:MTLLoadActionDontCare;d.depthAttachment.storeAction=MTLStoreActionStore;}
 		d.renderTargetWidth = source.destination->width; d.renderTargetHeight = source.destination->height;
-		targets.push_back({previous,d,std::move(target),destination.initialized,source.store == ScreenTargetStore::Store,source.sourceDependent,source.screenCommandOffset,source.commandSequence,false,source.sourceStage,source.sourceDrawFrame,destination.encodedVersion,std::move(requirePreviousReadable),previousDepth,depth?depth->initialized:nullptr,depth?depth->encodedVersion:nullptr,std::move(requirePreviousDepthReadable),lease.SourceSubmission(),discard244});
+		BasicMiniMapRefresh81 mini81{};
+  if(BasicMiniMapProbePath81()&&source.sourceStage==NativePostprocessStage::Screen&&
+     source.destination->sourceName=="original minimap cache"&&source.destination->renderTarget&&
+     source.store==ScreenTargetStore::Store&&!source.depthDestination){
+   mini81.submit=lease.SourceSubmission(); mini81.generation=source.destination->generation;
+   mini81.width=source.destination->width; mini81.height=source.destination->height;
+   mini81.typedBasicSupport81=unsigned(originalBasicMinimapCache);
+   const auto& commands=source.drawList->Commands();
+   unsigned authored=0;
+   for(const auto& cmd:commands)if(cmd.weaponRange&&cmd.weaponRange->program.defines&&
+      cmd.weaponRange->program.defines->family==NativeWeaponRangeFamily::Attack&&cmd.weaponRange->program.inMiniMap==1.f)++authored;
+   for(auto& packet:target->impl->draws){
+    if(!packet.weaponRange||packet.weaponRange->Empty()||packet.originalCommand>=commands.size())continue;
+    const auto& src=commands[packet.originalCommand].weaponRange;
+    if(!src||!src->program.defines||src->program.defines->family!=NativeWeaponRangeFamily::Attack||src->program.inMiniMap!=1.f)continue;
+    if(!mini81.sourceDraw)mini81.sourceDraw=src->sourceDrawFrame;
+    else if(mini81.sourceDraw!=src->sourceDrawFrame)mini81.sourceDraw=~uint64_t{0};
+    ++mini81.packetCount;
+    unsigned family=3;
+    if(src->program.drawMode==1.f&&src->primitive==NativeDrawPrimitive::LineLoop){mini81.outer+=src->instanceCount;family=1;}
+    else if(src->program.drawMode==2.f&&src->primitive==NativeDrawPrimitive::LineLoop){mini81.inner+=src->instanceCount;family=2;}
+    else if(src->program.drawMode==0.f&&src->primitive==NativeDrawPrimitive::TriangleFan){mini81.fill+=src->instanceCount;family=0;}
+    else mini81.otherAttack+=src->instanceCount;
+    ++mini81.packets[family];
+    packet.basicRangeFamily81=family+1;
+    mini81.authoredPoints81[family]+=uint64_t(src->vertexCount)*src->instanceCount;
+    if(packet.weaponRange->DiagnosticBasicSupportEligible81())mini81.supportEligible81[family]+=src->instanceCount;
+    mini81.indexedPackets[family]+=unsigned(packet.weaponRange->DiagnosticUsesIndexBuffer());
+    if(mini81.submit&&(BasicMiniMapOmit81()&(1u<<family)))packet.omitBasicAttack81=family+1;
+   }
+   mini81.nonTypedSkipped=authored>mini81.packetCount?authored-mini81.packetCount:0;
+  }
+  targets.push_back({previous,d,std::move(target),destination.initialized,source.store == ScreenTargetStore::Store,source.sourceDependent,source.screenCommandOffset,source.commandSequence,false,source.sourceStage,source.sourceDrawFrame,destination.encodedVersion,std::move(requirePreviousReadable),previousDepth,depth?depth->initialized:nullptr,depth?depth->encodedVersion:nullptr,std::move(requirePreviousDepthReadable),lease.SourceSubmission(),discard244,mini81});
 		if (source.store == ScreenTargetStore::Store){available.push_back(source.destination.get());if(source.depthDestination)available.push_back(source.depthDestination.get());}
 	}
 	std::unique_ptr<PreparedScreenFrame> prepared;
@@ -1977,7 +2098,8 @@ std::unique_ptr<PreparedScreenFrame> ScreenGPU::PreparePresentationMargins(Runti
 std::unique_ptr<PreparedScreenFrame> ScreenGPU::PrepareList(RuntimeLease& lease,const ScreenFrameView& frame,uint32_t width,uint32_t height,
 	uint32_t logicalWidth,uint32_t logicalHeight,MTLPixelFormat format,bool validation,double& shaderMs,
 	const std::vector<const ScreenTexture*>& availableTargets,bool rootScreen,std::optional<NativePostprocessConsumer> targetConsumer,
-	MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,std::uint32_t samples,std::uint32_t firstOriginalCommand)
+	MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,std::uint32_t samples,std::uint32_t firstOriginalCommand,
+ bool originalBasicMinimapCache)
 {
 	Require(frame.drawList&&!frame.drawList->IsRecording()&&frame.coordinateWidth&&frame.coordinateHeight,"Native UI requires completed frame and explicit logical coordinate basis");
 	Require(width&&height&&logicalWidth&&logicalHeight,"Native UI requires actual window and target extents");
@@ -2225,9 +2347,9 @@ std::unique_ptr<PreparedScreenFrame> ScreenGPU::PrepareList(RuntimeLease& lease,
 		if(command.weaponRange){
 			Require(command.indexCount==0 && !state.attachmentClear && bool(impl->startBoxImages),"Original weapon range requires its ordered consumer and actual image owner");
 			auto resolver=[&](RuntimeLease& l,const NativeCUSTextureBinding& b,std::optional<NativePostprocessConsumer> c){return impl->startBoxImages(l,b,pipProducers.get(),c);};
-			auto packet=impl->weaponRange.Prepare(lease,*command.weaponRange,resolver,
+			auto packet=impl->weaponRange.PrepareBasicSupport81(lease,*command.weaponRange,resolver,
 				MTLViewport{drawViewport[0],drawViewport[1],drawViewport[2],drawViewport[3],0,1},*scissor,{width,height},
-				format,depthFormat,stencilFormat,samples,validation,shaderMs,consumer);
+				format,depthFormat,stencilFormat,samples,validation,shaderMs,consumer,originalBasicMinimapCache,rootScreen);
 			if(!packet->Empty()){PreparedScreenFrame::Impl::Draw draw;draw.originalCommand=std::uint32_t(i);draw.weaponRange=std::move(packet);prepared->impl->draws.push_back(std::move(draw));}
 			continue;
 		}		if(command.startBox){
