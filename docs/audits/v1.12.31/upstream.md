@@ -10,7 +10,7 @@ Snapshot of public branches and PRs on 12 December 2026. The initial screen used
 
 | Repository | Tip inspected | Commits on tip side from comparator | PR screen |
 | --- | --- | ---: | ---: |
-| BAR-Metal4 | main `3f8ef96a` | 10 | 11 open, 1 closed |
+| BAR-Metal4 | main `d7745f9a` | 10 | 11 open, 1 closed |
 | RecoilEngine | [master c0406e74](https://github.com/beyond-all-reason/RecoilEngine/tree/c0406e7479274274e93872d798e12c84a6dc339c) | 114 | 461 open |
 | bar-lobby | [master bd5fa08e](https://github.com/beyond-all-reason/bar-lobby/tree/bd5fa08e9f8c5af3ba78b66c7973a99732f8da03) | 72 | 14 open |
 | Beyond-All-Reason | [master 88a1249e](https://github.com/beyond-all-reason/Beyond-All-Reason/tree/88a1249edadecf7d70f1428c43a41fc21e053581) | 519 | 194 open |
