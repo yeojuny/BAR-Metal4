@@ -1,5 +1,5 @@
 {
-  "version": "1.12.83",
+  "version": "1.12.84",
   "files": [
     {
       "path": ".gitattributes",
@@ -40,6 +40,10 @@
     {
       "path": "BUILD-1.12.83.md",
       "sha256": "dec4653dc9c686a0278c98a0e07ec275d3aef5caf53db9910136d5db91cec93e"
+    },
+    {
+      "path": "BUILD-1.12.84.md",
+      "sha256": "c4f044ba1f1eeb9dfdb41578e3607e06f356ebc05d48041c06999f647ab00ef7"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -86,8 +90,12 @@
       "sha256": "a10e85e1eb25cde7ae581e51f10a78bcfffc1f72743438046550e23a7c724a39"
     },
     {
+      "path": "RELEASE-NOTES-1.12.84.md",
+      "sha256": "7932f62f7f69e3ff3027dfcf83811770e1956dc36e317b437b204e642c77586d"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "1edb0b55586370bb2a9857816a2174d81d691fe4e80d8d94bfed07b74dc5f90d"
+      "sha256": "be37f2cd2a40b9cf64e3d08e833cb648ad435b94ed0566c33b645a190c6d1d1b"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1359,7 +1367,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "2c47e3c027d04d17e06bac8c31a19212675fc7923145840c473378c9755fd542"
+      "sha256": "38f65063b01627f929b76dd6e7d311336d00627d4f7ebfeb9ed3e58be1ec5c92"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1367,7 +1375,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "5e7d573a98c6debf2729f2607fb82f408555a9ea37fdbef25386d0943453716b"
+      "sha256": "595e8faebdc726b71a5979d11f96da320f5fa28823e94f1527a7f875aa9c8cfb"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -12294,6 +12302,10 @@
       "sha256": "a5df2b932bc99bbe0cccb358192094247eca2d95a081f158f5ba9fdffce84319"
     },
     {
+      "path": "engine/rts/Rendering/Backend/NativeDefenseAAEarlyMaskV12.h",
+      "sha256": "bb40a6501804e37d26d6dd29787e6c6c95f70b70aba5cde8d917c4e787d5a1b7"
+    },
+    {
       "path": "engine/rts/Rendering/Backend/NativeDeferredColorData.cpp",
       "sha256": "59315dd790927caafad649477cd13120a0a816ea18a66026b6f90250a56cee79"
     },
@@ -14786,6 +14798,14 @@
       "sha256": "d482be46bca6d0669a22063c3e24b89bd34955a9ba2efe736a1215b46f5fa303"
     },
     {
+      "path": "engine/rts/Rendering/Metal4/BasicMergedSpan.h",
+      "sha256": "2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/BasicSpan.h",
+      "sha256": "bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c"
+    },
+    {
       "path": "engine/rts/Rendering/Metal4/CMakeLists.txt",
       "sha256": "8216f400c47aebec9afd1c1b37a36e17b0bbfb7c8b502f3fcbbefcb30bcc8c8c"
     },
@@ -15823,7 +15843,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
-      "sha256": "cebf7d1a47446578b80d780eae78a75c0ba24f9cc39a512b75efb5cd2bcdc5c6"
+      "sha256": "bb4d3555d296f859e217d98233d4693e5a5ba272c8a6687357d94c11e39d2df0"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeViewport.h",
@@ -15928,6 +15948,10 @@
     {
       "path": "engine/rts/Rendering/Metal4/NativeAirjetsShaders.h",
       "sha256": "227acfe951bf9e9dc2fdec689024b9849a1d4f79e49371693d40859dcedcbc3b"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeBasicAAMinimapShadersV10.h",
+      "sha256": "69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeBasicMinimapSupportShaders81.h",
@@ -16284,6 +16308,22 @@
     {
       "path": "engine/rts/Rendering/Metal4/PiPSupportProbe81.inc",
       "sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Span.h",
+      "sha256": "d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/SpanFour.h",
+      "sha256": "7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/SpanMerged.h",
+      "sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/WorldInnerFast.h",
+      "sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7"
     },
     {
       "path": "engine/rts/Rendering/Metal4/WorldParticleIndexLength220.h",

@@ -4,11 +4,19 @@
 #include "Metal4WeaponRangeNative.h"
 #include "Metal4TransientUpload177.h"
 #include "NativeWeaponRangeShaders.h"
+#include "Span.h"
+#include "SpanFour.h"
+#include "BasicSpan.h"
+#include "BasicMergedSpan.h"
+#include "SpanMerged.h"
+#include "WorldInnerFast.h"
 #include "NativeBasicMinimapSupportShaders81.h"
+#include "NativeBasicAAMinimapShadersV10.h"
 #include "NativePiPRangeSupportShaders81.h"
 #include "PiPSupportProbe81.inc"
 #include "PiPStencilOriginal81.h"
 #include "Rendering/Backend/NativeWeaponRangeEarlyMask.h"
+#include "Rendering/Backend/NativeDefenseAAEarlyMaskV12.h"
 #include "Rendering/Backend/NativeWeaponRangeInnerStrip.h"
 #include "Rendering/Metal4/Metal4NativeEffectState.h"
 #include <map>
@@ -31,6 +39,10 @@ bool NativeBasicMinimapSupportEnabled81() noexcept {
 namespace {
 bool PiPRangeSupportEnabled81() noexcept{
  static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool PiPGround20EnabledV11() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_GROUND20_V11");return v&&std::strcmp(v,"1")==0;}();
  return on;
 }
 bool PiPRangeAASupportEnabled81() noexcept {
@@ -59,6 +71,10 @@ bool PiPOneDiamondEnabled81() noexcept {
 }
 bool BasicOneDiamondEnabled81() noexcept {
  static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_ONE_DIAMOND");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool BasicAAExactEnabledV10() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_BASIC_AA_EXACT_V10");return v&&std::strcmp(v,"1")==0;}();
  return on;
 }
 bool BasicRangeRefinementEnabled81() noexcept {
@@ -124,6 +140,17 @@ bool InnerStripWitness() {
  static const bool v=[] {const char* p=std::getenv("BAR_NATIVE_WEAPON_RANGE_INNER_STRIP_WITNESS");return p&&std::strcmp(p,"1")==0;}();
  return v;
 }
+unsigned ExactSpanEnabled() noexcept {
+ static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
+ return allow;
+}
+bool BasicExactSpanEnabled() noexcept {
+ static const bool v=[] {const char* p=std::getenv("BAR_NATIVE_QA_BASIC_EXACT_SPAN");return p&&std::strcmp(p,"1")==0;}();return v;
+}
+bool WorldInnerFastEnabled() noexcept {
+ static const bool v=[](){const char* p=std::getenv("BAR_NATIVE_QA_WORLD_INNER_FAST");return p&&std::strcmp(p,"1")==0;}();
+ return v;
+}
 MTL4LibraryDescriptor* RangeLibraryDescriptor(){
  auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Exact31657 original Attack/Defense range coverage and composite";const char* division233=std::getenv("BAR_NATIVE_RANGE_DIVISION233");
  const bool useDivision233=division233&&std::strcmp(division233,"1")==0;
@@ -143,11 +170,15 @@ MTL4LibraryDescriptor* RangeLibraryDescriptor(){
   }
  }
  const bool pipShort=PiPRangeSupportEnabled81()&&PiPRangeNoExitEnabled81()&&PiPRangeShortDiamondEnabled81();
- if(basicRefinement||pipShort)text+=NativePiPShortDiamondShaderSource81;
+ if(basicRefinement||pipShort||WorldInnerFastEnabled())text+=NativePiPShortDiamondShaderSource81;
+ if(WorldInnerFastEnabled())text+=WorldInnerFastSrc;
  const bool pipDiv=pipShort&&PiPDivisionFreeEnabled81();
  const bool basicOne=basicRefinement&&BasicOneDiamondEnabled81();
  if(pipDiv)text+=NativePiPDivisionFreeShaderSource81;
  if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
+ if(pipDiv&&PiPOneDiamondEnabled81()&&ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;if(ExactSpanEnabled()==1)text+=SpanMergedSrc;}
+ if(basicOne&&BasicExactSpanEnabled()){text+=BasicSpanSrc;text+=BasicMergedSpanSrc;}
+ if(basicOne&&BasicAAExactEnabledV10())text+=NativeBasicAAMinimapShaderSourceV10;
  descriptor.source=String(text);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;return descriptor;
 }
 
@@ -169,6 +200,10 @@ std::shared_ptr<RangeWarmEntry> SharedRangeWarm(RuntimeLease& lease,bool queue,i
  return shared;
 }
 
+bool DefenseAAEarlyMaskEnabledV12() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_DEFENSE_AA_EARLYMASK_V12");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
 bool EarlyMaskEnabled() {
  static const bool enabled=[] {const char* v=std::getenv("BAR_NATIVE_WEAPON_RANGE_MASK_EARLY_DISCARD");return v&&std::strcmp(v,"1")==0;}();
  return enabled;
@@ -194,6 +229,7 @@ struct PreparedWeaponRangeDraw::Impl {
 	effectstate::Raster raster;
 	uint32_t count=0,instances=0;
  bool witnessStrip=false,stripApplied=false,basicSupportEligible81=false,basicSupport81=false;
+ bool basicAAWitnessV10=false,basicAAAppliedV10=false;
  PiPSupportRow81 pipProbe;
  BasicRefinementRow81 basicProbe;
     __strong id<MTLBuffer> lineIndices=nil;
@@ -232,6 +268,10 @@ void PreparedWeaponRangeDraw::EncodeImpl(id<MTL4RenderCommandEncoder> encoder,bo
         [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:impl->count instanceCount:impl->instances];
     }
     // RANGE199_DRAW_END
+    if(impl->basicAAWitnessV10)LOG("[BasicAAEncodedV10] frame=%llu seq=%llu mode=%.0f instances=%u points=%u indexed=%u apply=%u",
+     (unsigned long long)impl->source.sourceDrawFrame,(unsigned long long)impl->source.sequence,
+     impl->source.program.drawMode,impl->instances,impl->source.vertexCount,unsigned(impl->lineIndices!=nil),
+     unsigned(impl->basicAAAppliedV10));
     if(impl->pipProbe.submit)RecordPiPSupport81(impl->pipProbe);
     if(impl->basicProbe.submit)RecordBasicRefinement81(impl->basicProbe);
 }
@@ -284,11 +324,11 @@ struct WeaponRangeGPU::Impl {
 		lease.AddAllocation(entry.buffer);return entry.buffer;
 	}
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const NativeWeaponRangeDraw& draw,
-		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill,bool earlyMaskedLine,bool innerStrip,bool basicSupport81,bool pipSupport81,bool pipNoExit81,bool pipShortDiamond81,bool basicRefinement81)
+		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill,bool earlyMaskedLine,bool innerStrip,bool basicSupport81,bool pipSupport81,bool pipNoExit81,bool pipShortDiamond81,bool basicRefinement81,bool basicAAExactV10,unsigned exactSpan,bool fastWorldInner)
 	{
 		const bool line=draw.primitive==NativeDrawPrimitive::LineLoop;
 		const unsigned program=draw.program.defines->composite?5:draw.program.defines->maskPass?2:draw.program.maskClip>0.5f?(line?3:4):(line?1:0);
-		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
+		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(found->second);return found->second;}
 		const auto start=Clock::now();NSError* error=nil;
 		if(!library&&!Adopt(lease)){
@@ -304,7 +344,7 @@ struct WeaponRangeGPU::Impl {
     "Basic minimap conservative support outside proved program");
   Require(!pipSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill&&!basicSupport81),
     "PiP support outside its original AA0 line pipeline");
-		vertex.name=basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
+		vertex.name=exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
 		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
 		const bool pipDivFree=pipShortDiamond81&&PiPDivisionFreeEnabled81();
@@ -313,7 +353,8 @@ struct WeaponRangeGPU::Impl {
   if(basicOne)LOG("[BasicOneDiamond81] prepared exact Basic short pipeline program=%u",program);
   if(pipOne)LOG("[PiPOneDiamond81] prepared exact PiP short pipeline program=%u",program);
   if(pipDivFree)LOG("[PiPDivisionFree81] prepared exact PiP short pipeline program=%u",program);
-  fragment.name=(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
+  if(basicAAExactV10)LOG("[BasicAAExactV10] original Basic cache ally antiair path program=%u",program);
+  fragment.name=fastWorldInner?@"WorldInnerFastFragment":exactSpan==1?@"PiPMergedSpanFragment":exactSpan==9?@"BasicMergedSpanFragment":exactSpan==8?@"BasicSpanFragment":exactSpan==4?@"ExactSpanFourFragment":exactSpan==2?@"ExactSpanFragment":basicAAExactV10?@"BasicAAExactFragmentV10":(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
 		descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=draw.raster.alphaToCoverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
 		const auto& b=draw.surface.blend;const auto& m=draw.raster.colorWrite;auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;
 		attachment.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
@@ -424,6 +465,17 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   const auto rejected=weaponRangeEarlyMask::RejectBits(draw,out.rasterState,u,targetExtent,mainOwner,
    color==MTLPixelFormatBGRA8Unorm,boundMask,samples);
   earlyMaskedLine=weaponRangeEarlyMask::EnableDraw(EarlyMaskEnabled(),rejected,draw.instanceCount);
+  const bool defenseAA=weaponRangeDefenseAAV12::Admitted(draw,out.rasterState,u,targetExtent,mainOwner,
+   color==MTLPixelFormatBGRA8Unorm&&depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8,boundMask,samples);
+  earlyMaskedLine=earlyMaskedLine||(EarlyMaskEnabled()&&DefenseAAEarlyMaskEnabledV12()&&defenseAA);
+  if(EarlyMaskWitness()&&mainOwner&&draw.program.defines->family==NativeWeaponRangeFamily::Defense&&draw.instanceCount>=30){
+   static std::atomic<unsigned> budget{10};auto n=budget.load(std::memory_order_relaxed);
+   while(n&&!budget.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
+   if(n)LOG("[DefenseAAV12] frame=%llu count=%u segment=%u width=%.3f mode=%.0f typed_mask=%.0f static=%.0f raw_stencil=%u raw_depthwrite=%u actual_stencil=%u actual_depthwrite=%u qualified=%u apply=%u",
+    (unsigned long long)draw.sourceDrawFrame,draw.instanceCount,draw.vertexCount,u.raster[1],draw.program.drawMode,
+    draw.program.maskChannelBit,draw.program.staticUnits,unsigned(draw.raster.stencilTest),unsigned(draw.raster.depthWrite),
+    unsigned(out.rasterState.stencilTest),unsigned(out.rasterState.depthWrite),unsigned(defenseAA),unsigned(earlyMaskedLine));
+  }
   if(EarlyMaskWitness()){
    static std::atomic<unsigned> remaining{12};
    auto n=remaining.load(std::memory_order_relaxed);
@@ -485,18 +537,19 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
  // fragment shader, indexed triangles/invocation order, render target and rate.
  // This first opt-in deliberately tests only real basic, full-viewport, dense
  // stock 128-point mobile outer/inner lines, with no sampled coverage mask.
- out.basicSupportEligible81=originalBasicMinimapCache&&line&&out.lineIndices&&
+ const bool basicCommon=originalBasicMinimapCache&&line&&out.lineIndices&&
   draw.program.defines->family==NativeWeaponRangeFamily::Attack&&!composite&&!draw.program.defines->maskPass&&
   draw.program.maskClip==0.f&&draw.program.inMiniMap==1.f&&
   draw.program.pipVisibleArea==std::array<float,4>{0,1,0,1}&&draw.program.rotation>=0&&draw.program.rotation<=3&&
   (draw.program.drawMode==1.f||draw.program.drawMode==2.f)&&draw.program.staticUnits==0.f&&
-  draw.vertexCount==128&&draw.instanceCount>=30&&samples==1&&color==MTLPixelFormatRGBA8Unorm&&
+  samples==1&&color==MTLPixelFormatRGBA8Unorm&&
   depth==MTLPixelFormatInvalid&&stencil==MTLPixelFormatInvalid&&
   !out.rasterState.depthTest&&!out.rasterState.depthWrite&&!out.rasterState.stencilTest&&
   !out.rasterState.alphaToCoverage&&!out.rasterState.depthClamp&&!draw.raster.inheritedClipPlane&&
   !draw.raster.lineStipple&&!contract.extended&&!innerStrip&&!earlyMaskedLine&&
   viewport.originX==0&&viewport.originY==0&&viewport.width==targetExtent[0]&&viewport.height==targetExtent[1]&&
-  targetExtent[0]<=4096&&targetExtent[1]<=4096&&std::isfinite(u.raster[1])&&u.raster[1]>0.f&&
+  targetExtent[0]<=4096&&targetExtent[1]<=4096&&std::isfinite(u.raster[1])&&u.raster[1]>0.f;
+ out.basicSupportEligible81=basicCommon&&draw.vertexCount==128&&draw.instanceCount>=30&&
   std::max(1.f,std::floor(u.raster[1]+.5f))==1.f;
  out.basicSupport81=out.basicSupportEligible81&&NativeBasicMinimapSupportEnabled81();
  const bool basicRefinement81=out.basicSupport81&&BasicRangeRefinementEnabled81();
@@ -504,6 +557,31 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   out.basicProbe={lease.SourceSubmission(),draw.sourceDrawFrame,draw.sequence,draw.instanceCount,draw.vertexCount,
    unsigned(draw.program.drawMode),unsigned(basicRefinement81),samples,unsigned(color),unsigned(depth),unsigned(stencil),
    targetExtent[0],targetExtent[1],unsigned(out.lineIndices!=nil),u.raster[1]};
+ }
+ // No depth/stencil attachments in Basic. Read the original captured
+ // per-class stencil metadata (not the effective state, disabled above)
+ // to admit only the ally AA packet; do not admit enemy AA, LRPC or Defense.
+ const auto& f=draw.raster.frontStencil;
+ const bool basicAATyped=draw.raster.frontStencil==draw.raster.backStencil&&
+  f.reference==4&&f.readMask==4&&f.writeMask==4&&f.compare==ScreenAlphaCompare::NotEqual&&
+  f.fail==NativeWorldStencilOp::Keep&&f.depthFail==NativeWorldStencilOp::Keep&&
+  (draw.program.drawMode==1.f?PiPOriginalOuterStencil81(draw.raster,draw.program.drawMode,true):
+   !draw.raster.stencilTest&&f.pass==NativeWorldStencilOp::Keep);
+ const bool basicAAAperture=draw.program.drawMode==1.f?u.raster[1]==1.5f:u.raster[1]==.5f;
+ const bool basicAAExactV10=BasicAAExactEnabledV10()&&NativeBasicMinimapSupportEnabled81()&&
+   BasicRangeRefinementEnabled81()&&BasicOneDiamondEnabled81()&&basicCommon&&
+   !actualPiPRootScreen&&draw.vertexCount==1024&&draw.instanceCount>=20&&
+   u.values0[1]==0.f&&basicAATyped&&basicAAAperture;
+ if(originalBasicMinimapCache&&line&&draw.vertexCount==1024&&draw.instanceCount>=20&&
+    draw.program.defines->family==NativeWeaponRangeFamily::Attack&&BasicRefinementProbePath81()){
+   static std::atomic<unsigned> budget{64};auto n=budget.load(std::memory_order_relaxed);
+   while(n&&!budget.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
+   out.basicAAWitnessV10=n&&basicCommon&&basicAATyped&&basicAAAperture&&u.values0[1]==0.f;
+   out.basicAAAppliedV10=basicAAExactV10;
+   if(n)LOG("[BasicAAWitnessV10] frame=%llu count=%u mode=%.0f width=%.4f ref=%u read=%u write=%u stencil=%u depth=%u cannon=%.0f common=%u typed=%u apply=%u",
+    (unsigned long long)draw.sourceDrawFrame,draw.instanceCount,draw.program.drawMode,u.raster[1],
+    unsigned(f.reference),unsigned(f.readMask),unsigned(f.writeMask),unsigned(draw.raster.stencilTest),
+    unsigned(draw.raster.depthTest),u.values0[1],unsigned(basicCommon),unsigned(basicAATyped),unsigned(basicAAExactV10));
  }
  // The parent PiP rectangle/cache still renders transparently in its old order.
  // These forwarded packets are root DrawScreen with real BGRA/D32/S8, not a basic RTT.
@@ -516,7 +594,19 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
     r.frontStencil.reference==4&&r.backStencil.reference==4&&
     r.frontStencil.readMask==4&&r.backStencil.readMask==4&&
     r.frontStencil.writeMask==4&&r.backStencil.writeMask==4;
-  const bool knownClass=(draw.vertexCount==128&&draw.instanceCount>=30)||aaClass;
+  // Separate, opt-in admission only for the commonly observed 20–29 allied
+  // nonballistic Ground packet. Verified widths/masks are not interchangeable.
+  const auto& g=r.frontStencil;
+  const bool exactGroundBit=g==r.backStencil&&g.reference==1&&g.readMask==1&&g.writeMask==1&&
+   g.compare==ScreenAlphaCompare::NotEqual;
+  const bool ground20Mode=draw.program.drawMode==1.f?
+   u.raster[1]==2.5f&&PiPOriginalOuterStencil81(r,draw.program.drawMode,false):
+   draw.program.drawMode==2.f&&u.raster[1]==1.25f&&r.depthTest&&!r.depthWrite&&
+   !r.stencilTest&&r.depthCompare==ScreenAlphaCompare::LessEqual&&PiPReadOnlyStencil81(g);
+  const bool ground20=PiPGround20EnabledV11()&&PiPRangeShortDiamondEnabled81()&&
+   PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&draw.vertexCount==128&&
+   draw.instanceCount>=20&&draw.instanceCount<=29&&u.values0[1]==0.f&&exactGroundBit&&ground20Mode;
+  const bool knownClass=(draw.vertexCount==128&&draw.instanceCount>=30)||aaClass||ground20;
   if(!actualPiPRootScreen||originalBasicMinimapCache||draw.program.inMiniMap!=1.f||
      draw.program.defines->family!=NativeWeaponRangeFamily::Attack||composite||draw.program.defines->maskPass||
      draw.program.maskClip!=0.f||draw.program.pipVisibleArea!=std::array<float,4>{0,1,0,1}||
@@ -558,8 +648,38 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
    probe.vpX=viewport.originX;probe.vpY=viewport.originY;probe.vpW=viewport.width;probe.vpH=viewport.height;probe.width=width;
   }
  }
-	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
+ const auto& typed=out.rasterState.frontStencil;
+ const bool spanAllowed=ExactSpanEnabled()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
+  draw.vertexCount==128&&draw.instanceCount>=30&&u.values0[1]==0.f&&
+  typed==out.rasterState.backStencil&&(typed.reference==1||typed.reference==2)&&
+  typed.readMask==typed.reference&&typed.writeMask==typed.reference&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345&&
+  (draw.program.drawMode==1.f?u.raster[1]==2.5f:u.raster[1]==1.25f);
+ const bool basicSpan=BasicExactSpanEnabled()&&basicRefinement81&&BasicOneDiamondEnabled81()&&!basicAAExactV10&&
+  draw.vertexCount==128&&u.values0[1]==0.f&&
+  (draw.program.drawMode==1.f?u.raster[1]==1.f:u.raster[1]==.5f);
+ const unsigned exactSpan=basicSpan?9u:spanAllowed?ExactSpanEnabled():0;
+ if(exactSpan&&!basicSpan){
+  static std::atomic<uint32_t> witness{0};
+  if(witness.fetch_add(1,std::memory_order_relaxed)<12)
+   LOG("[ExactPiPSpan] frame=%llu mode=%.0f lines=%u instances=%u mask=%u slots=%u",(unsigned long long)draw.sourceDrawFrame,
+       draw.program.drawMode,draw.vertexCount,draw.instanceCount,unsigned(typed.reference),exactSpan);
+ }
+ if(basicSpan){
+  static std::array<std::atomic<uint32_t>,2> observed{};
+  if(observed[exactSpan-8].fetch_add(1,std::memory_order_relaxed)<12)
+   LOG("[ExactBasicSpan] frame=%llu mode=%.0f pts=%u instances=%u width=%.2f variant=%u",(unsigned long long)draw.sourceDrawFrame,draw.program.drawMode,draw.vertexCount,draw.instanceCount,u.raster[1],exactSpan==9?1u:2u);
+ }
+ const bool worldProbe=WorldInnerFastEnabled()&&innerStrip&&u.raster[1]>0.f&&std::floor(u.raster[1]+.5f)<=4.f;
+ const bool fastWorldInner=worldProbe;
+ if(worldProbe){
+  static std::array<std::atomic<unsigned>,2> seen{};
+  if(seen[unsigned(fastWorldInner)].fetch_add(1,std::memory_order_relaxed)<12)
+    LOG("[WorldInnerFast] flag=%u pts=%u rings=%u width=%.4f",unsigned(fastWorldInner),draw.vertexCount,draw.instanceCount,u.raster[1]);
+ }
+	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81,basicAAExactV10,exactSpan,fastWorldInner);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
  out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
-	out.count=composite?draw.vertexCount:line?draw.vertexCount*6:(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
+	out.count=composite?draw.vertexCount:line?draw.vertexCount*(exactSpan==9?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
 }
 }
