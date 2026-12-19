@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.51](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.51), or install the same Apple Silicon build with Homebrew:
+[Download the latest BAR Metal4 release](https://github.com/yeojuny/BAR-Metal4/releases/latest), or install the same Apple Silicon build with Homebrew:
 
 ```sh
 brew tap yeojuny/bar-metal4
