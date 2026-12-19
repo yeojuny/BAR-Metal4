@@ -49,6 +49,18 @@ bool PiPRangeShortDiamondEnabled81() noexcept {
  }();
  return on;
 }
+bool PiPDivisionFreeEnabled81() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_DIVISION_FREE");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool PiPOneDiamondEnabled81() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_ONE_DIAMOND");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
+bool BasicOneDiamondEnabled81() noexcept {
+ static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_ONE_DIAMOND");return v&&std::strcmp(v,"1")==0;}();
+ return on;
+}
 bool BasicRangeRefinementEnabled81() noexcept {
  static const bool on=[](){
   const char* v=std::getenv("BAR_NATIVE_QA_MINIMAP_ATTACK_REFINEMENT");
@@ -130,7 +142,12 @@ MTL4LibraryDescriptor* RangeLibraryDescriptor(){
 
   }
  }
- if(basicRefinement||(PiPRangeSupportEnabled81()&&PiPRangeNoExitEnabled81()&&PiPRangeShortDiamondEnabled81()))text+=NativePiPShortDiamondShaderSource81;
+ const bool pipShort=PiPRangeSupportEnabled81()&&PiPRangeNoExitEnabled81()&&PiPRangeShortDiamondEnabled81();
+ if(basicRefinement||pipShort)text+=NativePiPShortDiamondShaderSource81;
+ const bool pipDiv=pipShort&&PiPDivisionFreeEnabled81();
+ const bool basicOne=basicRefinement&&BasicOneDiamondEnabled81();
+ if(pipDiv)text+=NativePiPDivisionFreeShaderSource81;
+ if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
  descriptor.source=String(text);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;return descriptor;
 }
 
@@ -290,7 +307,13 @@ struct WeaponRangeGPU::Impl {
 		vertex.name=basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
 		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
-		fragment.name=(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
+		const bool pipDivFree=pipShortDiamond81&&PiPDivisionFreeEnabled81();
+  const bool pipOne=pipDivFree&&PiPOneDiamondEnabled81();
+  const bool basicOne=basicRefinement81&&BasicOneDiamondEnabled81();
+  if(basicOne)LOG("[BasicOneDiamond81] prepared exact Basic short pipeline program=%u",program);
+  if(pipOne)LOG("[PiPOneDiamond81] prepared exact PiP short pipeline program=%u",program);
+  if(pipDivFree)LOG("[PiPDivisionFree81] prepared exact PiP short pipeline program=%u",program);
+  fragment.name=(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
 		descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=draw.raster.alphaToCoverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
 		const auto& b=draw.surface.blend;const auto& m=draw.raster.colorWrite;auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;
 		attachment.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
