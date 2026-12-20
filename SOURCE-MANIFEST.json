@@ -1,5 +1,5 @@
 {
-  "version": "1.12.85",
+  "version": "1.12.86",
   "files": [
     {
       "path": ".gitattributes",
@@ -48,6 +48,10 @@
     {
       "path": "BUILD-1.12.85.md",
       "sha256": "f259f895f065c2d4bbda4d56674599f79b05c8d6c12b0567cec4e95fc54e96b9"
+    },
+    {
+      "path": "BUILD-1.12.86.md",
+      "sha256": "670758069148bee10e7cefbff25dbbebe7c58e02d730d211e41f86587d64050b"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -102,8 +106,12 @@
       "sha256": "db812e1b02a6654dcfcb45b9ec13b973028f91557dcd883c6894dbfca0548315"
     },
     {
+      "path": "RELEASE-NOTES-1.12.86.md",
+      "sha256": "fd13a5483c7bd68c0b88a5fb62a6466c561e36fde6442e57ed51c8a4305e7d8e"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "fc0322977729946091ec0a1094ec1e588c523e346a5f14aa27caf18739624301"
+      "sha256": "afd217fee0053c3ef077e56010723a8c1ff428abe5ca580d58a9e0d26f8d5353"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1383,7 +1391,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "4ec4cb882e99f701ea38510585199f2ede620c554d87ec8aa3012446a2207e85"
+      "sha256": "f7da633036e513fe03568154787ffdc911461578ec08b636338513dbcb5aa9ee"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -12311,7 +12319,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeDefenseAAEarlyMaskV12.h",
-      "sha256": "bb40a6501804e37d26d6dd29787e6c6c95f70b70aba5cde8d917c4e787d5a1b7"
+      "sha256": "ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeDeferredColorData.cpp",
@@ -15851,7 +15859,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
-      "sha256": "bb4d3555d296f859e217d98233d4693e5a5ba272c8a6687357d94c11e39d2df0"
+      "sha256": "aeb43a205ec544cb5d231c8d736f4a26b6486ea135f92d917e53a7d79aba7df8"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeViewport.h",

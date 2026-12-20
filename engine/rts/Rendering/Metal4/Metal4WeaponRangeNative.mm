@@ -41,10 +41,6 @@ bool PiPRangeSupportEnabled81() noexcept{
  static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
  return on;
 }
-bool PiPGround20EnabledV11() noexcept {
- static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_GROUND20_V11");return v&&std::strcmp(v,"1")==0;}();
- return on;
-}
 bool PiPRangeAASupportEnabled81() noexcept {
  static const bool on=[](){const char* v=std::getenv("BAR_NATIVE_QA_PIP_ATTACK_AA_SUPPORT");return v&&std::strcmp(v,"1")==0;}();
  return on;
@@ -85,6 +81,7 @@ bool BasicRangeRefinementEnabled81() noexcept {
  }();
  return on;
 }
+// Offline QA only: small mixed selections, exact original Ground/Nano line states.
 bool PiPReadOnlyStencil81(const NativeWorldStencilFace& f) {
  constexpr auto keep=NativeWorldStencilOp::Keep;
  return (f.writeMask&255)==0||(f.fail==keep&&f.depthFail==keep&&f.pass==keep);
@@ -468,7 +465,7 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   const bool defenseAA=weaponRangeDefenseAAV12::Admitted(draw,out.rasterState,u,targetExtent,mainOwner,
    color==MTLPixelFormatBGRA8Unorm&&depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8,boundMask,samples);
   earlyMaskedLine=earlyMaskedLine||(EarlyMaskEnabled()&&DefenseAAEarlyMaskEnabledV12()&&defenseAA);
-  if(EarlyMaskWitness()&&mainOwner&&draw.program.defines->family==NativeWeaponRangeFamily::Defense&&draw.instanceCount>=30){
+  if(EarlyMaskWitness()&&mainOwner&&draw.program.defines->family==NativeWeaponRangeFamily::Defense&&draw.instanceCount!=0){
    static std::atomic<unsigned> budget{10};auto n=budget.load(std::memory_order_relaxed);
    while(n&&!budget.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
    if(n)LOG("[DefenseAAV12] frame=%llu count=%u segment=%u width=%.3f mode=%.0f typed_mask=%.0f static=%.0f raw_stencil=%u raw_depthwrite=%u actual_stencil=%u actual_depthwrite=%u qualified=%u apply=%u",
@@ -549,7 +546,7 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   !draw.raster.lineStipple&&!contract.extended&&!innerStrip&&!earlyMaskedLine&&
   viewport.originX==0&&viewport.originY==0&&viewport.width==targetExtent[0]&&viewport.height==targetExtent[1]&&
   targetExtent[0]<=4096&&targetExtent[1]<=4096&&std::isfinite(u.raster[1])&&u.raster[1]>0.f;
- out.basicSupportEligible81=basicCommon&&draw.vertexCount==128&&draw.instanceCount>=30&&
+ out.basicSupportEligible81=basicCommon&&draw.vertexCount==128&&draw.instanceCount!=0&&
   std::max(1.f,std::floor(u.raster[1]+.5f))==1.f;
  out.basicSupport81=out.basicSupportEligible81&&NativeBasicMinimapSupportEnabled81();
  const bool basicRefinement81=out.basicSupport81&&BasicRangeRefinementEnabled81();
@@ -570,9 +567,9 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
  const bool basicAAAperture=draw.program.drawMode==1.f?u.raster[1]==1.5f:u.raster[1]==.5f;
  const bool basicAAExactV10=BasicAAExactEnabledV10()&&NativeBasicMinimapSupportEnabled81()&&
    BasicRangeRefinementEnabled81()&&BasicOneDiamondEnabled81()&&basicCommon&&
-   !actualPiPRootScreen&&draw.vertexCount==1024&&draw.instanceCount>=20&&
+   !actualPiPRootScreen&&draw.vertexCount==1024&&draw.instanceCount!=0&&
    u.values0[1]==0.f&&basicAATyped&&basicAAAperture;
- if(originalBasicMinimapCache&&line&&draw.vertexCount==1024&&draw.instanceCount>=20&&
+ if(originalBasicMinimapCache&&line&&draw.vertexCount==1024&&draw.instanceCount!=0&&
     draw.program.defines->family==NativeWeaponRangeFamily::Attack&&BasicRefinementProbePath81()){
    static std::atomic<unsigned> budget{64};auto n=budget.load(std::memory_order_relaxed);
    while(n&&!budget.compare_exchange_weak(n,n-1,std::memory_order_relaxed)){}
@@ -590,23 +587,11 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   const auto& r=out.rasterState;
   unsigned reject=0;
   // Class bit4 is the observed ally anti-air class; preserve all other 1024 cases.
-  const bool aaClass=draw.vertexCount==1024&&draw.instanceCount>=20&&
+  const bool aaClass=draw.vertexCount==1024&&draw.instanceCount!=0&&
     r.frontStencil.reference==4&&r.backStencil.reference==4&&
     r.frontStencil.readMask==4&&r.backStencil.readMask==4&&
     r.frontStencil.writeMask==4&&r.backStencil.writeMask==4;
-  // Separate, opt-in admission only for the commonly observed 20–29 allied
-  // nonballistic Ground packet. Verified widths/masks are not interchangeable.
-  const auto& g=r.frontStencil;
-  const bool exactGroundBit=g==r.backStencil&&g.reference==1&&g.readMask==1&&g.writeMask==1&&
-   g.compare==ScreenAlphaCompare::NotEqual;
-  const bool ground20Mode=draw.program.drawMode==1.f?
-   u.raster[1]==2.5f&&PiPOriginalOuterStencil81(r,draw.program.drawMode,false):
-   draw.program.drawMode==2.f&&u.raster[1]==1.25f&&r.depthTest&&!r.depthWrite&&
-   !r.stencilTest&&r.depthCompare==ScreenAlphaCompare::LessEqual&&PiPReadOnlyStencil81(g);
-  const bool ground20=PiPGround20EnabledV11()&&PiPRangeShortDiamondEnabled81()&&
-   PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&draw.vertexCount==128&&
-   draw.instanceCount>=20&&draw.instanceCount<=29&&u.values0[1]==0.f&&exactGroundBit&&ground20Mode;
-  const bool knownClass=(draw.vertexCount==128&&draw.instanceCount>=30)||aaClass||ground20;
+  const bool knownClass=(draw.vertexCount==128&&draw.instanceCount!=0)||aaClass;
   if(!actualPiPRootScreen||originalBasicMinimapCache||draw.program.inMiniMap!=1.f||
      draw.program.defines->family!=NativeWeaponRangeFamily::Attack||composite||draw.program.defines->maskPass||
      draw.program.maskClip!=0.f||draw.program.pipVisibleArea!=std::array<float,4>{0,1,0,1}||
@@ -650,7 +635,7 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
  }
  const auto& typed=out.rasterState.frontStencil;
  const bool spanAllowed=ExactSpanEnabled()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
-  draw.vertexCount==128&&draw.instanceCount>=30&&u.values0[1]==0.f&&
+  draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==0.f&&
   typed==out.rasterState.backStencil&&(typed.reference==1||typed.reference==2)&&
   typed.readMask==typed.reference&&typed.writeMask==typed.reference&&
   viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
