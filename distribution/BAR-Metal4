@@ -179,6 +179,8 @@ export BAR_NATIVE_QA_DEFENSE_AA_EARLYMASK_V12='1'
 export BAR_NATIVE_QA_PIP_EXACT_SPAN='1'
 export BAR_NATIVE_QA_BASIC_EXACT_SPAN='1'
 export BAR_NATIVE_QA_WORLD_INNER_FAST='1'
+# Precompile only the compact PiP command-line library during real PiP work.
+export BAR_NATIVE_PIP_LINE130_PREWARM='1'
 # Validated behavior-preserving range rendering paths for both minimaps.
 export BAR_NATIVE_WEAPON_RANGE_MASK_EARLY_DISCARD='1'
 export BAR_NATIVE_WEAPON_RANGE_INNER_STRIP='1'

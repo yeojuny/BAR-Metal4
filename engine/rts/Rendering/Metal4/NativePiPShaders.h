@@ -1,15 +1,37 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 #include "NativeSampleShadingShaders.h"
+#include <array>
+#include <cstddef>
 
 namespace rendering {
 // Exact BAR current31657 PiP translations; no arbitrary GLSL support is claimed.
-inline constexpr char NativePiPMetalPrograms[] = RECOIL_NATIVE_SAMPLE_SHADING_MSL R"PIPMSL(
+// In both libraries the shader ABI and line transform are defined once. Keep
+// exact byte order in the original all-program string for existing cache keys.
+template<std::size_t... N>
+consteval auto JoinPiPShaderPrograms(const char (&... source)[N])
+{
+ std::array<char, ((N - 1) + ...) + 1> out{};
+ std::size_t i = 0;
+ auto copy = [&](const auto& part) {
+  for (std::size_t j = 0; j < sizeof(part) - 1; ++j) out[i++] = part[j];
+ };
+ (copy(source), ...);
+ return out;
+}
+
+inline constexpr char PiPProgramPrelude[] = RECOIL_NATIVE_SAMPLE_SHADING_MSL R"PIPMSL(
 #include <metal_stdlib>
 using namespace metal;
-struct PipImmediateVertex { float4 position; float4 color; float4 texCoord; };
-struct PipUniformBlock { float4x4 modelViewProjection; float4 values[32]; uint4 flipV; };
-inline float PipGLMod(float x, float y) { return x - y * floor(x / y); }
+)PIPMSL";
+
+inline constexpr char PiPImmediateLayout[] = R"PIPMSL(struct PipImmediateVertex { float4 position; float4 color; float4 texCoord; };
+)PIPMSL";
+
+inline constexpr char PiPUniformLayout[] = R"PIPMSL(struct PipUniformBlock { float4x4 modelViewProjection; float4 values[32]; uint4 flipV; };
+)PIPMSL";
+
+inline constexpr char PiPNonLinePrograms[] = R"PIPMSL(inline float PipGLMod(float x, float y) { return x - y * floor(x / y); }
 inline float2 PipUV(float2 uv, uint flipV) { return float2(uv.x, flipV ? 1.0f - uv.y : uv.y); }
 inline float PipGLRadians(float degrees) { return degrees * 0.017453292519943295f; }
 struct PipLOSStage { float4 position [[position]];
@@ -719,7 +741,9 @@ struct PipQuadStage { float4 position [[position]];
 	const float4 texel = ((uniforms.flipV.w & (1u << 0)) ? float4(0.0f, 0.0f, 0.0f, 1.0f) : atlasTex.sample(atlasTexSampler, PipUV(input.f_texCoord, uniforms.flipV[0])));
 	return texel * input.f_color;
 }
-struct PipLineStage { float4 position [[position]];
+)PIPMSL";
+
+inline constexpr char PiPSharedLineVertex[] = R"PIPMSL(struct PipLineStage { float4 position [[position]];
 	float4 f_color [[RECOIL_SAMPLE_PERSPECTIVE]];
 };
 
@@ -761,7 +785,9 @@ struct PipLineStage { float4 position [[position]];
 	output.position.z = (output.position.z + output.position.w) * 0.5f;
 	return output;
 }
-vertex PipLineStage pipLineVertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]], device const PipImmediateVertex* immediate [[buffer(0)]], device const float* vertices [[buffer(1)]], device const float4* instances [[buffer(2)]], constant PipUniformBlock& uniforms [[buffer(3)]]) { return PipOriginalLineVertex130(vertexID,vertices,uniforms); }
+)PIPMSL";
+
+inline constexpr char PiPRemainingPrograms[] = R"PIPMSL(vertex PipLineStage pipLineVertex(uint vertexID [[vertex_id]], uint instanceID [[instance_id]], device const PipImmediateVertex* immediate [[buffer(0)]], device const float* vertices [[buffer(1)]], device const float4* instances [[buffer(2)]], constant PipUniformBlock& uniforms [[buffer(3)]]) { return PipOriginalLineVertex130(vertexID,vertices,uniforms); }
 
 		
 		
@@ -842,4 +868,9 @@ fragment float4 pipNanoStreamFragment(PipNanoStreamStage input [[stage_in]], con
 	return float4(input.f_color.rgb * texel.rgb, input.f_color.a * texel.a);
 }
 )PIPMSL";
+
+inline constexpr auto NativePiPMetalPrograms = JoinPiPShaderPrograms(
+ PiPProgramPrelude, PiPImmediateLayout, PiPUniformLayout, PiPNonLinePrograms, PiPSharedLineVertex, PiPRemainingPrograms);
+inline constexpr auto NativePiPSourceLinePrelude130 = JoinPiPShaderPrograms(
+ PiPProgramPrelude, PiPUniformLayout, PiPSharedLineVertex);
 }

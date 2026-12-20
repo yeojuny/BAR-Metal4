@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4PiPNative.h"
+#include "Metal4LoadingLibrary.h"
 #include "Metal4MiniMapNative.h"
 #include "NativePiPShaders.h"
 #include "NativeSourceLineRasterShaders130.h"
@@ -305,11 +306,45 @@ struct PiPGPU::Impl {
  PiPSourceVertexCache130 sourceLineVertices130;
  __strong id<MTLLibrary> sourceLineLibrary130=nil;
  bool sourceLineValidation130=false;
- void SourceLines130(RuntimeLease& lease,bool validate,double& shaderMs){
-  if(sourceLineLibrary130&&sourceLineValidation130==validate)return;
-  const auto start=Clock::now();auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Original PiP source GPU line130";descriptor.source=String(std::string(NativePiPMetalPrograms)+SourceLineRasterShader130+PiPSourceLinesShader130);
-  auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;NSError* error=nil;
-  auto next=lease.NewLibrary(descriptor,&error);Require(next,"Cannot compile original PiP source line130: "+Error(error));sourceLineLibrary130=next;sourceLineValidation130=validate;shaderMs+=Milliseconds(start);
+ LoadingLibrary sourceLinePrewarm130;
+ static bool SourceLinePrewarmEnabled130()
+ {
+  static const bool enabled = [] {
+   const char* value = std::getenv("BAR_NATIVE_PIP_LINE130_PREWARM");
+   return value && value[0] == '1' && value[1] == '\0';
+  }();
+  return enabled;
+ }
+ static MTL4LibraryDescriptor* MakeSourceLineDescriptor130()
+ {
+  auto descriptor = [MTL4LibraryDescriptor new];
+  descriptor.name = @"Original PiP source GPU line130";
+  descriptor.source = String(std::string(NativePiPSourceLinePrelude130.data()) +
+   SourceLineRasterShader130 + PiPSourceLinesShader130);
+  auto options = [MTLCompileOptions new];
+  options.mathMode = MTLMathModeSafe;
+  options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
+  descriptor.options = options;
+  return descriptor;
+ }
+ void PrepareSourceLineLibrary130(RuntimeLease& lease) noexcept
+ {
+  if (SourceLinePrewarmEnabled130() && !sourceLineLibrary130)
+   sourceLinePrewarm130.Queue(lease, MakeSourceLineDescriptor130);
+ }
+ void SourceLines130(RuntimeLease& lease, bool validate, double& shaderMs)
+ {
+  if (sourceLineLibrary130 && sourceLineValidation130 == validate)
+   return;
+  const auto start = Clock::now();
+  NSError* error = nil;
+  auto next = SourceLinePrewarmEnabled130() ?
+   sourceLinePrewarm130.Consume(lease, MakeSourceLineDescriptor130, &error) :
+   lease.NewLibrary(MakeSourceLineDescriptor130(), &error);
+  Require(next, "Cannot compile original PiP source line130: " + Error(error));
+  sourceLineLibrary130 = next;
+  sourceLineValidation130 = validate;
+  shaderMs += Milliseconds(start);
  }
 
 
@@ -319,7 +354,7 @@ struct PiPGPU::Impl {
 		const auto start = Clock::now();
 		auto descriptor = [MTL4LibraryDescriptor new];
 		descriptor.name = @"Exact original BAR current31657 PiP programs";
-		descriptor.source = String(NativePiPMetalPrograms);
+		descriptor.source = String(NativePiPMetalPrograms.data());
 		auto options = [MTLCompileOptions new];
 		options.mathMode = MTLMathModeSafe;
 		options.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise;
@@ -542,6 +577,9 @@ std::unique_ptr<PreparedPiPDraw> PiPGPU::Prepare(RuntimeLease& lease, const Nati
 		[out.arguments setTexture:image.gpuResourceID atIndex:parameter.slot];
 		[out.arguments setSamplerState:sampler.gpuResourceID atIndex:parameter.slot];
 	}
+ // Only an actual prepared PiP draw can queue this program; no work for Basic.
+ if (!result->Empty())
+  impl->PrepareSourceLineLibrary130(lease);
 	return result;
 }
 } // namespace rendering::metal4

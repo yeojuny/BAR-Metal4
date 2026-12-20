@@ -1,5 +1,5 @@
 {
-  "version": "1.12.84",
+  "version": "1.12.85",
   "files": [
     {
       "path": ".gitattributes",
@@ -44,6 +44,10 @@
     {
       "path": "BUILD-1.12.84.md",
       "sha256": "c4f044ba1f1eeb9dfdb41578e3607e06f356ebc05d48041c06999f647ab00ef7"
+    },
+    {
+      "path": "BUILD-1.12.85.md",
+      "sha256": "f259f895f065c2d4bbda4d56674599f79b05c8d6c12b0567cec4e95fc54e96b9"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -94,8 +98,12 @@
       "sha256": "7932f62f7f69e3ff3027dfcf83811770e1956dc36e317b437b204e642c77586d"
     },
     {
+      "path": "RELEASE-NOTES-1.12.85.md",
+      "sha256": "db812e1b02a6654dcfcb45b9ec13b973028f91557dcd883c6894dbfca0548315"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "be37f2cd2a40b9cf64e3d08e833cb648ad435b94ed0566c33b645a190c6d1d1b"
+      "sha256": "fc0322977729946091ec0a1094ec1e588c523e346a5f14aa27caf18739624301"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1367,7 +1375,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "38f65063b01627f929b76dd6e7d311336d00627d4f7ebfeb9ed3e58be1ec5c92"
+      "sha256": "0f04d6f59d04f2930c04795fa298cca8a03f2faa2a4529d876d90bd344aaac80"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1375,7 +1383,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "595e8faebdc726b71a5979d11f96da320f5fa28823e94f1527a7f875aa9c8cfb"
+      "sha256": "4ec4cb882e99f701ea38510585199f2ede620c554d87ec8aa3012446a2207e85"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -15427,7 +15435,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4PiPNative.mm",
-      "sha256": "68b943a16759bf45123f1ed879a15c30103787a3a8e4ab5e37a26bf88238754a"
+      "sha256": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4PiPSourceLines130.inc",
@@ -16143,7 +16151,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativePiPShaders.h",
-      "sha256": "1feb16754cbb00b98cb615f7bee7557f02a1e547beb98643151e4619360da986"
+      "sha256": "a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativePiPSourceLineShaders130.h",
