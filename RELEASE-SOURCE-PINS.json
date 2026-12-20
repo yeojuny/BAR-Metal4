@@ -1,13 +1,13 @@
 {
-  "engineSHA256": "f44cb05ef17e58a9c98a0dfec912880d6c90511cdb9fe7267e30f2cf440430e9",
-  "engineTextSHA256": "7354591aa04e05782f7817e758461ec6bb50f1e76b0349172e983c5906eb8206",
-  "engineTree": "ef02bea1d7af01af4618368278da9a3ee724f379",
+  "engineSHA256": "38ba4218e401fd27fc3a0ce03a717f663cb65e4b53d0924725388f695152c401",
+  "engineTextSHA256": "3af8b0507030dd72f712698ea71ea6ee009213905cf3c4f73a8c42d5958565cf",
+  "engineTree": "1f0355dfa0ad5c182a2ae8028cf7e496d066e95c",
   "lobbyASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
-  "version": "1.12.86",
-  "baseTag": "v1.12.85",
-  "baseSourceCommit": "5de34ccb213c1048e22f8cb9c897b7e7b10fed9c",
+  "version": "1.12.87",
+  "baseTag": "v1.12.86",
+  "baseSourceCommit": "f87785c37bf09fa9e50785fef585669160835c2d",
   "engineBinaryChanged": true,
   "lobbyCodeChanged": false,
   "pinnedGameChanged": false,
@@ -18,7 +18,7 @@
     "Contents/Resources/BAR.app/Contents/Resources/native-engines/development/manifest.json",
     "signatures"
   ],
-  "engineManifestSHA256": "e2c2175d2e963c30f1308a1ca8b10c5e6c33e7b31948f7070aa18b787738ddd4",
-  "engineTestBuildSHA256": "f44cb05ef17e58a9c98a0dfec912880d6c90511cdb9fe7267e30f2cf440430e9",
+  "engineManifestSHA256": "bf3be39674f4314546b8600f00d6f8532b5751018cd8c1f4aea9d5b7d3262ca2",
+  "engineTestBuildSHA256": "38ba4218e401fd27fc3a0ce03a717f663cb65e4b53d0924725388f695152c401",
   "piPAdapterSHA512": "b5a2f3ed75412606901e292dce2a85efc4d53c2e194b4b4b5b0f3ed86fa278e03ddab0cf095a7b1a4a30c1c4de2b0759d80ac01d633156ad74e900ce9d8ec685"
 }

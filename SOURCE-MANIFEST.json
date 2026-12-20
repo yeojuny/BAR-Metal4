@@ -1,5 +1,5 @@
 {
-  "version": "1.12.86",
+  "version": "1.12.87",
   "files": [
     {
       "path": ".gitattributes",
@@ -52,6 +52,10 @@
     {
       "path": "BUILD-1.12.86.md",
       "sha256": "670758069148bee10e7cefbff25dbbebe7c58e02d730d211e41f86587d64050b"
+    },
+    {
+      "path": "BUILD-1.12.87.md",
+      "sha256": "b2063df59fb03023b7bb4829e9b58a71accc79c5a017a84dd757acaa89ff8373"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -110,8 +114,12 @@
       "sha256": "fd13a5483c7bd68c0b88a5fb62a6466c561e36fde6442e57ed51c8a4305e7d8e"
     },
     {
+      "path": "RELEASE-NOTES-1.12.87.md",
+      "sha256": "a88f90e4e8e72a3bc25ae999cfa2313d21c924ad3f2617ba36945b3d50186f37"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "afd217fee0053c3ef077e56010723a8c1ff428abe5ca580d58a9e0d26f8d5353"
+      "sha256": "9554f6427424e779cc0680ec9fb6a73f85de58704c9317c897da0004f41c94e5"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1391,7 +1399,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "f7da633036e513fe03568154787ffdc911461578ec08b636338513dbcb5aa9ee"
+      "sha256": "3184184177d48ad5b45add9aa4cb83bfcbdc5dcdd8828345a82e4432099c3434"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -13646,6 +13654,10 @@
       "sha256": "7203db974a33cdc88de3d87e1b096e9020a5871b410b03927a6befe8ed953eda"
     },
     {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeAA1024Gate.h",
+      "sha256": "2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc"
+    },
+    {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangeData.cpp",
       "sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6"
     },
@@ -15859,7 +15871,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
-      "sha256": "aeb43a205ec544cb5d231c8d736f4a26b6486ea135f92d917e53a7d79aba7df8"
+      "sha256": "bb0fbce7fd9db1004dd7e5864d852f05880cce28fe437919c0b17b1b1b511ebc"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeViewport.h",

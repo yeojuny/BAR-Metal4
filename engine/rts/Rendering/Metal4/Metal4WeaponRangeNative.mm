@@ -17,7 +17,7 @@
 #include "PiPStencilOriginal81.h"
 #include "Rendering/Backend/NativeWeaponRangeEarlyMask.h"
 #include "Rendering/Backend/NativeDefenseAAEarlyMaskV12.h"
-#include "Rendering/Backend/NativeWeaponRangeInnerStrip.h"
+#include "Rendering/Backend/NativeWeaponRangeAA1024Gate.h"
 #include "Rendering/Metal4/Metal4NativeEffectState.h"
 #include <map>
 #include <tuple>
@@ -461,7 +461,7 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
    out.coverageMask.texture.width==NSUInteger(u.viewGeometry[0]) && out.coverageMask.texture.height==NSUInteger(u.viewGeometry[1]);
   const auto rejected=weaponRangeEarlyMask::RejectBits(draw,out.rasterState,u,targetExtent,mainOwner,
    color==MTLPixelFormatBGRA8Unorm,boundMask,samples);
-  earlyMaskedLine=weaponRangeEarlyMask::EnableDraw(EarlyMaskEnabled(),rejected,draw.instanceCount);
+  earlyMaskedLine=EarlyMaskEnabled()&&!rejected&&draw.instanceCount>0;
   const bool defenseAA=weaponRangeDefenseAAV12::Admitted(draw,out.rasterState,u,targetExtent,mainOwner,
    color==MTLPixelFormatBGRA8Unorm&&depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8,boundMask,samples);
   earlyMaskedLine=earlyMaskedLine||(EarlyMaskEnabled()&&DefenseAAEarlyMaskEnabledV12()&&defenseAA);
@@ -492,13 +492,18 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
    }
   }
  }
- bool innerStrip=false,recordInnerStrip=false;
+ bool innerStrip=false,recordInnerStrip=false,fastAAInner86=false;
  if(line && draw.program.drawMode==2.f && (InnerStripEnabled() || InnerStripWitness())){
   const bool mainOwner=consumer && consumer->stage==NativePostprocessStage::World &&
    draw.sequence && consumer->sequence==draw.sequence && !consumer->screenCommandOffset && !consumer->commandSequence;
   const bool nativeAttachments=color==MTLPixelFormatBGRA8Unorm && depth==MTLPixelFormatDepth32Float && stencil==MTLPixelFormatStencil8;
   const auto rejected=weaponRangeInnerStrip::RejectBits(draw,out.rasterState,u,targetExtent,mainOwner,nativeAttachments,samples);
   innerStrip=InnerStripEnabled() && !rejected;
+  if(draw.vertexCount==1024){
+   const unsigned aaReject=weaponRangeInnerStrip::RejectAA1024Bits(draw,out.rasterState,u,targetExtent,mainOwner,nativeAttachments,samples);
+   fastAAInner86=WorldInnerFastEnabled()&&!aaReject;
+  }
+
   if(InnerStripWitness()){
    static std::atomic<unsigned> remaining{8};
    auto n=remaining.load(std::memory_order_relaxed);
@@ -657,13 +662,14 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
    LOG("[ExactBasicSpan] frame=%llu mode=%.0f pts=%u instances=%u width=%.2f variant=%u",(unsigned long long)draw.sourceDrawFrame,draw.program.drawMode,draw.vertexCount,draw.instanceCount,u.raster[1],exactSpan==9?1u:2u);
  }
  const bool worldProbe=WorldInnerFastEnabled()&&innerStrip&&u.raster[1]>0.f&&std::floor(u.raster[1]+.5f)<=4.f;
- const bool fastWorldInner=worldProbe;
+ const bool fastWorldInner=worldProbe||fastAAInner86;
  if(worldProbe){
   static std::array<std::atomic<unsigned>,2> seen{};
   if(seen[unsigned(fastWorldInner)].fetch_add(1,std::memory_order_relaxed)<12)
     LOG("[WorldInnerFast] flag=%u pts=%u rings=%u width=%.4f",unsigned(fastWorldInner),draw.vertexCount,draw.instanceCount,u.raster[1]);
  }
 	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81,basicAAExactV10,exactSpan,fastWorldInner);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
+
  out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
 	out.count=composite?draw.vertexCount:line?draw.vertexCount*(exactSpan==9?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
 }
