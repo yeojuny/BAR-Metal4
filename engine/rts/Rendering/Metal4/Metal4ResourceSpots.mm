@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4ResourceSpots.h"
+#include "Metal4AttackMaskPreencode81.h"
 #include "Metal4TerrainOwnerRoster.h"
 #include "Metal4TransientUpload177.h"
 #include "NativeResourceSpotsShaders.h"
@@ -35,6 +36,20 @@ PreparedResourceSpots::~PreparedResourceSpots()=default;
 size_t PreparedResourceSpots::DrawCount()const{return impl->draws.size();}
 uint64_t PreparedResourceSpots::SequenceAt(size_t n)const{return impl->draws.at(n).sequence;}
 NativeWorldDrawStage PreparedResourceSpots::StageAt(size_t n)const{return impl->draws.at(n).stage;}
+bool PreparedResourceSpots::CanCrossAttackMask84(size_t n,uint64_t frame,uint64_t sequence,
+ std::initializer_list<id<MTLTexture>> writes)const{
+ if(!impl->dependencies||impl->completed||n>=impl->draws.size()||writes.size()!=5)return false;
+ const auto& d=impl->draws[n];
+ if(d.encoded||!d.source||d.source->sourceDrawFrame!=frame||d.sequence!=sequence||d.stage!=NativeWorldDrawStage::World)return false;
+ if(!d.visible)return d.images.empty();
+ const bool metal=d.source->kind==NativeResourceSpotKind::Metal;
+ if(!d.pipeline||!d.arguments||!d.depth||d.images.size()!=(metal?2u:0u))return false;
+ auto device=(*writes.begin()).device;
+ return std::all_of(d.images.begin(),d.images.end(),[&](const auto& image){
+  return image.owner&&image.requireReadable&&!image.depthImage&&image.texture.textureType==MTLTextureType2D&&
+   attackMaskPreencode81::ExactReadRootV3(image.texture,device,writes);
+ });
+}
 void PreparedResourceSpots::EncodeDependencies(id<MTL4CommandBuffer> command){
 	Require(command&&!impl->dependencies&&!impl->completed,"Original ResourceSpots dependency stage repeated or absent");
 	for(const auto& [draw,imageIndex]:impl->firstOwners){const auto& image=impl->draws[draw].images[imageIndex];if(image.encodeDependencies)image.encodeDependencies(command);}

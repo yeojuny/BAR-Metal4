@@ -913,8 +913,55 @@ void SpringApp::Reload(const std::string script)
 /**
  * @return return code of ActiveController::Update
  */
+#include <mach/mach_time.h>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+namespace {
+struct QuietFrameRow { unsigned sf[2]{}, draw[2]{}; uint64_t wall[6]{}, cpu[6]{}; bool swap=false; };
+struct QuietFrames {
+ const char* path;
+ std::array<QuietFrameRow,2048> rows{};
+ size_t count=0,dropped=0;
+ unsigned lo,hi;
+ void dump() const noexcept {
+  if (!count) return;
+  auto* f=std::fopen(path,"wx"); if(!f) return;
+  mach_timebase_info_data_t tb{}; mach_timebase_info(&tb);
+  std::fprintf(f,"# mach_numer=%u,mach_denom=%u,dropped=%zu\n",tb.numer,tb.denom,dropped);
+  std::fprintf(f,"sim_begin,sim_end,draw_begin,draw_end,swap,w0,w1,w2,w3,w4,w5,c0,c1,c2,c3,c4,c5\n");
+  for(size_t i=0;i<count;++i) {
+   const auto& r=rows[i]; std::fprintf(f,"%u,%u,%u,%u,%d",r.sf[0],r.sf[1],r.draw[0],r.draw[1],int(r.swap));
+   for(auto t:r.wall)std::fprintf(f,",%llu",(unsigned long long)t);
+   for(auto t:r.cpu)std::fprintf(f,",%llu",(unsigned long long)t);
+   std::fputc('\n',f);
+  }
+  std::fclose(f);
+ }
+};
+QuietFrames& QF() { static QuietFrames q=[]{
+ const char* p=std::getenv("BAR_QA_QUIET_MAIN_CSV");
+ const char* lo=std::getenv("BAR_QA_QUIET_MAIN_LO"), *hi=std::getenv("BAR_QA_QUIET_MAIN_HI");
+ const unsigned a=lo?std::strtoul(lo,nullptr,10):460, b=hi?std::strtoul(hi,nullptr,10):670;
+ if(p&&p[0]=='/'&&a<=b&&b-a<=400) {std::atexit([] {QF().dump();}); return QuietFrames{p,{},0,0,a,b};}
+ return QuietFrames{nullptr,{},0,0,0,0};
+ }();return q; }
+void QFMark(QuietFrameRow* r,unsigned i) noexcept {
+ if (!r) return;
+ r->wall[i]=mach_absolute_time(); r->cpu[i]=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
+}
+}
 bool SpringApp::Update()
 {
+ auto& probe=QF(); QuietFrameRow* row=nullptr;
+ const unsigned sim=gs->frameNum;
+ if(probe.path&&sim>=probe.lo&&sim<=probe.hi) {
+  if(probe.count<probe.rows.size()) {
+   row=&probe.rows[probe.count++]; row->sf[0]=sim;row->draw[0]=globalRendering->drawFrame;QFMark(row,0);
+  } else ++probe.dropped;
+ }
+
 #ifdef RECOIL_METAL4_LIVE_SCENE
  rendering::metal4::NativeCPUPhaseScope cpuPhase(2,gs->frameNum);
 #endif
@@ -925,7 +972,7 @@ bool SpringApp::Update()
 	globalRendering->UpdateWindow();
 	globalRendering->UpdateTimer();
 #ifdef RECOIL_METAL4_LIVE_SCENE
- cpuPhase.Mark(0);
+ QFMark(row,1); cpuPhase.Mark(0);
 #endif
 
 	#if 0
@@ -939,24 +986,25 @@ bool SpringApp::Update()
 	// sic; Update can set the controller to null
 	retc = (        activeController == nullptr || activeController->Update());
 #ifdef RECOIL_METAL4_LIVE_SCENE
- cpuPhase.Mark(1);
+ QFMark(row,2); cpuPhase.Mark(1);
 #endif
 
 	auto lock = CLoadLock::GetUniqueLock();
 #ifdef RECOIL_METAL4_LIVE_SCENE
- cpuPhase.Mark(2);
+ QFMark(row,3); cpuPhase.Mark(2);
 #endif
 	swap = (retc && activeController != nullptr && activeController->Draw());
 #ifdef RECOIL_METAL4_LIVE_SCENE
- cpuPhase.Mark(3);
+ QFMark(row,4); cpuPhase.Mark(3);
 #endif
 	#endif
 
 	// always swap by default, not doing so can upset some drivers
 	globalRendering->SwapBuffers(swap, false);
 #ifdef RECOIL_METAL4_LIVE_SCENE
- cpuPhase.Mark(4);cpuPhase.Counts(swap,globalRendering->active);
+ QFMark(row,5); cpuPhase.Mark(4);cpuPhase.Counts(swap,globalRendering->active);
 #endif
+	if(row) { row->sf[1]=gs->frameNum; row->draw[1]=globalRendering->drawFrame; row->swap=swap; }
 	return retc;
 }
 

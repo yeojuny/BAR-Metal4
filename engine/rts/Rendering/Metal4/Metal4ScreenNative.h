@@ -4,6 +4,7 @@
 #error "Metal4ScreenNative.h is private to Objective-C++ native rendering"
 #endif
 #include "Metal4RuntimeNative.h"
+#include <initializer_list>
 #include "Metal4StartBoxNative.h"
 #include "Metal4WeaponRangeNative.h"
 #include "Metal4SensorPreviewNative.h"
@@ -53,6 +54,19 @@ public:
 	// never encoded by maintenance or the pre-world dependency sweep.
 	std::vector<TargetInsertion> WorldTargets() const;
 	void EncodeDeferredTarget(id<MTL4CommandBuffer> command,std::size_t index) const;
+ struct AttackMaskReceipt81 {
+  uint32_t reject=0, clear=0, masks=0, channels=0, clearBits=0;
+  unsigned maskDefaultSamples=0,maskColorSamples=0,maskDepthSamples=0;
+  unsigned maskWidth=0,maskHeight=0,commandCount=0,preparedCount=0,depthClears=0;
+  const ScreenTexture* color=nullptr; const ScreenTexture* depth=nullptr;
+  id<MTLTexture> colorImage=nil,depthImage=nil;
+  uint64_t resourceColor=0,resourceDepth=0,generationColor=0,generationDepth=0,priorColor=0,priorDepth=0;
+ };
+ AttackMaskReceipt81 InspectAttackMask81(const ScreenFrameView&,size_t index,uint64_t sourceFrame,uint64_t sequence,
+  uint64_t submission,NSUInteger width,NSUInteger height,const NativeCUSTextureObject* heightObject,id<MTLTexture> heightImage,
+  std::initializer_list<id<MTLTexture>> worldTextures) const;
+ void EncodeAttackMaskBeforeBorrowedBloom84(id<MTL4CommandBuffer>,size_t index,uint64_t submission) const;
+ void ObserveAttackMaskOrdinal81(size_t index,uint64_t submission) const;
 	bool AllTargetsEncoded() const;
 	// Publish initialized native versions only after completion AND feedback.
 	void DidComplete() const;
@@ -68,6 +82,8 @@ public:
 	PreparedScreenExternalImage ResolvePreviousImage(RuntimeLease&,const std::shared_ptr<const ScreenTexture>&,
 		NativePostprocessConsumer) const;
 private:
+ void EncodeTargetCommands(id<MTL4CommandBuffer>,size_t,bool publish) const;
+ void PublishEncodedTarget(size_t) const;
 	void EncodeNonTargetDependencies(id<MTL4CommandBuffer> command) const;
 	struct Impl;
 	std::unique_ptr<Impl> impl;

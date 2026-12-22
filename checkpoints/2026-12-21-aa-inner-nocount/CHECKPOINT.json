@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "project": "BAR Metal4",
+  "kind": "unofficial-source-prerelease-checkpoint",
+  "stable_base_tag": "v1.12.87",
+  "stable_source_commit": "9d69826f67a054e4a5181d2cc814e4fc2517422f",
+  "stable_release_engine_sha256": "38ba4218e401fd27fc3a0ce03a717f663cb65e4b53d0924725388f695152c401",
+  "measured_executable_included": false,
+  "measured_candidate_B_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+  "retained_rollback_A_sha256": "ecc40b312f57996f81fb5f63abc8d203dcce497c9f778d833be48e002a6d5f33",
+  "historical_FPS_preserved": {
+    "Basic_selected": 98.56,
+    "Basic_unselected": 107.96,
+    "PiP_selected": 93.77,
+    "PiP_unselected": 107.25
+  },
+  "all_four_historical_thresholds_met": false,
+  "repeated_A_selected_above_historical_only": {
+    "Basic_selected": [
+      98.74,
+      98.76
+    ],
+    "PiP_selected": [
+      94.0,
+      94.13
+    ]
+  },
+  "candidate_scope": "Cumulative .87 source; repeated Legion400 world AA128 mean gain but not a Commander100 overall record",
+  "user_installation_or_upstream_changed": false,
+  "homebrew_changed": false,
+  "independent_rebuild_verified": false
+}

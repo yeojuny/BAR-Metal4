@@ -1,0 +1,9 @@
+mode,selection,order,reference_A_FPS,candidate_B_FPS,historical_FPS,source_p95_A_ms,candidate_p95_B_ms,frames_A,frames_B,difference_FPS,difference_p95_ms
+Basic,selected,AB,98.74,96.08,98.56,16.45,17.4,385,375,-2.66,0.95
+Basic,selected,BA,98.76,97.57,98.56,16.56,16.72,387,383,-1.19,0.16
+Basic,unselected,AB,106.73,107.26,107.96,15.12,15.37,418,421,0.53,0.25
+Basic,unselected,BA,107.46,106.27,107.96,15.2,15.37,421,417,-1.19,0.17
+PiP,selected,BA,94.0,93.73,93.77,17.38,17.43,367,367,-0.27,0.05
+PiP,selected,AB,94.13,92.34,93.77,17.36,17.45,368,362,-1.79,0.09
+PiP,unselected,BA,107.38,107.1,107.25,15.16,15.12,420,420,-0.28,-0.04
+PiP,unselected,AB,106.27,106.67,107.25,15.17,15.21,415,417,0.4,0.04

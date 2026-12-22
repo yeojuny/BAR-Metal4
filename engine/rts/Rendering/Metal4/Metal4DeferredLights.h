@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <memory>
+#include <initializer_list>
 
 namespace rendering::metal4 {
 struct DeferredLightImage {
@@ -29,6 +30,19 @@ public:
 	uint64_t SequenceAt(size_t) const;
 	void EncodeDependencies(id<MTL4CommandBuffer>);
 	void EncodeDraw(size_t, id<MTL4RenderCommandEncoder>);
+ // Read-only seam witness for the actually prepared packet. A clean result
+ // is not an admission policy and never changes renderer orders or inputs.
+ struct AttackSuffixWitness81 {
+  unsigned inputs=0, twoD=0, threeD=0, parentViews=0, heaps=0, ioSurfaces=0, buffers=0;
+  unsigned aliasBits=0, privateInputs=0, sampledInputs=0, readyCallbacks=0, exactRoots=0;
+  bool matched=false,dependenciesEncoded=false,encoded=false,validPSO=false;
+  bool KnownAttachOnlyV3() const {
+   return matched&&dependenciesEncoded&&!encoded&&validPSO&&inputs==8&&twoD==7&&threeD==1&&readyCallbacks==8&&
+    sampledInputs==8&&exactRoots==8&&!aliasBits&&!parentViews&&!heaps&&!ioSurfaces&&!buffers;
+  }
+ };
+ AttackSuffixWitness81 InspectAttackSuffix81(size_t,uint64_t frame,uint64_t sequence,
+  std::initializer_list<id<MTLTexture>> seamAttachments) const;
 	void DidComplete();
 private:
 	PreparedDeferredLights();

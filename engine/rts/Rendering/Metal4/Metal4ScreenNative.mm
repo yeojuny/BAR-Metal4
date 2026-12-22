@@ -6,6 +6,8 @@
 #include "Metal4FixedTriangleIndexBuffer.h"
 #include "Metal4CoverageRTTPool220.h"
 #include "Metal4RTTFullClear244.h"
+#include "Metal4AttackMaskPreencode81.h"
+#include "Rendering/Backend/NativeUITextureHistory.h"
 #include "System/Log/ILog.h"
 #include "Rendering/Backend/NativeDepthStencilKey.h"
 #include "Rendering/Backend/NativeUploadLayout.h"
@@ -916,6 +918,9 @@ struct PreparedScreenFrame::Impl {
 		uint64_t submission=0;
   unsigned discard244=0;
   BasicMiniMapRefresh81 minimapRefresh81{};
+  size_t sourceIndex81=SIZE_MAX;
+  mutable bool attackMaskEarly81=false;
+  attackMaskPreencode81::PriorVersion colorPrior81,depthPrior81;
 	};
 	std::vector<TargetPass> targets;
 	std::vector<std::shared_ptr<const ScreenTexture>> producedImages;
@@ -996,14 +1001,175 @@ std::vector<PreparedScreenFrame::TargetInsertion> PreparedScreenFrame::WorldTarg
   if(target.sourceStage!=NativePostprocessStage::Screen)result.push_back({0,target.sequence,i,target.sourceStage,target.sourceDrawFrame});}
  return result;
 }
+PreparedScreenFrame::AttackMaskReceipt81 PreparedScreenFrame::InspectAttackMask81(
+ const ScreenFrameView& original,size_t index,uint64_t sourceFrame,uint64_t sequence,uint64_t submission,
+ NSUInteger width,NSUInteger height,const NativeCUSTextureObject* heightObject,id<MTLTexture> heightImage,
+ std::initializer_list<id<MTLTexture>> worldTextures) const
+{
+ using namespace attackMaskPreencode81;
+ AttackMaskReceipt81 r;
+ if(index>=impl->targets.size()){r.reject=OriginalInsertion;return r;}
+ const auto& t=impl->targets[index];
+ if(t.sourceIndex81>=original.targetPasses.size()||t.sequence!=sequence||t.sourceDrawFrame!=sourceFrame||
+  t.sourceStage!=NativePostprocessStage::World||t.submission!=submission||t.encoded||t.attackMaskEarly81||!t.frame||!t.stored||
+  !t.encodedVersion||t.encodedVersion->submission||!t.depthEncoded||t.depthEncoded->submission){r.reject=OriginalInsertion;return r;}
+ const auto& s=original.targetPasses[t.sourceIndex81];
+ if(!CoveragePoolEligible220(s)||s.commandSequence!=sequence||s.sourceDrawFrame!=sourceFrame){r.reject=MaskShape;return r;}
+ r.color=s.destination.get();r.depth=s.depthDestination.get();
+ r.resourceColor=r.color->renderTarget->resourceId;r.resourceDepth=r.depth->renderTarget->resourceId;
+ r.generationColor=r.color->generation;r.generationDepth=r.depth->generation;
+ r.colorImage=t.descriptor.colorAttachments[0].texture;r.depthImage=t.descriptor.depthAttachment.texture;
+ r.clear=t.discard244;
+ r.maskDefaultSamples=unsigned(t.descriptor.defaultRasterSampleCount);
+ r.maskColorSamples=unsigned(r.colorImage.sampleCount);r.maskDepthSamples=unsigned(r.depthImage.sampleCount);
+ r.maskWidth=s.coordinateWidth;r.maskHeight=s.coordinateHeight;
+ r.priorColor=t.colorPrior81.producer;r.priorDepth=t.depthPrior81.producer;
+ if(!IsPrivateMaskPair(t.descriptor,width,height)||s.coordinateWidth!=width||s.coordinateHeight!=height||
+  r.color->levelDefinitions||r.depth->levelDefinitions)r.reject|=Target;
+ if(!Root2D(heightImage)||heightImage.storageMode!=MTLStorageModeShared||heightImage.pixelFormat!=MTLPixelFormatR32Float||
+  !heightObject||!(heightImage.usage&MTLTextureUsageShaderRead)||heightImage.device!=r.colorImage.device)r.reject|=Height;
+ if(r.clear!=3u)r.clearBits|=1u;
+ if(!t.frame->impl->targets.empty()||!t.frame->impl->minimaps.empty())r.clearBits|=2u;
+ if(!t.colorPrior81.MayRead(submission)||!t.depthPrior81.MayRead(submission))r.reject|=Prior;
+ const auto conflictsIdentity=[&](const ScreenRenderTargetIdentity* i){
+  return i&&(i->resourceId==r.resourceColor||i->resourceId==r.resourceDepth);
+ };
+ auto conflictsImage=[&](const ScreenTexture* image){
+  for(unsigned n=0;image&&n<4;++n){
+   if(conflictsIdentity(ScreenTextureTargetIdentity(*image).get()))return true;
+   if(image->sourceTexture&&image->sourceTexture->backing){
+    const auto* backing=dynamic_cast<const ui::NativeScreenTextureBacking*>(image->sourceTexture->backing.get());
+    if(backing){image=backing->image.get();continue;}
+   }
+   image=image->postprocessVersion?image->postprocessVersion->sourceImage.get():nullptr;
+  }
+  return image!=nullptr; // fail closed on indirect or cyclic logical ownership
+ };
+ const auto conflictsVersion=[&](const auto& v){
+  return v&&((v->image&&conflictsIdentity(v->image->originalScreenTarget.get()))||conflictsImage(v->sourceImage.get()));
+ };
+ const auto conflictsList=[&](const ScreenDrawList* list){
+  if(!list)return false;
+  for(const auto& cmd:list->Commands())for(const auto& input:ScreenCommandImages(cmd))if(conflictsImage(input.get()))return true;
+  return false;
+ };
+ if(!r.resourceColor||!r.resourceDepth||r.resourceColor==r.resourceDepth)r.reject|=Competing;
+ for(size_t k=0;k<original.targetPasses.size();++k){
+  if(k==t.sourceIndex81)continue;
+  const auto& other=original.targetPasses[k];
+  if(conflictsImage(other.destination.get())||conflictsImage(other.depthDestination.get())||
+   conflictsImage(other.previous.get())||conflictsImage(other.previousDepth.get())||conflictsList(other.drawList.get()))r.reject|=Competing;
+ }
+ if(conflictsList(original.drawList))r.reject|=Competing;
+ if(original.postprocess){
+  for(const auto& op:original.postprocess->operations){
+   if(conflictsImage(op.priorScreen.get()))r.reject|=Competing;
+   for(const auto& v:op.outputs)if(conflictsVersion(v))r.reject|=Competing;
+   for(const auto& v:op.previous)if(conflictsVersion(v))r.reject|=Competing;
+   for(const auto& v:op.inputs)if(conflictsVersion(v))r.reject|=Competing;
+  }
+  for(const auto& op:original.postprocess->externalOutputs){
+   for(const auto& v:op.outputs)if(conflictsVersion(v))r.reject|=Competing;
+   for(const auto& v:op.previous)if(conflictsVersion(v))r.reject|=Competing;
+   for(const auto& v:op.inputs)if(conflictsVersion(v))r.reject|=Competing;
+  }
+ }
+ const auto alias=[&](id<MTLTexture> other){
+  return other&&(other==r.colorImage||other==r.depthImage||
+   other.gpuResourceID._impl==r.colorImage.gpuResourceID._impl||other.gpuResourceID._impl==r.depthImage.gpuResourceID._impl);
+ };
+ if(alias(t.previous)||alias(t.previousDepth)||alias(heightImage))r.reject|=Alias;
+ for(auto other:worldTextures)if(alias(other))r.reject|=Alias;
+ for(size_t k=0;k<impl->targets.size();++k)if(k!=index){
+  const auto& other=impl->targets[k];const auto* d=other.descriptor;
+  if(alias(d.colorAttachments[0].texture)||alias(d.depthAttachment.texture)||alias(other.previous)||alias(other.previousDepth))r.reject|=Alias;
+ }
+
+ // Check the actual prepared stream, not merely capture flags. Every canonical
+ // clear and typed draw must still be emitted exactly once in source order.
+ const auto& commands=s.drawList->Commands();
+ const auto& prepared=t.frame->impl->draws;
+ r.commandCount=unsigned(commands.size());r.preparedCount=unsigned(prepared.size());
+ if(commands.size()!=prepared.size()||commands.size()!=t.frame->impl->sourceCommandCount){r.reject|=MaskShape;return r;}
+ const auto indices=s.drawList->Indices();const auto vertices=s.drawList->Vertices();
+ const std::array<std::array<float,2>,6> xy{{{0,0},{float(width),0},{float(width),float(height)},
+  {0,0},{float(width),float(height)},{0,float(height)}}};
+ ChannelProof pattern;
+ for(size_t k=0;k<commands.size();++k){
+  const auto& c=commands[k];const auto& a=prepared[k];
+  if(a.originalCommand!=k||a.sourceLines||a.exactLine||a.geometry||!a.externalImages.empty()||
+   a.pip||a.startBox||a.sensorPreview||a.sensorLOS||a.unitIcons||a.buildSquare||a.healthBars||a.panelShader){r.reject|=MaskShape;break;}
+  if(c.state.attachmentClear){
+   const auto& st=c.state;
+   const bool color=std::all_of(st.colorWrite.begin(),st.colorWrite.end(),[](bool v){return v;});
+   const bool noColor=std::none_of(st.colorWrite.begin(),st.colorWrite.end(),[](bool v){return v;});
+   const bool depthOnly=noColor&&st.depthStencil.depthWrite;
+   ScreenDrawState canonical;canonical.attachmentClear=true;canonical.blend.enabled=false;
+   canonical.colorWrite=st.colorWrite;canonical.depthStencil=st.depthStencil;
+   if(st!=canonical||st.scissor||st.depthStencil.stencilTest||
+    st.depthStencil.depthTest!=st.depthStencil.depthWrite||
+    st.depthStencil.depthCompare!=ScreenAlphaCompare::Always||!(depthOnly||(color&&!st.depthStencil.depthWrite))||
+    c.geometry||c.pip||c.startBox||c.weaponRange||c.sensorPreview||c.sensorLOS||c.unitIcons||c.buildSquare||
+    c.healthBars||c.panelShader||c.indexCount!=6||c.firstIndex>indices.size()||indices.size()-c.firstIndex<6){
+    r.clearBits|=4u;break;
+   }
+   if(a.weaponRange||a.count!=6||!a.pipeline||!a.arguments||
+    a.viewport.originX!=0||a.viewport.originY!=0||a.viewport.width!=double(width)||a.viewport.height!=double(height)||
+    a.viewport.znear!=0||a.viewport.zfar!=1||a.scissor.x||a.scissor.y||a.scissor.width!=width||a.scissor.height!=height){
+    r.clearBits|=8u;break;
+   }
+   bool full=true;
+   for(unsigned n=0;n<6;++n){
+    const auto index=indices[c.firstIndex+n];
+    if(index>=vertices.size()){full=false;break;}
+    const auto& v=vertices[index];
+    if(v.x!=xy[n][0]||v.y!=xy[n][1]||!std::isfinite(v.z)||v.z< -1||v.z>1||
+      (depthOnly&&v.z!=1.f)||!std::all_of(v.color.begin(),v.color.end(),[&](float v){return std::isfinite(v)&&(!color||v==0.f);})){
+     full=false;break;
+    }
+   }
+   if(!full){r.clearBits|=16u;break;}
+   if(!(color?pattern.ColorClear():pattern.DepthClear())){r.clearBits|=32u;break;}
+   if(depthOnly)++r.depthClears;
+  }else{
+   if(!c.weaponRange||!a.weaponRange||!a.weaponRange->MayMoveAttackMask81(*c.weaponRange,heightObject,heightImage)){
+    r.reject|=MaskShape;break;
+   }
+   if(!pattern.Draw(c.weaponRange->program.maskWriteValue)){r.clearBits|=64u;break;}
+  }
+ }
+ r.channels=pattern.groups;r.masks=pattern.maskDraws;
+ if(!pattern.Complete()||r.depthClears!=r.channels)r.clearBits|=128u;
+ if(r.clearBits)r.reject|=Clear;
+ if(!r.masks)r.reject|=MaskShape;
+ return r;
+}
+void PreparedScreenFrame::EncodeAttackMaskBeforeBorrowedBloom84(id<MTL4CommandBuffer> command,size_t i,uint64_t submission) const {
+ Require(i<impl->targets.size()&&impl->targets[i].submission==submission&&impl->targets[i].discard244==3,
+  "Attack mask preencode lost the original prepared submission");
+ EncodeTargetCommands(command,i,false);
+}
+void PreparedScreenFrame::ObserveAttackMaskOrdinal81(size_t i,uint64_t submission) const {
+ Require(i<impl->targets.size(),"Ordered Attack mask target missing");
+ const auto& t=impl->targets[i];
+ Require(t.attackMaskEarly81&&!t.encoded&&t.submission==submission&&t.encodedVersion&&t.depthEncoded&&
+  !t.encodedVersion->submission&&!t.depthEncoded->submission,"Attack mask preencode lost its deferred original ordinal");
+ // Its GPU instructions are already encoded. Visibility to consumer
+ // receipts (both generations) starts at precisely the original ordinal.
+ PublishEncodedTarget(i);
+}
 bool PreparedScreenFrame::AllTargetsEncoded() const
 {
 	return std::all_of(impl->targets.begin(),impl->targets.end(),[](const auto& target){return target.encoded;});
 }
 void PreparedScreenFrame::EncodeDeferredTarget(id<MTL4CommandBuffer> command,std::size_t index) const
 {
+ EncodeTargetCommands(command,index,true);
+}
+void PreparedScreenFrame::EncodeTargetCommands(id<MTL4CommandBuffer> command,size_t index,bool publish) const
+{
 	Require(command!=nil && index<impl->targets.size(),"Missing actual native target producer");const auto& target=impl->targets[index];
-	Require(!target.encoded,"Native target producer encoded twice");
+	Require(!target.encoded&&!target.attackMaskEarly81,"Native target producer encoded twice");
 	target.frame->EncodeDependencies(command);
 	if(target.previous!=nil){
 		Require(bool(target.requirePreviousReadable),"RTT Load has no exact prior-version readability proof");target.requirePreviousReadable();
@@ -1025,6 +1191,12 @@ void PreparedScreenFrame::EncodeDeferredTarget(id<MTL4CommandBuffer> command,std
 	[encoder barrierAfterQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
 	try{target.frame->Encode(encoder);}catch(...){[encoder endEncoding];throw;}
 	[encoder barrierAfterStages:MTLStageVertex|MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];
+ if(publish)PublishEncodedTarget(index);
+ else target.attackMaskEarly81=true;
+}
+void PreparedScreenFrame::PublishEncodedTarget(size_t index) const
+{
+ const auto& target=impl->targets[index];
 	target.encoded=true;
 	Require(bool(target.encodedVersion),"RTT target lost its exact encoded-version state");
 	const ScreenTargetVersionEncoding encoded{target.submission,target.stored};
@@ -1843,6 +2015,22 @@ std::unique_ptr<PreparedScreenFrame> ScreenGPU::Prepare(RuntimeLease& lease,cons
    mini81.nonTypedSkipped=authored>mini81.packetCount?authored-mini81.packetCount:0;
   }
   targets.push_back({previous,d,std::move(target),destination.initialized,source.store == ScreenTargetStore::Store,source.sourceDependent,source.screenCommandOffset,source.commandSequence,false,source.sourceStage,source.sourceDrawFrame,destination.encodedVersion,std::move(requirePreviousReadable),previousDepth,depth?depth->initialized:nullptr,depth?depth->encodedVersion:nullptr,std::move(requirePreviousDepthReadable),lease.SourceSubmission(),discard244,mini81});
+  if(attackMaskPreencode81::TrueRetainV3()||attackMaskPreencode81::Witness()){
+   auto& pass=targets.back();pass.sourceIndex81=index;
+   const auto exactPrior=[&](const auto& s,id<MTLTexture> image,bool callback){
+    attackMaskPreencode81::PriorVersion r;r.attached=bool(image||s);r.callback=callback;
+    if(!s||!image||!s->renderTarget||!s->generation||s->postprocessVersion||s->sourceTexture||s->incomplete||s->levelDefinitions)return r;
+    const auto it=impl->textures.find(s.get());
+    if(it==impl->textures.end())return r;
+    const auto& prior=it->second;
+    r.exactLogicalAndPhysicalOwner=prior.owner.lock()==s&&prior.image==image&&!prior.allocationOnly;
+    r.completed=prior.initialized&&*prior.initialized;r.stored=prior.encodedVersion&&prior.encodedVersion->stored;
+    r.producer=prior.encodedVersion?prior.encodedVersion->submission:0;
+    return r;
+   };
+   pass.colorPrior81=exactPrior(source.previous,previous,bool(pass.requirePreviousReadable));
+   pass.depthPrior81=exactPrior(source.previousDepth,previousDepth,bool(pass.requirePreviousDepthReadable));
+  }
 		if (source.store == ScreenTargetStore::Store){available.push_back(source.destination.get());if(source.depthDestination)available.push_back(source.depthDestination.get());}
 	}
 	std::unique_ptr<PreparedScreenFrame> prepared;

@@ -10,6 +10,7 @@
 #include "BasicMergedSpan.h"
 #include "SpanMerged.h"
 #include "WorldInnerFast.h"
+#include "WorldLineSupport87.h"
 #include "NativeBasicMinimapSupportShaders81.h"
 #include "NativeBasicAAMinimapShadersV10.h"
 #include "NativePiPRangeSupportShaders81.h"
@@ -137,6 +138,8 @@ bool InnerStripWitness() {
  static const bool v=[] {const char* p=std::getenv("BAR_NATIVE_WEAPON_RANGE_INNER_STRIP_WITNESS");return p&&std::strcmp(p,"1")==0;}();
  return v;
 }
+bool Support87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_LINE_SUPPORT87");return x&&std::strcmp(x,"1")==0;}();return v;}
+bool SupportProof87On(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_FREEZE87");return x&&std::strcmp(x,"1")==0;}();return v;}
 unsigned ExactSpanEnabled() noexcept {
  static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
  return allow;
@@ -156,6 +159,7 @@ MTL4LibraryDescriptor* RangeLibraryDescriptor(){
  std::string text=std::string("#define RECOIL_RANGE_DIVISION233 ")+(useDivision233?"1\n":"0\n")+(useExactInterior?"#define RECOIL_WEAPON_RANGE_EXACT_INTERIOR 1\n":"")+NativeWeaponRangeShaderSource;
  if(EarlyMaskEnabled())text+=NativeWeaponRangeEarlyMaskShaderSource;
  if(InnerStripEnabled())text+=NativeWeaponRangeInnerStripShaderSource;
+ if(Support87()||SupportProof87On()){text+=WorldSupportSrc87;if(InnerStripEnabled())text+=WorldInnerSupportSrc87;}
  const bool basicRefinement=NativeBasicMinimapSupportEnabled81()&&BasicRangeRefinementEnabled81();
  if(NativeBasicMinimapSupportEnabled81())text+=NativeBasicMinimapSupportShaderSource81;
  if(basicRefinement)text+=NativeBasicNoExitShaderSource81;
@@ -219,6 +223,7 @@ struct PreparedWeaponRangeDraw::Impl {
  __strong M4TransientUploadLifetime177* uploads177=nil;
 	__strong id<MTLRenderPipelineState> pipeline=nil;
 	__strong id<MTLDepthStencilState> depth=nil;
+ __strong id<MTLRenderPipelineState> proof87=nil;unsigned supportTag=0;
 	__strong id<MTL4ArgumentTable> arguments=nil;
 	NativeWeaponRangeDraw source;
 	PreparedStartBoxImage height,coverageMask;
@@ -236,13 +241,40 @@ PreparedWeaponRangeDraw::~PreparedWeaponRangeDraw()=default;
 bool PreparedWeaponRangeDraw::Empty()const{return !impl->count || !impl->instances;}
 bool PreparedWeaponRangeDraw::DiagnosticBasicSupportEligible81()const noexcept{return impl->basicSupportEligible81;}
 uint32_t PreparedWeaponRangeDraw::DiagnosticBasicSupportEncodedInstances81()const noexcept{return impl->basicSupport81?impl->instances:0;}
+bool PreparedWeaponRangeDraw::MayMoveAttackMask81(const NativeWeaponRangeDraw& source,
+ const NativeCUSTextureObject* height,id<MTLTexture> ready) const
+{
+ const auto& p=impl->source;
+ return !Empty()&&height&&ready&&p.sourceDrawFrame==source.sourceDrawFrame&&p.sequence==source.sequence&&
+  p.program.defines==source.program.defines&&p.program.defines&&p.program.defines->family==NativeWeaponRangeFamily::Attack&&
+  p.program.defines->maskPass&&!p.program.defines->composite&&p.primitive==NativeDrawPrimitive::TriangleFan&&
+  p.stage==NativeWorldDrawStage::World&&p.program.inMiniMap==0.f&&p.program.maskClip==0.f&&
+  !p.dependencyImage&&!p.coverageDependencyImage&&!p.coverageMask.object&&!impl->coverageMask.texture&&
+  p.height.object.get()==height&&impl->height.original.get()==height&&impl->height.texture==ready&&
+  impl->height.storageOwner&&impl->height.requireReadable&&impl->pipeline&&impl->arguments;
+}
+bool PreparedWeaponRangeDraw::AttachmentOnlyWorldRange81(const NativeWeaponRangeDraw& source,
+ const NativeCUSTextureObject* height,id<MTLTexture> ready,id<MTLTexture> color,bool reads) const
+{
+ const auto& p=impl->source;
+ if(Empty()||!height||!ready||p.sourceDrawFrame!=source.sourceDrawFrame||p.sequence!=source.sequence||
+  !p.program.defines||p.program.defines!=source.program.defines||p.program.defines->maskPass||
+  p.stage!=NativeWorldDrawStage::World||p.program.inMiniMap!=0.f||p.dependencyImage||!impl->pipeline||!impl->arguments)return false;
+ if(!p.program.defines->composite&&(p.height.object.get()!=height||impl->height.original.get()!=height||
+   impl->height.texture!=ready||!impl->height.storageOwner||!impl->height.requireReadable))return false;
+ return reads?(color&&p.coverageDependencyImage&&impl->coverageMask.texture==color&&
+   impl->coverageMask.original==p.coverageMask.object&&impl->coverageMask.storageOwner&&impl->coverageMask.requireReadable):
+  (!p.coverageDependencyImage&&!p.coverageMask.object&&!impl->coverageMask.texture);
+}
 void PreparedWeaponRangeDraw::Encode(id<MTL4RenderCommandEncoder> encoder)const
 {EncodeImpl(encoder,false);}
 bool PreparedWeaponRangeDraw::DiagnosticUsesIndexBuffer() const noexcept
 {return impl->lineIndices!=nil;}
 void PreparedWeaponRangeDraw::EncodeDiagnosticBindingsOnly(id<MTL4RenderCommandEncoder> encoder)const
 {EncodeImpl(encoder,true);}
-void PreparedWeaponRangeDraw::EncodeImpl(id<MTL4RenderCommandEncoder> encoder,bool omitDiagnostics)const
+unsigned PreparedWeaponRangeDraw::SupportProof87()const noexcept{return impl->supportTag;}
+void PreparedWeaponRangeDraw::EncodeSupportProof87(id<MTL4RenderCommandEncoder> e,bool on)const{EncodeImpl(e,false,on);}
+void PreparedWeaponRangeDraw::EncodeImpl(id<MTL4RenderCommandEncoder> encoder,bool omitDiagnostics,bool proofOn)const
 {
 	if(Empty())return;
 	if(impl->height.requireReadable)impl->height.requireReadable();
@@ -250,7 +282,7 @@ void PreparedWeaponRangeDraw::EncodeImpl(id<MTL4RenderCommandEncoder> encoder,bo
 	effectstate::RasterState(encoder,impl->rasterState,impl->raster);
 	const auto cull=impl->rasterState.cullEnabled?impl->rasterState.cull:NativeWorldCull::None;
 	[encoder setCullMode:cull==NativeWorldCull::Front?MTLCullModeFront:cull==NativeWorldCull::Back?MTLCullModeBack:MTLCullModeNone];
-	[encoder setDepthStencilState:impl->depth];[encoder setRenderPipelineState:impl->pipeline];
+	[encoder setDepthStencilState:impl->depth];[encoder setRenderPipelineState:(proofOn&&impl->proof87?impl->proof87:impl->pipeline)];
 	[encoder setArgumentTable:impl->arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
     if(omitDiagnostics)return;
     if(impl->witnessStrip)LOG("[WeaponRangeInnerStrip] stage=encoded frame=%llu seq=%llu instances=%u strip=%u indexed=%u",
@@ -321,11 +353,11 @@ struct WeaponRangeGPU::Impl {
 		lease.AddAllocation(entry.buffer);return entry.buffer;
 	}
 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const NativeWeaponRangeDraw& draw,
-		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill,bool earlyMaskedLine,bool innerStrip,bool basicSupport81,bool pipSupport81,bool pipNoExit81,bool pipShortDiamond81,bool basicRefinement81,bool basicAAExactV10,unsigned exactSpan,bool fastWorldInner)
+		MTLPixelFormat color,MTLPixelFormat depth,MTLPixelFormat stencil,unsigned samples,bool validation,double& ms,bool rebaseFill,bool earlyMaskedLine,bool innerStrip,bool basicSupport81,bool pipSupport81,bool pipNoExit81,bool pipShortDiamond81,bool basicRefinement81,bool basicAAExactV10,unsigned exactSpan,bool fastWorldInner,bool support87)
 	{
 		const bool line=draw.primitive==NativeDrawPrimitive::LineLoop;
 		const unsigned program=draw.program.defines->composite?5:draw.program.defines->maskPass?2:draw.program.maskClip>0.5f?(line?3:4):(line?1:0);
-		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
+		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u)|(support87?524288u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(found->second);return found->second;}
 		const auto start=Clock::now();NSError* error=nil;
 		if(!library&&!Adopt(lease)){
@@ -341,7 +373,7 @@ struct WeaponRangeGPU::Impl {
     "Basic minimap conservative support outside proved program");
   Require(!pipSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill&&!basicSupport81),
     "PiP support outside its original AA0 line pipeline");
-		vertex.name=exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
+		vertex.name=support87?(innerStrip?@"OriginalWorldSupportedInner87":@"OriginalWorldSupportedLine87"):exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
 		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
 		const bool pipDivFree=pipShortDiamond81&&PiPDivisionFreeEnabled81();
@@ -668,7 +700,20 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   if(seen[unsigned(fastWorldInner)].fetch_add(1,std::memory_order_relaxed)<12)
     LOG("[WorldInnerFast] flag=%u pts=%u rings=%u width=%.4f",unsigned(fastWorldInner),draw.vertexCount,draw.instanceCount,u.raster[1]);
  }
-	out.pipeline=impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81,basicAAExactV10,exactSpan,fastWorldInner);out.depth=effectstate::Depth(lease,out.rasterState,stencil);
+	const bool supportEligible87=(Support87()||SupportProof87On())&&consumer&&consumer->stage==NativePostprocessStage::World&&
+   consumer->sequence==draw.sequence&&draw.sequence&&!consumer->screenCommandOffset&&!consumer->commandSequence&&
+   draw.stage==NativeWorldDrawStage::World&&draw.program.inMiniMap==0.f&&line&&!composite&&!draw.program.defines->maskPass&&
+   samples==1&&color==MTLPixelFormatBGRA8Unorm&&depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8&&
+   !out.rasterState.stencilTest&&!out.rasterState.alphaToCoverage&&!draw.raster.lineStipple&&!draw.raster.inheritedClipPlane&&
+   !out.rasterState.depthClamp&&!contract.extended&&!exactSpan&&!out.basicSupport81&&!pipSupport81&&
+   std::isfinite(u.raster[1])&&u.raster[1]>0.f&&u.raster[1]<=64.f&&targetExtent[0]<=8192&&targetExtent[1]<=8192;
+ auto getPipeline87=[&](bool alt){return impl->Pipeline(lease,draw,color,depth,stencil,samples,validation,milliseconds,contract.rebaseFill,earlyMaskedLine,innerStrip,out.basicSupport81,pipSupport81,pipNoExit81,pipShortDiamond81,basicRefinement81,basicAAExactV10,exactSpan,fastWorldInner,alt);};
+out.pipeline=getPipeline87(supportEligible87&&Support87()&&!SupportProof87On());
+ if(supportEligible87&&SupportProof87On()){
+   out.proof87=getPipeline87(true);
+   out.supportTag=1u|(draw.program.maskClip>.5f?2u:0u)|(innerStrip?4u:0u);
+ }
+ out.depth=effectstate::Depth(lease,out.rasterState,stencil);
 
  out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
 	out.count=composite?draw.vertexCount:line?draw.vertexCount*(exactSpan==9?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;

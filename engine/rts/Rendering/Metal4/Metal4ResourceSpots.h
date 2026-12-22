@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
+#include <initializer_list>
 #include "Rendering/Backend/NativeWorldDrawPlan167.h"
 #include "Metal4NativeEffectState.h"
 #include "Metal4SourceImage.h"
@@ -13,6 +14,7 @@ public:
 	void EncodeDependencies(id<MTL4CommandBuffer>);
 	void EncodeDraw(size_t,id<MTL4RenderCommandEncoder>);
 	void DidComplete();
+ bool CanCrossAttackMask84(size_t,uint64_t,uint64_t,std::initializer_list<id<MTLTexture>>)const;
 private:
 	PreparedResourceSpots();struct Impl;std::unique_ptr<Impl> impl;friend class ResourceSpotsGPU;
 };

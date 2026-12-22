@@ -7,6 +7,7 @@
 #include "Rendering/Backend/NativeBloomData.h"
 #include "Rendering/Backend/WorldFrameData.h"
 #include <functional>
+#include <initializer_list>
 #include "Rendering/Backend/NativeDeferredPostprocessEpoch.h"
 namespace rendering::metal4 {
 struct ResolvedBloomImage {
@@ -30,6 +31,8 @@ public:
   // The scheduler inspects the exact prepared operation/target and independently
   // admits its next consumer before opening an encoder. Inspection has no effects.
   bool CanEncodeSceneDraw(size_t,MTL4RenderPassDescriptor* __unsafe_unretained)const;
+  bool CanStampAttackRetainV3(size_t,uint64_t frame,uint64_t sequence,uint64_t submission,
+   MTL4RenderPassDescriptor* __unsafe_unretained,std::initializer_list<id<MTLTexture>>)const;
   // The boolean gate and bounded preparation diagnostics share one inspection.
   // Values describe the first unmet condition; Eligible does not encode a draw.
   enum class SceneDrawRejection : unsigned {

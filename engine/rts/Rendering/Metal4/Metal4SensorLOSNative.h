@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
+#include <initializer_list>
 #include "Metal4StartBoxNative.h"
 #include "Rendering/Backend/NativeSensorLOSData.h"
 namespace rendering { struct WorldCamera; }
@@ -9,6 +10,7 @@ public:
 	~PreparedSensorLOSDraw();
 	void Encode(id<MTL4RenderCommandEncoder>) const;
 	bool Empty() const;
+ bool CanCrossAttackMask84(const NativeSensorLOSDraw&,id<MTLTexture>,std::initializer_list<id<MTLTexture>>)const;
 private:
 	PreparedSensorLOSDraw();
 	struct Impl;std::unique_ptr<Impl> impl;
