@@ -21,6 +21,10 @@ public:
 	// Caller merges this ordinal with original Nano/effect draws in the same
 	// stage and actual shared depth/stencil render pass. No separate present.
 	void EncodeDraw(std::size_t index,id<MTL4RenderCommandEncoder> encoder) const;
+#if defined(RECOIL_METAL4_LIVE_SCENE)
+	std::array<std::uint64_t,3> EMPAdjacentProof87(std::size_t index) const;
+	void EncodeEMPAdjacent87(std::size_t index,id<MTL4RenderCommandEncoder> encoder,bool proof) const;
+#endif
  void EncodeDependencies(id<MTL4CommandBuffer>)const;
  // Lines only: independent of sampled-image producers and original draw order.
  void EncodeLineDependencies(id<MTL4CommandBuffer>)const;

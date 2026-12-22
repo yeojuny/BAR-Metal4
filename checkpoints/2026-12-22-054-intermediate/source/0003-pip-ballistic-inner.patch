@@ -1,0 +1,65 @@
+--- a/engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm
++++ b/engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm
+@@ -140,6 +140,8 @@
+ }
+ bool Support87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_LINE_SUPPORT87");return x&&std::strcmp(x,"1")==0;}();return v;}
+ bool SupportProof87On(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_FREEZE87");return x&&std::strcmp(x,"1")==0;}();return v;}
++// Scratch treatment selector; never a per-roster eligibility rule.
++bool CannonPiPInner87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_INNER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
+ unsigned ExactSpanEnabled() noexcept {
+  static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
+  return allow;
+@@ -177,7 +179,10 @@
+  const bool basicOne=basicRefinement&&BasicOneDiamondEnabled81();
+  if(pipDiv)text+=NativePiPDivisionFreeShaderSource81;
+  if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
+- if(pipDiv&&PiPOneDiamondEnabled81()&&ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;if(ExactSpanEnabled()==1)text+=SpanMergedSrc;}
++ if(pipDiv&&PiPOneDiamondEnabled81()){
++  if(ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;}
++  if(ExactSpanEnabled()==1||CannonPiPInner87())text+=SpanMergedSrc;
++ }
+  if(basicOne&&BasicExactSpanEnabled()){text+=BasicSpanSrc;text+=BasicMergedSpanSrc;}
+  if(basicOne&&BasicAAExactEnabledV10())text+=NativeBasicAAMinimapShaderSourceV10;
+  descriptor.source=String(text);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;return descriptor;
+@@ -681,8 +686,16 @@
+  const bool basicSpan=BasicExactSpanEnabled()&&basicRefinement81&&BasicOneDiamondEnabled81()&&!basicAAExactV10&&
+   draw.vertexCount==128&&u.values0[1]==0.f&&
+   (draw.program.drawMode==1.f?u.raster[1]==1.f:u.raster[1]==.5f);
+- const unsigned exactSpan=basicSpan?9u:spanAllowed?ExactSpanEnabled():0;
+- if(exactSpan&&!basicSpan){
++ const unsigned stockExactSpan=basicSpan?9u:spanAllowed?ExactSpanEnabled():0;
++ // Carry only the validated cannon INNER path. Outer, fill, Basic and WORLD
++ // retain their existing PSOs. Original PiP support already validates native
++ // scope, AA0, formats, clip, width, readable depth and the stencil contract.
++ const bool cannonInner87=CannonPiPInner87()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
++  draw.program.drawMode==2.f&&draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==1.25f&&
++  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
++  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
++ const unsigned exactSpan=cannonInner87?1u:stockExactSpan;
++ if(stockExactSpan&&!basicSpan){
+   static std::atomic<uint32_t> witness{0};
+   if(witness.fetch_add(1,std::memory_order_relaxed)<12)
+    LOG("[ExactPiPSpan] frame=%llu mode=%.0f lines=%u instances=%u mask=%u slots=%u",(unsigned long long)draw.sourceDrawFrame,
+--- a/engine/rts/Rendering/Metal4/SpanMerged.h
++++ b/engine/rts/Rendering/Metal4/SpanMerged.h
+@@ -31,13 +31,19 @@
+  int2 qa=0,qb=0,d=0;bool xMajor=true;int first=0,last=0,dm=0,di=0;
+  if(ok){
+   qa=int2(floor(A.xy*256.f+.5f));qb=int2(floor(B.xy*256.f+.5f));d=qb-qa;
+-  if(all(d==0))return out;
++  if(all(d==0)||(u.values0.y==1.f&&PiPLineNoDiamondExit(qa,qb)))return out;
+   xMajor=abs(d.x)>=abs(d.y);dm=xMajor?d.x:d.y;di=xMajor?d.y:d.x;
+   const int ma=xMajor?qa.x:qa.y,mb=xMajor?qb.x:qb.y;
+   const int lowMajor=min(ma,mb);
+   first=int(floor(float(lowMajor)*(1.f/256.f)))-int(lowMajor%256==0);
+   last=int(floor(float(max(ma,mb))*(1.f/256.f)));
+   ok=last-first<2;
++  if(!ok&&u.values0.y==1.f){
++   const float minorBound=width*.5f+.75f;
++   const float2 slack=xMajor?float2(.75f,minorBound):float2(minorBound,.75f);
++   const float2 lo=float2(min(qa,qb))*(1.f/256.f)-slack,hi=float2(max(qa,qb))*(1.f/256.f)+slack;
++   if(all(lo>low+.125f)&&all(hi<high-.125f)){low=lo;high=hi;}
++  }
+  }
+  if(!ok){
+   out.payload0=float4(A,0);

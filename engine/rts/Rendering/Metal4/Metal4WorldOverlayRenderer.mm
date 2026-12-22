@@ -34,6 +34,7 @@
 #include <cstdio>
 #include "Metal4SharedUploadPool.h"
 #include "Metal4SourceLines133.h"
+#include "NativeEMPAdjacentBatch87.h"
 @interface M4WorldFontUploadLifetime : NSObject {
 @public
  std::shared_ptr<rendering::metal4::ScreenUploadStorage> storage;
@@ -351,6 +352,9 @@ struct PreparedWorldOverlayFrame::Impl {
 		uint64_t sequence=0;NativeWorldDrawStage stage=NativeWorldDrawStage::World;
   std::shared_ptr<ExactLineJob> line;
   std::shared_ptr<PreparedSourceLines133> sourceLines;
+  std::shared_ptr<PreparedSourceLines133> empAdjacentProof87;
+  uint64_t empAdjacentEndSeq87=0,empAdjacentDraw87=0,empAdjacentSubmit87=0;
+  unsigned empAdjacentMembers87=0;
 		std::shared_ptr<PreparedUnitEffect> unitEffect;
   std::shared_ptr<PreparedUnitGlass> unitGlass;
 		__strong id<MTLRenderPipelineState> pipeline=nil;__strong id<MTLDepthStencilState> depth=nil;
@@ -403,10 +407,22 @@ bool PreparedWorldOverlayFrame::CanFollowSSAO218(size_t index,uint64_t sequence,
 	const auto independent=[&](id<MTLTexture> __unsafe_unretained input){return root(input)&&input.iosurface==nullptr&&!input.shareable&&input!=color&&input!=depth&&input!=stencil&&input.device==color.device&&input.textureType==MTLTextureType2D&&input.sampleCount==1;};
 	return independent(draw.sampled0218)&&independent(draw.sampled1218);
 }
+std::array<std::uint64_t,3> PreparedWorldOverlayFrame::EMPAdjacentProof87(size_t i)const{
+ const auto& d=impl->draws.at(i);
+ return d.empAdjacentProof87?std::array<uint64_t,3>{d.empAdjacentEndSeq87,d.empAdjacentMembers87,d.empAdjacentProof87->source->segments.size()}:std::array<uint64_t,3>{};
+}
 void PreparedWorldOverlayFrame::EncodeDraw(size_t i,id<MTL4RenderCommandEncoder> encoder)const
 {
-	const auto& d=impl->draws.at(i);if(d.unitGlass){d.unitGlass->Encode(encoder);return;}if(d.unitEffect){d.unitEffect->Encode(encoder);return;}if(!d.count)return;
- if(d.sourceLines)d.sourceLines->RequireReady();
+ EncodeEMPAdjacent87(i,encoder,false);
+}
+void PreparedWorldOverlayFrame::EncodeEMPAdjacent87(size_t i,id<MTL4RenderCommandEncoder> encoder,bool proof)const
+{
+	const auto& d=impl->draws.at(i);
+ if(proof)Require(d.empAdjacentProof87&&d.sourceLines&&d.stage==NativeWorldDrawStage::PreUnit&&!d.unitGlass&&!d.unitEffect&&
+   d.externalImages.empty()&&d.typedImages.empty()&&d.empAdjacentProof87->passes.empty(),"EMP private alternative lost original fixed-function dependencies");
+ if(d.unitGlass){d.unitGlass->Encode(encoder);return;}if(d.unitEffect){d.unitEffect->Encode(encoder);return;}if(!d.count)return;
+ const auto& source=proof?d.empAdjacentProof87:d.sourceLines;
+ if(source)source->RequireReady();
 	if(d.line)Require(d.line->encoded,"Exact world line producer must precede its draw");
 	for(const auto& image:d.externalImages)image.requireReadable();
  for(const auto& image:d.typedImages)image.requireReadable();
@@ -416,8 +432,17 @@ void PreparedWorldOverlayFrame::EncodeDraw(size_t i,id<MTL4RenderCommandEncoder>
 	[encoder setCullMode:d.polygon&&d.state.cullEnabled?(d.state.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack):MTLCullModeNone];
 	[encoder setDepthBias:d.polygon&&d.state.polygonOffset?d.state.offsetUnits:0 slopeScale:d.polygon&&d.state.polygonOffset?d.state.offsetFactor:0 clamp:0];
 	[encoder setStencilFrontReferenceValue:uint32_t(std::clamp(d.state.frontStencil.reference,0,255)) backReferenceValue:uint32_t(std::clamp(d.sourceLines?d.state.frontStencil.reference:d.state.backStencil.reference,0,255))];
-	[encoder setArgumentTable:d.arguments atStages:MTLRenderStageVertex|MTLRenderStageFragment];
- if(d.sourceLines)[encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:d.count];
+	[encoder setArgumentTable:(proof?source->arguments:d.arguments) atStages:MTLRenderStageVertex|MTLRenderStageFragment];
+ if(source){
+  const auto instances=proof?source->source->segments.size():d.count;
+  [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4 instanceCount:instances];
+  if(proof|| (d.empAdjacentDraw87&&!d.empAdjacentProof87)){
+   LOG("[EMP-BatchIssued87] proof=%u draw=%llu submit=%llu first=%llu last=%llu members=%u instances=%zu transforms=%zu prefix=%zu",
+    unsigned(proof),(unsigned long long)d.empAdjacentDraw87,(unsigned long long)d.empAdjacentSubmit87,
+    (unsigned long long)d.sequence,(unsigned long long)d.empAdjacentEndSeq87,d.empAdjacentMembers87,
+    size_t(instances),source->source->transforms.size(),source->passes.size());
+  }
+ }
  else [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:d.count indexType:MTLIndexTypeUInt32 indexBuffer:d.indices.gpuAddress+d.indexOffset indexBufferLength:d.indexLength?d.indexLength:d.indices.length];
 	[encoder setDepthBias:0 slopeScale:0 clamp:0];
 }
@@ -491,6 +516,13 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
 	MTLPixelFormat colorFormat,MTLPixelFormat depthFormat,MTLPixelFormat stencilFormat,bool validation,double& shaderMs,bool mapMRTBroadcast,unsigned samples,bool mapCombinedColor,const CUSSourceImageProvider& glassImages,NativeClippedFillPrecompute* clippedFill)
 {
  frame.RequireOverlay();
+ static const bool empAdjacentEnabled87=[](){const char* p=std::getenv("BAR_QA_EMP_ADJACENT_BATCH87");return p&&std::strcmp(p,"1")==0;}();
+ static const bool empAdjacentLog87=[](){const char* p=std::getenv("BAR_QA_EMP_ADJACENT_ROUTE87");return p&&std::strcmp(p,"1")==0;}();
+ const bool empAdjacentScope87=samples==1&&!mapMRTBroadcast&&!mapCombinedColor&&colorFormat==MTLPixelFormatBGRA8Unorm&&
+  (depthFormat==MTLPixelFormatDepth32Float||depthFormat==MTLPixelFormatDepth32Float_Stencil8)&&
+  (stencilFormat==MTLPixelFormatStencil8||stencilFormat==MTLPixelFormatDepth32Float_Stencil8);
+ constexpr bool empAdjacentProof87=false;
+
  std::unique_ptr<WorldGeometryProbe174> observed174;
  if(worldPlan167::Observe174(frame.SourceDrawFrame()))observed174=std::make_unique<WorldGeometryProbe174>();
  PreparationTraceScope overlayProbe91(26);
@@ -547,10 +579,11 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
   const auto offset=fontCursor;std::memcpy(static_cast<uint8_t*>(fontBuffer.contents)+offset,data,length);fontCursor+=length;return offset;
  };
  WorldBorrowMetrics168 borrowWork168;
-	uint64_t lastSequence=0;std::size_t sourceOrdinal92=0, groupedEnd=0, nextGroupProbe=0;
+	uint64_t lastSequence=0;std::size_t sourceOrdinal92=0, groupedEnd=0, nextGroupProbe=0,empEnd87=0,empNext87=0;
  const bool groupSonar=selectedSonarGroupQA::Enabled()&&samples==1&&!mapMRTBroadcast&&!mapCombinedColor;
 	for(const auto& source:frame) {
   const auto lineOrdinal92=sourceOrdinal92++;
+  if(lineOrdinal92<empEnd87){Require(source.sequence>lastSequence&&source.sequence-lastSequence==1,"EMP adjacent batch lost original sequence");lastSequence=source.sequence;continue;}
   if(lineOrdinal92<groupedEnd){Require(source.sequence>lastSequence,"Grouped world sonar sequence differs");lastSequence=source.sequence;continue;}
   auto* row174=observed174?&observed174->Select(source):nullptr;
   const auto validationStart174=row174?WorldGeometryProbe174::Clock::now():WorldGeometryProbe174::Clock::time_point{};
@@ -712,9 +745,39 @@ std::unique_ptr<PreparedWorldOverlayFrame> WorldOverlayGPU::Prepare(RuntimeLease
 		draw.sampled0218=sampled.texture;draw.sampled1218=sampled1.texture;
 		if(hasSecondary){uniform.scale1={1,1,0,0};uniform.options1={1,uint32_t(second.texture->flipV),0,0};uniform.parameters1={0,float(second.sampler.wrapS==ScreenWrap::LegacyClamp),float(second.sampler.wrapT==ScreenWrap::LegacyClamp),float(second.texture->incomplete)};if(second.uvMode==ScreenUVMode::Texel&&!second.texture->incomplete){Require(second.texture->width&&second.texture->height,"Empty secondary texel-coordinate image");uniform.scale1[0]=1.f/second.texture->width;uniform.scale1[1]=1.f/second.texture->height;}}
   if(source.sourceLines){
-   draw.sourceLines=impl->sourceLines.Prepare(lease,source.sourceLines,mapped->viewport,width,height,samples,colorFormat,depthFormat,stencilFormat,surface,sampled.texture,sampled.sampler,sampled1.texture,sampled1.sampler,validation,shaderMs);draw.arguments=draw.sourceLines->arguments;draw.count=source.sourceLines->segments.size();
+   auto prepareOriginal=[&](std::shared_ptr<const NativeSourceLineInput133> input){
+    return impl->sourceLines.Prepare(lease,std::move(input),mapped->viewport,width,height,samples,colorFormat,depthFormat,stencilFormat,surface,sampled.texture,sampled.sampler,sampled1.texture,sampled1.sampler,validation,shaderMs);
+   };
+   empAdjacent87::Batch merged;
+   if(empAdjacentScope87&&(empAdjacentEnabled87||empAdjacentProof87)&&lineOrdinal92>=empNext87&&
+     draw.externalImages.empty()&&draw.typedImages.empty()){
+    merged=empAdjacent87::Make(frame,lineOrdinal92,lease.Device().maxBufferLength);
+    if(merged.input){
+     empNext87=merged.end;
+     const auto members=merged.end-lineOrdinal92;
+     if(empAdjacentEnabled87)empEnd87=merged.end;
+     else if(members==60&&merged.input->segments.size()==3840){
+      // QA selector for this measured scene only. The live optimization has no cardinality cut.
+      draw.empAdjacentProof87=prepareOriginal(merged.input);
+     }
+     if(empAdjacentEnabled87||draw.empAdjacentProof87){
+      draw.empAdjacentEndSeq87=merged.lastSequence;draw.empAdjacentMembers87=members;
+      static std::atomic<unsigned> empReports87=0;
+      if(draw.empAdjacentProof87||(empAdjacentLog87&&members==60&&merged.input->segments.size()==3840&&empReports87.fetch_add(1,std::memory_order_relaxed)<12)){
+       draw.empAdjacentDraw87=frame.SourceDrawFrame();draw.empAdjacentSubmit87=lease.SourceSubmission();
+       LOG("[EMP-BatchPrepared87] proof=%u draw=%llu submit=%llu first=%llu last=%llu members=%u instances=%zu transforms=%zu color=%u depth=%u stencil=%u",
+        unsigned(bool(draw.empAdjacentProof87)),(unsigned long long)draw.empAdjacentDraw87,(unsigned long long)draw.empAdjacentSubmit87,
+        (unsigned long long)source.sequence,(unsigned long long)merged.lastSequence,draw.empAdjacentMembers87,
+        merged.input->segments.size(),merged.input->transforms.size(),unsigned(colorFormat),unsigned(depthFormat),unsigned(stencilFormat));
+      }
+     }
+    }
+   }
+   draw.sourceLines=prepareOriginal(empAdjacentEnabled87&&merged.input?merged.input:source.sourceLines);
+   draw.arguments=draw.sourceLines->arguments;draw.count=draw.sourceLines->source->segments.size();
    if(row174){const auto& in=*source.sourceLines;row174->packet+=in.vertices.size()*sizeof(NativeWorldDrawVertex)+in.segments.size()*sizeof(NativeSourceLineSegment133)+in.transforms.size()*sizeof(NativeSourceLineTransform133)+sizeof(SourceLineRaster133)+sizeof(SourceLineSurface133);}
    if(!result->impl->fontUploadLifetime){result->impl->fontUploadLifetime=[M4WorldFontUploadLifetime new];lease.Retain(result->impl->fontUploadLifetime);}
+   if(draw.empAdjacentProof87)result->impl->fontUploadLifetime->sourceLines.push_back(draw.empAdjacentProof87);
    result->impl->fontUploadLifetime->sourceLines.push_back(draw.sourceLines);result->impl->draws.push_back(std::move(draw));continue;
   }
 		PreparedScreenImage losImage;

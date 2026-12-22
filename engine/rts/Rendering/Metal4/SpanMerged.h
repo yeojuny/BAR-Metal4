@@ -31,13 +31,19 @@ inline MergedSpanOutput PiPMergedGeometry(float3 A,float3 B,float4 color,uint co
  int2 qa=0,qb=0,d=0;bool xMajor=true;int first=0,last=0,dm=0,di=0;
  if(ok){
   qa=int2(floor(A.xy*256.f+.5f));qb=int2(floor(B.xy*256.f+.5f));d=qb-qa;
-  if(all(d==0))return out;
+  if(all(d==0)||(u.values0.y==1.f&&PiPLineNoDiamondExit(qa,qb)))return out;
   xMajor=abs(d.x)>=abs(d.y);dm=xMajor?d.x:d.y;di=xMajor?d.y:d.x;
   const int ma=xMajor?qa.x:qa.y,mb=xMajor?qb.x:qb.y;
   const int lowMajor=min(ma,mb);
   first=int(floor(float(lowMajor)*(1.f/256.f)))-int(lowMajor%256==0);
   last=int(floor(float(max(ma,mb))*(1.f/256.f)));
   ok=last-first<2;
+  if(!ok&&u.values0.y==1.f){
+   const float minorBound=width*.5f+.75f;
+   const float2 slack=xMajor?float2(.75f,minorBound):float2(minorBound,.75f);
+   const float2 lo=float2(min(qa,qb))*(1.f/256.f)-slack,hi=float2(max(qa,qb))*(1.f/256.f)+slack;
+   if(all(lo>low+.125f)&&all(hi<high-.125f)){low=lo;high=hi;}
+  }
  }
  if(!ok){
   out.payload0=float4(A,0);

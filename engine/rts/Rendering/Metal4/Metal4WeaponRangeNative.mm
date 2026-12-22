@@ -9,6 +9,7 @@
 #include "BasicSpan.h"
 #include "BasicMergedSpan.h"
 #include "SpanMerged.h"
+#include "PiPLrpcWideShort87.h"
 #include "WorldInnerFast.h"
 #include "WorldLineSupport87.h"
 #include "NativeBasicMinimapSupportShaders81.h"
@@ -140,6 +141,12 @@ bool InnerStripWitness() {
 }
 bool Support87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_LINE_SUPPORT87");return x&&std::strcmp(x,"1")==0;}();return v;}
 bool SupportProof87On(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_FREEZE87");return x&&std::strcmp(x,"1")==0;}();return v;}
+// Scratch treatment selector; never a per-roster eligibility rule.
+bool CannonPiPInner87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_INNER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
+// Scratch cumulative toggle, actual original mode1 only; no population rule.
+bool CannonPiPOuter87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_OUTER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
+// Optional exact width-five LRPC outer PiP short geometry. No number-of-rings condition.
+bool PiPLrpcWideShort87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_PIP_LRPC_W5_SHORTONLY87");return x&&std::strcmp(x,"1")==0;}();return v;}
 unsigned ExactSpanEnabled() noexcept {
  static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
  return allow;
@@ -177,7 +184,11 @@ MTL4LibraryDescriptor* RangeLibraryDescriptor(){
  const bool basicOne=basicRefinement&&BasicOneDiamondEnabled81();
  if(pipDiv)text+=NativePiPDivisionFreeShaderSource81;
  if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
- if(pipDiv&&PiPOneDiamondEnabled81()&&ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;if(ExactSpanEnabled()==1)text+=SpanMergedSrc;}
+ if(pipDiv&&PiPOneDiamondEnabled81()){
+  if(ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;}
+  if(ExactSpanEnabled()==1||CannonPiPInner87()||CannonPiPOuter87()||PiPLrpcWideShort87())text+=SpanMergedSrc;
+  if(PiPLrpcWideShort87())text+=PiPLrpcWideShortSrc87;
+ }
  if(basicOne&&BasicExactSpanEnabled()){text+=BasicSpanSrc;text+=BasicMergedSpanSrc;}
  if(basicOne&&BasicAAExactEnabledV10())text+=NativeBasicAAMinimapShaderSourceV10;
  descriptor.source=String(text);auto options=[MTLCompileOptions new];options.mathMode=MTLMathModeSafe;options.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;descriptor.options=options;return descriptor;
@@ -357,7 +368,7 @@ struct WeaponRangeGPU::Impl {
 	{
 		const bool line=draw.primitive==NativeDrawPrimitive::LineLoop;
 		const unsigned program=draw.program.defines->composite?5:draw.program.defines->maskPass?2:draw.program.maskClip>0.5f?(line?3:4):(line?1:0);
-		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u)|(support87?524288u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
+		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==12?4194304u:exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u)|(support87?524288u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(found->second);return found->second;}
 		const auto start=Clock::now();NSError* error=nil;
 		if(!library&&!Adopt(lease)){
@@ -373,7 +384,7 @@ struct WeaponRangeGPU::Impl {
     "Basic minimap conservative support outside proved program");
   Require(!pipSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill&&!basicSupport81),
     "PiP support outside its original AA0 line pipeline");
-		vertex.name=support87?(innerStrip?@"OriginalWorldSupportedInner87":@"OriginalWorldSupportedLine87"):exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
+		vertex.name=support87?(innerStrip?@"OriginalWorldSupportedInner87":@"OriginalWorldSupportedLine87"):exactSpan==12?@"PiPLrpcWideShortVertex87":exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
 		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
 		const bool pipDivFree=pipShortDiamond81&&PiPDivisionFreeEnabled81();
@@ -383,7 +394,7 @@ struct WeaponRangeGPU::Impl {
   if(pipOne)LOG("[PiPOneDiamond81] prepared exact PiP short pipeline program=%u",program);
   if(pipDivFree)LOG("[PiPDivisionFree81] prepared exact PiP short pipeline program=%u",program);
   if(basicAAExactV10)LOG("[BasicAAExactV10] original Basic cache ally antiair path program=%u",program);
-  fragment.name=fastWorldInner?@"WorldInnerFastFragment":exactSpan==1?@"PiPMergedSpanFragment":exactSpan==9?@"BasicMergedSpanFragment":exactSpan==8?@"BasicSpanFragment":exactSpan==4?@"ExactSpanFourFragment":exactSpan==2?@"ExactSpanFragment":basicAAExactV10?@"BasicAAExactFragmentV10":(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
+  fragment.name=fastWorldInner?@"WorldInnerFastFragment":exactSpan==12?@"PiPLrpcWideShortFragment87":exactSpan==1?@"PiPMergedSpanFragment":exactSpan==9?@"BasicMergedSpanFragment":exactSpan==8?@"BasicSpanFragment":exactSpan==4?@"ExactSpanFourFragment":exactSpan==2?@"ExactSpanFragment":basicAAExactV10?@"BasicAAExactFragmentV10":(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
 		descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=draw.raster.alphaToCoverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
 		const auto& b=draw.surface.blend;const auto& m=draw.raster.colorWrite;auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;
 		attachment.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
@@ -681,8 +692,36 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
  const bool basicSpan=BasicExactSpanEnabled()&&basicRefinement81&&BasicOneDiamondEnabled81()&&!basicAAExactV10&&
   draw.vertexCount==128&&u.values0[1]==0.f&&
   (draw.program.drawMode==1.f?u.raster[1]==1.f:u.raster[1]==.5f);
- const unsigned exactSpan=basicSpan?9u:spanAllowed?ExactSpanEnabled():0;
- if(exactSpan&&!basicSpan){
+ const unsigned stockExactSpan=basicSpan?9u:spanAllowed?ExactSpanEnabled():0;
+ // Carry only the validated cannon INNER path. Outer, fill, Basic and WORLD
+ // retain their existing PSOs. Original PiP support already validates native
+ // scope, AA0, formats, clip, width, readable depth and the stencil contract.
+ const bool cannonInner87=CannonPiPInner87()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
+  draw.program.drawMode==2.f&&draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==1.25f&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
+ const bool cannonOuter87=CannonPiPOuter87()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
+  draw.program.drawMode==1.f&&draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==2.5f&&
+  PiPOriginalOuterStencil81(out.rasterState,draw.program.drawMode,false)&&
+  typed.reference==1&&typed.readMask==1&&typed.writeMask==1&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
+ const auto& aas=out.rasterState;
+ const bool lrpcWideShort87=PiPLrpcWideShort87()&&PiPRangeSupportEnabled81()&&PiPRangeNoExitEnabled81()&&PiPRangeShortDiamondEnabled81()&&
+  PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
+  actualPiPRootScreen&&!originalBasicMinimapCache&&draw.stage==NativeWorldDrawStage::PiPMinimapOverlay&&draw.program.inMiniMap==1.f&&
+  draw.program.defines->family==NativeWeaponRangeFamily::Attack&&!composite&&!draw.program.defines->maskPass&&draw.program.maskClip==0.f&&
+  draw.program.pipVisibleArea==std::array<float,4>{0,1,0,1}&&line&&out.lineIndices&&draw.program.staticUnits==0.f&&draw.program.rotation==0&&
+  draw.program.drawMode==1.f&&draw.vertexCount==1024&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==5.f&&
+  aas.depthTest&&!aas.depthWrite&&aas.depthCompare==ScreenAlphaCompare::LessEqual&&
+  PiPOriginalOuterStencil81(aas,draw.program.drawMode,false)&&typed.reference==1&&typed.readMask==1&&typed.writeMask==1&&
+  !aas.alphaToCoverage&&!aas.depthClamp&&!aas.inheritedClipPlane&&!aas.lineStipple&&!earlyMaskedLine&&!innerStrip&&!out.basicSupport81&&
+  !contract.extended&&draw.surface.viewport&&draw.surface.scissor&&samples==1&&color==MTLPixelFormatBGRA8Unorm&&
+  depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
+ const unsigned exactSpan=lrpcWideShort87?12u:(cannonInner87||cannonOuter87)?1u:stockExactSpan;
+ if(stockExactSpan&&!basicSpan){
   static std::atomic<uint32_t> witness{0};
   if(witness.fetch_add(1,std::memory_order_relaxed)<12)
    LOG("[ExactPiPSpan] frame=%llu mode=%.0f lines=%u instances=%u mask=%u slots=%u",(unsigned long long)draw.sourceDrawFrame,
@@ -716,6 +755,6 @@ out.pipeline=getPipeline87(supportEligible87&&Support87()&&!SupportProof87On());
  out.depth=effectstate::Depth(lease,out.rasterState,stencil);
 
  out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
-	out.count=composite?draw.vertexCount:line?draw.vertexCount*(exactSpan==9?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
+	out.count=composite?draw.vertexCount:line?draw.vertexCount*((exactSpan==9||exactSpan==12)?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
 }
 }

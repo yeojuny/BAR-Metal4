@@ -1,0 +1,31 @@
+{
+  "map": "Seths Ravine Remake 1.3.1",
+  "map_sha256": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+  "Apple": "Mac Studio M1 Ultra",
+  "physical_backing": "1920x1080 full 1x",
+  "stock_attack_widget_sha256": "dad161fa1facbff56c8c90b9cc6fda2d42f55ae1a57c597cf8192c71301f35cc",
+  "mixed_original_054": {
+    "package_sha256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4",
+    "script_files": {
+      "Mixed200-UI.lua": "82c3048ef752a386f99c4fc09dfd2460b39b5f8e397bd8ecd348be559b490ea5",
+      "Mixed200-start.txt": "78cb83672d55d27c31b715c0e162f96faeecc2e79482eb93c56a14290a7805ca"
+    },
+    "state_observations": 29,
+    "states": {
+      "still": [
+        610,
+        760
+      ],
+      "moving": [
+        842,
+        995
+      ]
+    },
+    "roles": {
+      "A": "c371",
+      "B": "054"
+    },
+    "launch_order": "ABBA",
+    "geometry": "same original nine-class 200 selected roster and map; no effect was attributed to later 086 AA optimization"
+  }
+}
