@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "NativeMicroThreeWitness.h"
 #include "Metal4SensorLOSNative.h"
+#include "Metal4AttackMaskPreencode81.h"
 #include "NativeSensorLOSShaders.h"
 #include "Metal4NativeEffectState.h"
 #include "Metal4FixedTriangleIndexBuffer.h"
@@ -59,6 +60,16 @@ struct PreparedSensorLOSDraw::Impl {
 PreparedSensorLOSDraw::PreparedSensorLOSDraw():impl(std::make_unique<Impl>()){}
 PreparedSensorLOSDraw::~PreparedSensorLOSDraw()=default;
 bool PreparedSensorLOSDraw::Empty()const{return !impl->vertices||!impl->instances;}
+bool PreparedSensorLOSDraw::CanCrossAttackMask84(const NativeSensorLOSDraw& source,
+ id<MTLTexture> height,std::initializer_list<id<MTLTexture>> writes)const{
+ if(Empty()||writes.size()!=5||!height||!source.program.defines||source.program.defines->stencilPass)return false;
+ const auto& p=*impl;auto device=(*writes.begin()).device;
+ return p.source.sequence==source.sequence&&p.source.sourceDrawFrame==source.sourceDrawFrame&&p.source.program.defines==source.program.defines&&
+  p.height.texture==height&&p.height.storageOwner&&p.height.requireReadable&&
+  attackMaskPreencode81::ExactReadRootV3(height,device,writes)&&
+  p.mask.original==source.stencilImage.object&&p.mask.storageOwner&&p.mask.requireReadable&&p.mask.texture.textureType==MTLTextureType2D&&
+  attackMaskPreencode81::ExactReadRootV3(p.mask.texture,device,writes);
+}
 void PreparedSensorLOSDraw::Encode(id<MTL4RenderCommandEncoder> encoder)const
 {
 	if(Empty())return;

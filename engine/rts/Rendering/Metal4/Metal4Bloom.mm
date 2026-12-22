@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4Bloom.h"
+#include "Metal4AttackMaskPreencode81.h"
 #include "System/Log/ILog.h"
 #include <cstdlib>
 #include <atomic>
@@ -261,6 +262,16 @@ void PreparedBloom::EncodeDraw(size_t index,id<MTL4CommandBuffer>command)const{
 }
 bool PreparedBloom::CanEncodeSceneDraw(size_t index,MTL4RenderPassDescriptor* __unsafe_unretained p)const{
  return InspectSceneDraw(index,p)==SceneDrawRejection::Eligible;
+}
+bool PreparedBloom::CanStampAttackRetainV3(size_t index,uint64_t frame,uint64_t sequence,uint64_t submission,
+ MTL4RenderPassDescriptor* __unsafe_unretained scene,std::initializer_list<id<MTLTexture>> writes) const {
+ // Reuse the actual Bloom217 final Combine, same loaded main identities, and
+ // owned local producer. This additionally excludes the moved mask roots.
+ if(InspectSceneDraw(index,scene)!=SceneDrawRejection::Eligible||impl->owner->sourceDrawFrame!=frame||impl->owner->completed)return false;
+ const auto& d=impl->draws[index];const auto& input=d.inputs[0];
+ return d.sequence==sequence&&d.submission==submission&&input.owner&&input.requireReadable&&
+  input.texture.textureType==MTLTextureType2D&&input.texture.storageMode==MTLStorageModePrivate&&
+  attackMaskPreencode81::ExactReadRootV3(input.texture,d.color.device,writes);
 }
 PreparedBloom::SceneDrawRejection PreparedBloom::InspectSceneDraw(size_t index,MTL4RenderPassDescriptor* __unsafe_unretained p)const{
  using Reason=SceneDrawRejection;

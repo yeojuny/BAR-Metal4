@@ -1,0 +1,87 @@
+{
+  "package_sha256": "eb79107a58e2764441a990ae676988290f207374c65088337101cb5d88f1b748",
+  "mapsha": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+  "script_sha256": "89f413971ee79753892e842474ccadc4d7ee347935afe2b098306ae270fea8d4",
+  "widget_sha256": "d2f8b1a229db27e6268b9dbcc81d323eb46ca8cfab3fc24dc7548d1e6c5ea468",
+  "gadget_sha256": "5b00486c745749b5bd215d4623167e5c5e39621b6ab8fbf7f0c623fcf278460d",
+  "stock_package_sha256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4",
+  "stock_widget_sha256": "dad161fa1facbff56c8c90b9cc6fda2d42f55ae1a57c597cf8192c71301f35cc",
+  "stock_entries_unchanged": 18611,
+  "source_changes": [
+    "modinfo.lua",
+    "luaui/widgets/zzz_local_mixed200_attribution.lua",
+    "luarules/gadgets/qa_equal400_sync.lua",
+    "luarules/configs/equal400sync.lua"
+  ],
+  "fixed_roster": {
+    "legcomlvl3": 174,
+    "armseer": 26,
+    "armgate": 4
+  },
+  "pin_seed": 123123,
+  "spawn_tick": 142,
+  "move_tick": 800,
+  "move_n": 200,
+  "phases": [
+    615,
+    689,
+    852,
+    926
+  ],
+  "frames_tested_per_window": 56,
+  "min_render_frames": 12,
+  "camera": {
+    "engine_mode": "spring",
+    "mode_id": 2,
+    "focus_map_fraction": [
+      0.47,
+      0.46
+    ],
+    "position_offset_xz": [
+      -300,
+      80
+    ],
+    "ground_height_at_focus": true,
+    "distance": 2650,
+    "rot_xyz": [
+      2.75,
+      0,
+      0
+    ],
+    "fov_degrees": 45
+  },
+  "same_sim_windows": {
+    "still": [
+      [
+        628,
+        683
+      ],
+      [
+        702,
+        757
+      ]
+    ],
+    "moving": [
+      [
+        865,
+        920
+      ],
+      [
+        939,
+        994
+      ]
+    ]
+  },
+  "modifiers": {
+    "world_aa_rings": [
+      0,
+      128
+    ],
+    "selected_total": 200,
+    "world_aa_points_per_ring": 1024,
+    "exact_AA_range_game_units": 400,
+    "original_PiP_internal_preserved": true
+  },
+  "scene_start_fixture_already_qualified": true,
+  "redistribution": "Fixture package, game assets, graphics captures and game logs are not included in this source prerelease."
+}

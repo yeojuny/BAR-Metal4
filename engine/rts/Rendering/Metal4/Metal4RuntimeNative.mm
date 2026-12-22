@@ -1,3 +1,4 @@
+#include <QuartzCore/QuartzCore.h>
 #include "Metal4PublishedRequestCache.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4RuntimeNative.h"
@@ -269,8 +270,48 @@ NativeCPUCaptureTraceScope::~NativeCPUCaptureTraceScope() {
  QueueJoinedNativeCPUTrace(buffer);
  if(!CPUPhaseTrace().bufferedWindow)EmitDeferredCPUPhaseBuffers();
 }
+
+namespace {
+struct QuietWorkerSink {
+ const char* path=nullptr;
+ std::array<std::shared_ptr<NativeCPUPhaseBuffer>,2048> rows{};
+ std::size_t n=0,lost=0;
+ void dump() noexcept {
+  auto* f=std::fopen(path,"wx");if(!f)return;
+  std::fprintf(f,"# buffers=%zu lost=%zu\n",n,lost);
+  for(std::size_t i=0;i<n;++i){
+   const auto& x=*rows[i];
+   std::fprintf(f,"# manifest request=%llu job=%llu count=%zu dropped=%zu\n",
+    (unsigned long long)x.identity.request,(unsigned long long)x.identity.job,x.size,x.dropped);
+   for(std::size_t j=0;j<x.size;++j){
+    char line[2048];const auto& r=x.records[j];
+    if(const auto n=FormatNativeCPUPhase(line,sizeof(line),r.sample,r.end))std::fprintf(f,"%.*s\n",int(n),line);
+   }
+  }
+  std::fclose(f);
+ }
+};
+QuietWorkerSink& QuietWorkerTrace(){
+ static QuietWorkerSink state;
+ static const bool init=[]{
+  const auto* p=std::getenv("BAR_QA_QUIET_WORKER_FILE");if(p&&p[0]=='/'){
+   state.path=p;
+   std::atexit([]{state.dump();});
+  }
+  return true;
+ }();
+ (void)init;return state;
+}
+}
 void QueueJoinedNativeCPUTrace(std::shared_ptr<NativeCPUPhaseBuffer>& buffer) noexcept {
  if(!buffer)return;
+ auto& quiet=QuietWorkerTrace();
+ if(quiet.path){
+  if(quiet.n<quiet.rows.size())quiet.rows[quiet.n++]=std::move(buffer);
+  else {++quiet.lost;buffer.reset();}
+  return;
+ }
+
  for(auto& slot:cpuPhaseStack.joined)if(!slot){slot=std::move(buffer);return;}
  // No unbounded collection, emission under a caller lock, or source owner.
  // The surviving final manifest marks loss explicitly.
@@ -435,6 +476,11 @@ void Require(bool condition, const std::string& message)
 
 // The GPU handler writes feedback only. Renderer retirement runs on the caller
 // thread under requestMutex; engine recorder acknowledgments run after that lock.
+struct PresentPoolWatchRow {
+ uint64_t draw{},sim{};
+ double cpuSubmit{},presentRequest{};
+ std::atomic<double> cb{-1},presented{-1},gpuStart{-1},gpuEnd{-1},gpuFeedbackHost{-1};
+};
 struct RuntimePendingSubmission {
  explicit RuntimePendingSubmission(const std::shared_ptr<RuntimeFrameResources>& frame):
   resources(frame, RuntimeSubmissionResources::DeferredPresentation{}) {}
@@ -446,12 +492,16 @@ struct RuntimePendingSubmission {
  __strong NSError* error = nil;
  dispatch_semaphore_t feedback = dispatch_semaphore_create(0);
  __strong id<MTLDrawable> drawableToPresent = nil;
+ // Private test: release only the drawable wrapper on successful GPU feedback.
+ // No source textures, command storage, or frame/presentation receipts move.
+ __strong id<MTLDrawable> gpuFeedbackDrawable = nil;
  std::map<const void*,std::function<void()>,std::less<const void*>> orderedGPUReadChecks;
  bool orderedGameFrame = false;
  std::function<void(const FrameMetrics&)> retire;
  FrameMetrics metrics;
  std::uint64_t eventValue=0;
  FrameOverlapSample* probe=nullptr;
+ PresentPoolWatchRow* watch=nullptr;
 };
 
 namespace {
@@ -503,6 +553,7 @@ void CreateFrameSlot158(id<MTLDevice> device,RuntimeFrameSlot& slot) {
 void ClearFrameSlot158(RuntimeFrameSlot& slot) {
  if(!slot.residency)return;
  [slot.residency removeAllAllocations];[slot.residency commit];slot.residentAllocations=nil;
+ // Arena ownership lasts until physical slot destruction, not residency reset.
 }
 }
 
@@ -848,6 +899,27 @@ void RuntimeLease::AddAllocation(id<MTLAllocation> allocation)
 	TrackResourceMemory(allocation);
 }
 
+id<MTLBuffer> RuntimeLease::TrySensorInvariantArena84()
+{
+	// Hold the original requestMutex throughout. A pending slot cannot mutate
+	// its bytes and must not spur a replacement allocation.
+	ValidatePreparationMutation();
+	if(runtime.SlotPending(frame->slot)||Device().maxBufferLength<SensorInvariantArenaBytes84)return nil;
+	auto& arena=frame->slot->sensorInvariantArena84;
+	if(!arena){
+		if(frame->slot->sensorInvariantArenaTried84)return nil;
+		frame->slot->sensorInvariantArenaTried84=true;
+		auto candidate=[Device() newBufferWithLength:SensorInvariantArenaBytes84 options:MTLResourceStorageModePrivate];
+		if(!candidate || candidate.length!=SensorInvariantArenaBytes84 ||
+		   candidate.allocatedSize==0 || candidate.allocatedSize>SensorInvariantArenaBytes84 || candidate.gpuAddress==0 ||
+		   (candidate.gpuAddress&255u)!=0)return nil;
+		arena=candidate;
+		try{LOG("[SensorInvariant84Arena] bytes=%llu",static_cast<unsigned long long>(arena.allocatedSize));}catch(...){}
+	}
+	AddAllocation(arena);
+	return arena;
+}
+
 void RuntimeLease::AddPersistentAllocation(id<MTLAllocation> allocation)
 {
  Require(allocation!=nil&&!frame->recording&&!frame->pending&&!frame->residencyCommit.Active(),"Cannot add persistent allocation during Metal4 execution");
@@ -935,6 +1007,58 @@ bool RuntimeLease::OrderGPUReadAfterSubmission(const void* owner,uint64_t source
  if(kind==NativePriorRead::RankAtlas)frame->rankAtlasEvent=event;
  return true;
 }
+
+namespace {
+struct PresentWatch {
+ using Row=PresentPoolWatchRow;
+ const char* path{};
+ std::array<Row,2048> rows{};
+ std::atomic<size_t> n{0};
+ static PresentWatch& Instance() noexcept {
+  static auto* watch=[] {
+   // Callbacks may still be queued during shutdown; no destructed sink is captured.
+   auto* w=new PresentWatch;
+   const auto* p=std::getenv("BAR_QA_PRESENTED_CSV");
+   if(p&&p[0]=='/'){
+    w->path=p;
+    std::atexit([]{Instance().Dump();});
+   }
+   return w;
+  }();
+  return *watch;
+ }
+ void Dump() const noexcept {
+  auto* f=std::fopen(path,"wx");if(!f)return;
+  auto size=n.load();
+  std::fprintf(f,"# observed=%zu lost=%zu\n",size,size>rows.size()?size-rows.size():0);
+  std::fprintf(f,"draw,sim,submit_host,presented_host,present_request,present_callback,gpu_start,gpu_end,gpu_feedback_host\n");
+  for(size_t i=0;i<std::min(size,rows.size());++i){
+   const auto& r=rows[i];
+   std::fprintf(f,"%llu,%llu,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f,%.9f\n",(unsigned long long)r.draw,(unsigned long long)r.sim,
+    r.cpuSubmit,r.presented.load(std::memory_order_acquire),r.presentRequest,r.cb.load(),r.gpuStart.load(),r.gpuEnd.load(),r.gpuFeedbackHost.load());
+  }
+  std::fclose(f);
+ }
+};
+PresentPoolWatchRow* NewPresentRow(uint64_t draw,uint64_t sim) noexcept {
+ if(sim<455||sim>675)return nullptr;
+ auto& w=PresentWatch::Instance();
+ if(!w.path)return nullptr;
+ auto i=w.n.fetch_add(1,std::memory_order_relaxed);
+ if(i>=w.rows.size())return nullptr;
+ auto* slot=&w.rows[i];slot->draw=draw;slot->sim=sim;
+ return slot;
+}
+void ObservePresent(id<MTLDrawable> drawable,PresentPoolWatchRow* slot) noexcept {
+ if(!slot)return;
+ slot->cpuSubmit=CACurrentMediaTime();
+ // Keep the sequence as scalars only; do not retain the drawable or add a wait.
+ [drawable addPresentedHandler:^(id<MTLDrawable> shown){
+  slot->cb.store(CACurrentMediaTime(),std::memory_order_relaxed);
+  slot->presented.store(shown.presentedTime,std::memory_order_release);
+ }];
+}
+}
 void RuntimeLease::PrepareDeferredDrawable(bool orderedGameFrame,uint64_t simulationFrame)
 {
  frame->orderedGameFrame=orderedGameFrame;
@@ -943,6 +1067,7 @@ void RuntimeLease::PrepareDeferredDrawable(bool orderedGameFrame,uint64_t simula
  if(PresentBeforeNextAcquire()) {
   for(const auto& previous:runtime.pendingSubmissions) {
    if(!previous->drawableToPresent)continue;
+   if(previous->watch)previous->watch->presentRequest=CACurrentMediaTime();
    [previous->drawableToPresent present];
    previous->drawableToPresent=nil;
   }
@@ -1207,10 +1332,28 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
   "Deferred Metal4 submission requires a free slot and an owned presentation");
  const auto predecessorEvent=queueBehind?runtime.pendingSubmission->eventValue:0;
  Require(runtime.nextEventValue != std::numeric_limits<uint64_t>::max(), "Metal4 completion event exhausted its monotonic value range");
- [frame->WritableRetained() addObject:drawable];
+ static const bool testFeedbackPin=[]{
+  const auto* f=std::getenv("BAR_QA_DRAWABLE_PIN_TO_FEEDBACK");
+  return f&&f[0]=='1'&&f[1]=='\0';
+ }();
+ const bool feedbackPin=testFeedbackPin&&InterventionTwoInFlight()&&frame->orderedGameFrame;
+ // Seal the same immutable graph, minus this wrapper object only. Existing
+ // color texture/attachment allocations and independent screenshot pins remain.
+ auto* retained=frame->WritableRetained();
+ if(feedbackPin)[retained removeObjectIdenticalTo:drawable];
+ else [retained addObject:drawable];
  ReportAllocationPreparation148(*frame,frameIndex);
  auto pending=std::make_shared<RuntimePendingSubmission>(frame);
  pending->orderedGameFrame=frame->orderedGameFrame;
+ if(feedbackPin){
+  pending->gpuFeedbackDrawable=drawable;
+#ifdef RECOIL_METAL4_LIVE_SCENE
+  static bool reportedFeedbackPin=false;
+  if(!reportedFeedbackPin&&frame->simulationFrame>=300){reportedFeedbackPin=true;
+   LOG("[QADrawableFeedbackPin] routed=1 frame=%llu texture_owners_unchanged=1", (unsigned long long)frame->simulationFrame);
+  }
+#endif
+ }
  pending->orderedGPUReadChecks.swap(frame->orderedGPUReadChecks);
  if(DeferredPresentAtRetirement() && (!PresentAfterSubmitCap2() || PresentBeforeNextAcquire()))pending->drawableToPresent=drawable;
  pending->traceIdentity=frame->traceIdentity;pending->traceIdentity.submission=SourceSubmission();
@@ -1227,6 +1370,7 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
 #endif
  pending->retire=std::move(retire);pending->metrics.frameIndex=frameIndex;
  pending->probe=BeginFrameOverlapProbe(frame->simulationFrame);
+ pending->watch=NewPresentRow(sourceDraw,frame->simulationFrame);
  if(auto* p=pending->probe){
   p->frame=frameIndex;p->sim=frame->simulationFrame;p->draw=sourceDraw;p->drawableEnvelopeMs=drawableEnvelopeMs;
   p->predecessor=predecessorEvent;p->pendingAtSubmit=runtime.pendingSubmissions.size()+1;
@@ -1239,7 +1383,14 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
  [options addFeedbackHandler:^(id<MTL4CommitFeedback> feedback){
   (void)pending->resources.retained.count;
   pending->error=feedback.error;
+  // On error preserve the drawable pin with the quarantined submission.
+  // Presentation ownership is distinct and is held until the existing present call.
+  if(pending->error==nil&&feedbackPin)pending->gpuFeedbackDrawable=nil;
   if(pending->probe){pending->probe->gpuStart=feedback.GPUStartTime;pending->probe->gpuEnd=feedback.GPUEndTime;}
+  if(auto* watch=pending->watch){
+   watch->gpuStart.store(feedback.GPUStartTime,std::memory_order_relaxed);watch->gpuEnd.store(feedback.GPUEndTime,std::memory_order_relaxed);
+   watch->gpuFeedbackHost.store(CACurrentMediaTime(),std::memory_order_release);
+  }
   dispatch_semaphore_signal(pending->feedback);
  }];
  [frame->slot->command useResidencySet:frame->slot->residency];
@@ -1264,6 +1415,7 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
  // WAR and WAW), including texture views and non-postprocess scratch. The
  // CPU-only producer checks above still force the serial path.
  if(predecessorEvent)[runtime.queue waitForEvent:runtime.completionEvent value:predecessorEvent];
+ ObservePresent(drawable,pending->watch);
  [runtime.queue waitForDrawable:drawable];
  [runtime.queue commit:commands count:1 options:options];
  if(predecessorEvent && frame->rankAtlasEvent==predecessorEvent) {
@@ -1271,7 +1423,7 @@ void RuntimeLease::SubmitAndDefer(Clock::time_point preparationStart, uint64_t f
   ++rankAtlasBorrowStats.queued;
  }
  [runtime.queue signalDrawable:drawable];
- if(!pending->drawableToPresent)[drawable present];
+ if(!pending->drawableToPresent){if(pending->watch)pending->watch->presentRequest=CACurrentMediaTime();[drawable present];}
  [runtime.queue signalEvent:runtime.completionEvent value:pending->eventValue];
  if(counted&&predecessorEvent){
   auto& stats=runtime.pendingGameStats;
@@ -1375,6 +1527,7 @@ void Runtime::DrainOldestLocked(std::shared_ptr<RuntimePendingSubmission>* compl
   CompleteResidencyTable220(queue,pending->retirementTable220,pending->eventValue);
   CompleteTerrainUniform220(queue,pending->uniformReceipt220,pending->eventValue);
   if(pending->drawableToPresent){
+   if(pending->watch)pending->watch->presentRequest=CACurrentMediaTime();
    [pending->drawableToPresent present];
 #ifdef RECOIL_METAL4_LIVE_SCENE
    static bool reportedPresent=false;

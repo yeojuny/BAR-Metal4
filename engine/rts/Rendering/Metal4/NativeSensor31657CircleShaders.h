@@ -267,9 +267,58 @@ inline float Sensor31657OutsideFromFootprint(Sensor31657Footprint footprint,cons
 	}
 	return smoothstep(-0.5f,0.5f,nearest);
 }
+#if defined(RECOIL_SENSOR31657_INVARIANTS) && defined(RECOIL_SENSOR31657_HEIGHT_SKIP)
+struct Sensor31657Invariant { float4 cull; float4 edges; };
+// Same submission, same scalar data and association as the original fragment.
+// Not the vertex expression: its vector center uses (draw + (front + side)).
+kernel void Sensor31657InvariantProducer(
+  constant Sensor31657Uniform& u [[buffer(3)]],
+  const device Sensor31657Instance* circles [[buffer(4)]],
+  const device float4* positions [[buffer(5)]],
+  device Sensor31657Invariant* stage [[buffer(6)]],
+  uint i [[thread_position_in_grid]]) {
+ if(i>=u.counts.w)return;
+ const auto radius=circles[i].radiusParams;
+ const auto drawPos=positions[i];
+ const float now=u.timeInfo.x+u.timeInfo.w,segment=6.2831853f/u.parameters.z;
+ const float2 front=float2(sin(drawPos.w),cos(drawPos.w));
+ const float2 center=drawPos.xz+front*radius.w+float2(-front.y,front.x)*radius.z;
+ const float grow=radius.y<-1.0f?15.0f-(now+radius.y):now-radius.y;
+ const float r=radius.x*clamp(grow/15.0f,0.0f,1.0f);
+ stage[i]={float4(drawPos.xz,radius.x+length(radius.zw),0.f),
+  float4(center,(r+256.0f/(r+32.0f))*cos(0.5f*segment),
+       0.64f*(r+16.0f)/(r+32.0f))};
+}
+inline float Sensor31657OutsideFromPackedFootprint(Sensor31657Footprint footprint,constant Sensor31657Uniform& u,
+  const device Sensor31657Invariant* stage) {
+ const float2 pos=footprint.position;const float pixelSize=footprint.pixelSize;
+ const float segment=6.2831853f/u.parameters.z;float nearest=1.0f;
+ for(uint i=0;i<u.counts.w;++i){
+   const float4 cull=stage[i].cull;
+   const float reach=cull.z+pixelSize+8.0f;
+   const float2 toUnit=pos-cull.xy;
+   if(dot(toUnit,toUnit)>reach*reach)continue;
+   const float4 edges=stage[i].edges;
+   const float2 toPos=pos-edges.xy;
+   const float angle=atan2(toPos.x,toPos.y);
+   const float local=angle-segment*floor(angle/segment)-0.5f*segment;
+   const float edgeRadius=edges.z/cos(local);
+   const float edgeWidth=max(pixelSize,edges.w);
+   nearest=min(nearest,(length(toPos)-edgeRadius)/edgeWidth);
+#ifdef RECOIL_SENSOR31657_SATURATE
+   if(nearest<=-0.5f)return 0.0f;
+#endif
+ }
+ return smoothstep(-0.5f,0.5f,nearest);
+}
+#endif
 struct Sensor31657Fragment {float4 color [[color(0)]];float depth [[depth(any)]];};
 fragment Sensor31657Fragment OriginalSensor31657CircleFragment(Sensor31657Varying in [[stage_in]],
-	constant Sensor31657Uniform& u [[buffer(3)]],const device Sensor31657Instance* circles [[buffer(4)]],const device float4* positions [[buffer(5)]] RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
+	constant Sensor31657Uniform& u [[buffer(3)]],const device Sensor31657Instance* circles [[buffer(4)]],const device float4* positions [[buffer(5)]]
+#if defined(RECOIL_SENSOR31657_INVARIANTS) && defined(RECOIL_SENSOR31657_HEIGHT_SKIP)
+	,const device Sensor31657Invariant* stage [[buffer(6)]]
+#endif
+	RECOIL_SAMPLE_ID_ARGUMENT RECOIL_SAMPLE_POSITION_ARGUMENT) {
 	RECOIL_SAMPLE_FIX_POSITION(in.position,get_sample_position(recoilOriginalSampleID));
 	const float2 p=in.position.xy;float coverageDepth;
 	const bool viewportCovered=p.x>=u.viewport.x&&p.x<u.viewport.x+u.viewport.z&&p.y>=u.viewport.y&&p.y<u.viewport.y+u.viewport.w;
@@ -289,7 +338,14 @@ fragment Sensor31657Fragment OriginalSensor31657CircleFragment(Sensor31657Varyin
 	const float phase=data.y*u.values.z+u.timeInfo.x*-0.2f;
 	const float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));
 	const bool heightMasked=(u.options.w&512u)&&data.z>u.values.w;
+	#if defined(RECOIL_SENSOR31657_INVARIANTS)
+	const bool validFootprint=all(isfinite(footprint.position))&&isfinite(footprint.pixelSize);
+	const float outside=heightMasked?0.0f:validFootprint?
+		Sensor31657OutsideFromPackedFootprint(footprint,u,stage):
+		Sensor31657OutsideFromFootprint(footprint,u,circles,positions);
+#else
 	const float outside=heightMasked?0.0f:Sensor31657OutsideFromFootprint(footprint,u,circles,positions);
+#endif
 #else
 	const float outside=Sensor31657Outside(sourceFragment,data.z,u,circles,positions);
 #endif

@@ -1,0 +1,17 @@
+mode,selection,role,sequence,FPS,p95_ms,render_samples,historical_FPS,old_local_same_day_FPS
+Basic,selected,A,0,98.74,16.45,385,98.56,95.53
+Basic,unselected,A,0,106.73,15.12,418,107.96,103.45
+Basic,selected,B,1,96.08,17.4,375,98.56,95.53
+Basic,unselected,B,1,107.26,15.37,421,107.96,103.45
+Basic,selected,B,2,97.57,16.72,383,98.56,95.53
+Basic,unselected,B,2,106.27,15.37,417,107.96,103.45
+Basic,selected,A,3,98.76,16.56,387,98.56,95.53
+Basic,unselected,A,3,107.46,15.2,421,107.96,103.45
+PiP,selected,B,0,93.73,17.43,367,93.77,92.01
+PiP,unselected,B,0,107.1,15.12,420,107.25,103.08
+PiP,selected,A,1,94.0,17.38,367,93.77,92.01
+PiP,unselected,A,1,107.38,15.16,420,107.25,103.08
+PiP,selected,A,2,94.13,17.36,368,93.77,92.01
+PiP,unselected,A,2,106.27,15.17,415,107.25,103.08
+PiP,selected,B,3,92.34,17.45,362,93.77,92.01
+PiP,unselected,B,3,106.67,15.21,417,107.25,103.08

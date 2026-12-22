@@ -1,0 +1,682 @@
+{
+  "public_stable_repo": "yeojuny/BAR-Metal4",
+  "stable_release_tag": "v1.12.87",
+  "stable_release_source_commit": "9d69826f67a054e4a5181d2cc814e4fc2517422f",
+  "stable_engine_tree": "1f0355dfa0ad5c182a2ae8028cf7e496d066e95c",
+  "stable_release_engine_sha256": "38ba4218e401fd27fc3a0ce03a717f663cb65e4b53d0924725388f695152c401",
+  "stable_source_archive_sha256": "676ef0280508684bd9e381a63f4184eeebdcd56519e1e027371d36cd4691c0eb",
+  "stable_source_manifest_sha256": "bf3be39674f4314546b8600f00d6f8532b5751018cd8c1f4aea9d5b7d3262ca2",
+  "engine_sync_version": "2026.09.01-24-g01efdf4 master",
+  "candidate_engine_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+  "candidate_binary_included": false,
+  "engine_platform": "Mach-O arm64 / Metal 4",
+  "stable_archive_member_sha256_at_base": "40e80dab41d19c44817cb18acaeb1a96bcf1997e6162f8b7c65aebb1dec548be",
+  "assembled_world_support_sha256": "ecc40b312f57996f81fb5f63abc8d203dcce497c9f778d833be48e002a6d5f33",
+  "assembled_sensor_parent_sha256": "a8928799a76fe0b5830ef777899f321d2874e8fca3cc8b6e41ffcee47102b5d0",
+  "leaf_archive_member_replaced": "Metal4WeaponRangeNative.mm.o",
+  "leaf_other_members_byte_identical": 90,
+  "combined_effective_overlay_files": 75,
+  "source_files_changed_vs_stable": 25,
+  "files": [
+    {
+      "path": "engine/rts/Game/Game.cpp",
+      "release_sha256": "86191df0fa9fafc03fc7fb3a484799b2c6140a991ace0fc6e533d5e51abdbd09",
+      "retained_scope_sha256": "7ded14370932dc21f9f625972b2466aad7cffea805c210d977a0b1722a3f5ef5",
+      "leaf_checkpoint_sha256": "7ded14370932dc21f9f625972b2466aad7cffea805c210d977a0b1722a3f5ef5",
+      "size": 90297,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Game/UI/GuiHandler.cpp",
+      "release_sha256": "910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2",
+      "retained_scope_sha256": "910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2",
+      "leaf_checkpoint_sha256": "910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2",
+      "size": 146692,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Game/UI/GuiHandler.h",
+      "release_sha256": "5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73",
+      "retained_scope_sha256": "5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73",
+      "leaf_checkpoint_sha256": "5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73",
+      "size": 9821,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Lua/LuaNativeMiniMap.cpp",
+      "release_sha256": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41",
+      "retained_scope_sha256": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41",
+      "leaf_checkpoint_sha256": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41",
+      "size": 14404,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Lua/NativeWidgetAdapters.h",
+      "release_sha256": "42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92",
+      "retained_scope_sha256": "42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92",
+      "leaf_checkpoint_sha256": "42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92",
+      "size": 18373,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeDefenseAAEarlyMaskV12.h",
+      "release_sha256": "ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9",
+      "retained_scope_sha256": "ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9",
+      "leaf_checkpoint_sha256": "ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9",
+      "size": 2041,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeExactWorldLine.h",
+      "release_sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755",
+      "retained_scope_sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755",
+      "leaf_checkpoint_sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755",
+      "size": 11457,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeGroundDecalData.h",
+      "release_sha256": "a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c",
+      "retained_scope_sha256": "a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c",
+      "leaf_checkpoint_sha256": "a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c",
+      "size": 3714,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeMiniMapCommandRangeGeometry.h",
+      "release_sha256": "8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10",
+      "retained_scope_sha256": "8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10",
+      "leaf_checkpoint_sha256": "8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10",
+      "size": 1237,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeSelectedSonarGroupQA.h",
+      "release_sha256": "77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64",
+      "retained_scope_sha256": "77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64",
+      "leaf_checkpoint_sha256": "77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64",
+      "size": 2251,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeShadowTextureSource.h",
+      "release_sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90",
+      "retained_scope_sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90",
+      "leaf_checkpoint_sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90",
+      "size": 4221,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeUIRecorder.cpp",
+      "release_sha256": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73",
+      "retained_scope_sha256": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73",
+      "leaf_checkpoint_sha256": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73",
+      "size": 173835,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeAA1024Gate.h",
+      "release_sha256": "2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc",
+      "retained_scope_sha256": "2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc",
+      "leaf_checkpoint_sha256": "c61be755a0bcc5fc00a82465250b04177b09a7a5836051790ae167c67bd8b2a2",
+      "size": 1155,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeData.cpp",
+      "release_sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6",
+      "retained_scope_sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6",
+      "leaf_checkpoint_sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6",
+      "size": 13715,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeEarlyMask.h",
+      "release_sha256": "97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4",
+      "retained_scope_sha256": "97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4",
+      "leaf_checkpoint_sha256": "97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4",
+      "size": 3252,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWeaponRangeInnerStrip.h",
+      "release_sha256": "b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701",
+      "retained_scope_sha256": "b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701",
+      "leaf_checkpoint_sha256": "b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701",
+      "size": 1672,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWorldDrawData.h",
+      "release_sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880",
+      "retained_scope_sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880",
+      "leaf_checkpoint_sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880",
+      "size": 6650,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Backend/NativeWorldDrawRecorder.h",
+      "release_sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18",
+      "retained_scope_sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18",
+      "leaf_checkpoint_sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18",
+      "size": 4318,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Env/Decals/GroundDecalHandler.cpp",
+      "release_sha256": "929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29",
+      "retained_scope_sha256": "929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29",
+      "leaf_checkpoint_sha256": "929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29",
+      "size": 56851,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/GL/glExtra.cpp",
+      "release_sha256": "153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6",
+      "retained_scope_sha256": "153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6",
+      "leaf_checkpoint_sha256": "153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6",
+      "size": 21302,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/GL/glExtra.h",
+      "release_sha256": "555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42",
+      "retained_scope_sha256": "555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42",
+      "leaf_checkpoint_sha256": "555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42",
+      "size": 4045,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/IconHandler.cpp",
+      "release_sha256": "e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96",
+      "retained_scope_sha256": "e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96",
+      "leaf_checkpoint_sha256": "e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96",
+      "size": 18651,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/BasicMergedSpan.h",
+      "release_sha256": "2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9",
+      "retained_scope_sha256": "2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9",
+      "leaf_checkpoint_sha256": "2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9",
+      "size": 5254,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/BasicSpan.h",
+      "release_sha256": "bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c",
+      "retained_scope_sha256": "bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c",
+      "leaf_checkpoint_sha256": "bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c",
+      "size": 3885,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4AttackMaskPreencode81.h",
+      "release_sha256": null,
+      "retained_scope_sha256": "55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e",
+      "leaf_checkpoint_sha256": "55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e",
+      "size": 10269,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4Bloom.h",
+      "release_sha256": "53f6ec8175a5efc2b01c639d3a18e891c10f534036e72900a4273b49b67a2893",
+      "retained_scope_sha256": "dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9",
+      "leaf_checkpoint_sha256": "dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9",
+      "size": 4136,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4Bloom.mm",
+      "release_sha256": "aa89f88d06a7e3300bab72a7072c868850e554fee81212db91f47b3425f7fa52",
+      "retained_scope_sha256": "0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007",
+      "leaf_checkpoint_sha256": "0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007",
+      "size": 46821,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4DeferredLights.h",
+      "release_sha256": "3cc88063046fb47d86c35d88bba953d5b4a60010c87c43d98f6a8c2afdcc5d8d",
+      "retained_scope_sha256": "3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a",
+      "leaf_checkpoint_sha256": "3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a",
+      "size": 2765,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4DeferredLights.mm",
+      "release_sha256": "bcc67be2126d774f7ec4937bcbff0a1201a54493d2f8d5c98f33be70facb2fff",
+      "retained_scope_sha256": "e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0",
+      "leaf_checkpoint_sha256": "e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0",
+      "size": 41987,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4FrameOverlapProbe.inc",
+      "release_sha256": "f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3",
+      "retained_scope_sha256": "f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3",
+      "leaf_checkpoint_sha256": "f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3",
+      "size": 3916,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4FrameResources.h",
+      "release_sha256": "dedb6fef3380d00e35b76de373e96ab6ba775a4bd68131073960cbd953d28921",
+      "retained_scope_sha256": "7f812546dc69d25f699a8c28ba377dd4b2f303585704f69d4e1a648b8f69a4de",
+      "leaf_checkpoint_sha256": "7f812546dc69d25f699a8c28ba377dd4b2f303585704f69d4e1a648b8f69a4de",
+      "size": 5505,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4GroundDecal.mm",
+      "release_sha256": "6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83",
+      "retained_scope_sha256": "6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83",
+      "leaf_checkpoint_sha256": "6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83",
+      "size": 52457,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ModelDepthNative.h",
+      "release_sha256": "9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2",
+      "retained_scope_sha256": "9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2",
+      "leaf_checkpoint_sha256": "9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2",
+      "size": 2358,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4PiPNative.mm",
+      "release_sha256": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05",
+      "retained_scope_sha256": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05",
+      "leaf_checkpoint_sha256": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05",
+      "size": 36873,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ResourceSpots.h",
+      "release_sha256": "ce89a428052cf2b97b1ac14480960626abba2d1afd66db3a5fa2584748b07ea7",
+      "retained_scope_sha256": "406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2",
+      "leaf_checkpoint_sha256": "406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2",
+      "size": 1629,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ResourceSpots.mm",
+      "release_sha256": "9ea44245d0761d36eed679d1eccd6d74ecada87c41f6dd0f121579e612fbd03c",
+      "retained_scope_sha256": "f9cfe19bcf625a820aa358194ed7634db4b350ad7c0b85f0c718583df1d58ca8",
+      "leaf_checkpoint_sha256": "f9cfe19bcf625a820aa358194ed7634db4b350ad7c0b85f0c718583df1d58ca8",
+      "size": 14476,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.h",
+      "release_sha256": "da89c19915c61cc6dc34525b31755900e07604dc83c597a3f2de5f04aa950470",
+      "retained_scope_sha256": "5fe752a8b92943fa00815c0853e42a7215a9af735517c514e3090c8ad131211d",
+      "leaf_checkpoint_sha256": "5fe752a8b92943fa00815c0853e42a7215a9af735517c514e3090c8ad131211d",
+      "size": 14554,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.mm",
+      "release_sha256": "b79c242f0b458994468184db0ea6171e23e316b9ec040e31e8077567902279de",
+      "retained_scope_sha256": "fab7927ca01a204a2d08d009fa3156c45e674d644858da0791da0dc68d518d82",
+      "leaf_checkpoint_sha256": "fab7927ca01a204a2d08d009fa3156c45e674d644858da0791da0dc68d518d82",
+      "size": 89532,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4SceneBridge.cpp",
+      "release_sha256": "a545088d53996b52f8b0f3fe8d33fe5eefafcd377f35a219868e961dabbebacc",
+      "retained_scope_sha256": "f9f47b57d1f9b0a5119080fba6b0d11a4e874bf2e6dbd9092196958b46388f6d",
+      "leaf_checkpoint_sha256": "f9f47b57d1f9b0a5119080fba6b0d11a4e874bf2e6dbd9092196958b46388f6d",
+      "size": 165359,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.h",
+      "release_sha256": "029d346f61e5048fbafcfc7b9323fdf3305178567762a404b75f5cd7cfafa276",
+      "retained_scope_sha256": "5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13",
+      "leaf_checkpoint_sha256": "5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13",
+      "size": 12167,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.mm",
+      "release_sha256": "06d2d7bad957330c122cc7375153fe557a3244d87578c84de61c75c78fef0c86",
+      "retained_scope_sha256": "6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9",
+      "leaf_checkpoint_sha256": "6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9",
+      "size": 206154,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.h",
+      "release_sha256": "41cb4206dec17fdeebe931c91f8d825506541389d8b9d8fb2540f6d611139b37",
+      "retained_scope_sha256": "0824f42e3141fa263fac6c48751f93d159ef21070cb3ec20a335a8c7c3da98ef",
+      "leaf_checkpoint_sha256": "0824f42e3141fa263fac6c48751f93d159ef21070cb3ec20a335a8c7c3da98ef",
+      "size": 2004,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm",
+      "release_sha256": "95ab3a2d3d1857ee3d4790f100d37cddf38fabdd3e2aa6b6e25d5f5e104559fd",
+      "retained_scope_sha256": "ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c",
+      "leaf_checkpoint_sha256": "ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c",
+      "size": 27322,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.h",
+      "release_sha256": "96cad8ada69118984b8330c383078e63c003a686ce79506cf8fcd7f9500963bd",
+      "retained_scope_sha256": "3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff",
+      "leaf_checkpoint_sha256": "3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff",
+      "size": 1530,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.mm",
+      "release_sha256": "0e4525f0fbcb8047807e4f5065b06acf8ef438027cc5ab3a0d91af399248c279",
+      "retained_scope_sha256": "f3817203c2a754dd81c01bc294ea2fbb40825aa1769477b62527b1d2b5feffd5",
+      "leaf_checkpoint_sha256": "f3817203c2a754dd81c01bc294ea2fbb40825aa1769477b62527b1d2b5feffd5",
+      "size": 20521,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4ShadowTextureNative.mm",
+      "release_sha256": "a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5",
+      "retained_scope_sha256": "a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5",
+      "leaf_checkpoint_sha256": "a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5",
+      "size": 15920,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.h",
+      "release_sha256": "151dba91ff6535233a87b6dc7778e66e7dbcda184823559536d001ecb12078bf",
+      "retained_scope_sha256": "0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9",
+      "leaf_checkpoint_sha256": "0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9",
+      "size": 4228,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+      "release_sha256": "bb0fbce7fd9db1004dd7e5864d852f05880cce28fe437919c0b17b1b1b511ebc",
+      "retained_scope_sha256": "12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32",
+      "leaf_checkpoint_sha256": "12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32",
+      "size": 56726,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.mm",
+      "release_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+      "retained_scope_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+      "leaf_checkpoint_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+      "size": 78544,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldParticles.h",
+      "release_sha256": "2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167",
+      "retained_scope_sha256": "2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167",
+      "leaf_checkpoint_sha256": "2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167",
+      "size": 4806,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.h",
+      "release_sha256": "213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71",
+      "retained_scope_sha256": "213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71",
+      "leaf_checkpoint_sha256": "213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71",
+      "size": 20506,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm",
+      "release_sha256": "aa3158764435c5ca1754a9b46205d6ddcdd7f5efc75c549d98da980af94c9410",
+      "retained_scope_sha256": "fb204d7a63b05e9303167dd673a7938c4bd6079e175e98324725eb7a8b29612f",
+      "leaf_checkpoint_sha256": "fb204d7a63b05e9303167dd673a7938c4bd6079e175e98324725eb7a8b29612f",
+      "size": 512548,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeBasicAAMinimapShadersV10.h",
+      "release_sha256": "69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205",
+      "retained_scope_sha256": "69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205",
+      "leaf_checkpoint_sha256": "69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205",
+      "size": 7115,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeBasicMinimapSupportShaders81.h",
+      "release_sha256": "6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9",
+      "retained_scope_sha256": "6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9",
+      "leaf_checkpoint_sha256": "6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9",
+      "size": 3340,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeDeferredLightShaders.h",
+      "release_sha256": "c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0",
+      "retained_scope_sha256": "c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0",
+      "leaf_checkpoint_sha256": "c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0",
+      "size": 86071,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeDistortionShaders.h",
+      "release_sha256": "1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341",
+      "retained_scope_sha256": "1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341",
+      "leaf_checkpoint_sha256": "1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341",
+      "size": 82065,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeJammerPreviewShaders.h",
+      "release_sha256": "d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d",
+      "retained_scope_sha256": "d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d",
+      "leaf_checkpoint_sha256": "d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d",
+      "size": 49909,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativePiPRangeSupportShaders81.h",
+      "release_sha256": "88edf358f71991e43c066516a6c45527384768f3f57a11ea656e33cad24850fa",
+      "retained_scope_sha256": "88edf358f71991e43c066516a6c45527384768f3f57a11ea656e33cad24850fa",
+      "leaf_checkpoint_sha256": "88edf358f71991e43c066516a6c45527384768f3f57a11ea656e33cad24850fa",
+      "size": 21123,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativePiPShaders.h",
+      "release_sha256": "a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e",
+      "retained_scope_sha256": "a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e",
+      "leaf_checkpoint_sha256": "a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e",
+      "size": 35335,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeSensor31657CircleShaders.h",
+      "release_sha256": "44d0725e9afdc302e10dcefb3f6ba08f0d318ee0cc9789aab6bd33379fccb238",
+      "retained_scope_sha256": "01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1",
+      "leaf_checkpoint_sha256": "01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1",
+      "size": 25584,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeSensorPreviewShaders.h",
+      "release_sha256": "01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040",
+      "retained_scope_sha256": "01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040",
+      "leaf_checkpoint_sha256": "01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040",
+      "size": 53312,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeWeaponRangeShaders.h",
+      "release_sha256": "103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236",
+      "retained_scope_sha256": "103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236",
+      "leaf_checkpoint_sha256": "103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236",
+      "size": 39620,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPStencilOriginal81.h",
+      "release_sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13",
+      "retained_scope_sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13",
+      "leaf_checkpoint_sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13",
+      "size": 1222,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPSupportProbe81.inc",
+      "release_sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159",
+      "retained_scope_sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159",
+      "leaf_checkpoint_sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159",
+      "size": 5082,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Span.h",
+      "release_sha256": "d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747",
+      "retained_scope_sha256": "d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747",
+      "leaf_checkpoint_sha256": "d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747",
+      "size": 3891,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/SpanFour.h",
+      "release_sha256": "7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10",
+      "retained_scope_sha256": "7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10",
+      "leaf_checkpoint_sha256": "7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10",
+      "size": 3869,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/SpanMerged.h",
+      "release_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+      "retained_scope_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+      "leaf_checkpoint_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+      "size": 5201,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/WorldInnerFast.h",
+      "release_sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7",
+      "retained_scope_sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7",
+      "leaf_checkpoint_sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7",
+      "size": 3376,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/WorldLineSupport87.h",
+      "release_sha256": null,
+      "retained_scope_sha256": "d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1",
+      "leaf_checkpoint_sha256": "d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1",
+      "size": 5058,
+      "changed_from_stable": true
+    },
+    {
+      "path": "engine/rts/Rendering/ShadowHandler.cpp",
+      "release_sha256": "98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089",
+      "retained_scope_sha256": "98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089",
+      "leaf_checkpoint_sha256": "98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089",
+      "size": 36895,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Textures/3DOTextureHandler.cpp",
+      "release_sha256": "84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665",
+      "retained_scope_sha256": "84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665",
+      "leaf_checkpoint_sha256": "84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665",
+      "size": 14924,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Textures/TextureAtlas.cpp",
+      "release_sha256": "aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d",
+      "retained_scope_sha256": "aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d",
+      "leaf_checkpoint_sha256": "aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d",
+      "size": 14507,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/Rendering/Textures/TextureRenderAtlas.cpp",
+      "release_sha256": "1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573",
+      "retained_scope_sha256": "1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573",
+      "leaf_checkpoint_sha256": "1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573",
+      "size": 22536,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/System/Platform/Mac/MacSDL3WindowGeometry.mm",
+      "release_sha256": "abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1",
+      "retained_scope_sha256": "abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1",
+      "leaf_checkpoint_sha256": "abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1",
+      "size": 16405,
+      "changed_from_stable": false
+    },
+    {
+      "path": "engine/rts/System/SpringApp.cpp",
+      "release_sha256": "bef0741181494f2d24396cbb500fa8fc181f93338bbdb6b1901e37ec0b3bcf19",
+      "retained_scope_sha256": "27812835bba57828123a9919e745617334a944e955276d4ef3cf26b7deaf9d79",
+      "leaf_checkpoint_sha256": "27812835bba57828123a9919e745617334a944e955276d4ef3cf26b7deaf9d79",
+      "size": 51980,
+      "changed_from_stable": true
+    }
+  ],
+  "patch_application_verified_against_exact_stable_bytes": true,
+  "full_independent_clean_rebuild_verified_here": false,
+  "manual_leaf_overlay_buffer_lifetimes_same": true,
+  "runtime_flags_rescored_at_historical_ATH": {
+    "BAR_NATIVE_QA_SENSOR_INVARIANTS84": "1",
+    "BAR_NATIVE_ATTACK_MASK_TRUE_RETAIN84": "1",
+    "BAR_QA_WORLD_LINE_SUPPORT87": "1",
+    "BAR_QA_WORLD_RANGE_FREEZE87": "0",
+    "BAR_QA_WORLD_RANGE_OWNS_SETUP87": "0",
+    "BAR_NATIVE_QA_WORLD_INNER_FAST": "1",
+    "BAR_NATIVE_WEAPON_RANGE_INNER_STRIP": "1",
+    "BAR_NATIVE_WEAPON_RANGE_MASK_EARLY_DISCARD": "1",
+    "BAR_NATIVE_RANGE_DIVISION233": "1"
+  },
+  "separate_AA_legion_tests": {
+    "world_line_support": "1",
+    "historical_V3_not_forced": true,
+    "packed_sensor_setting": "original .87 launcher environment",
+    "preserve_original_PiP_internal_work": true
+  },
+  "fixed_ATH_fixture": {
+    "base_game_package_sha256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4",
+    "fixture_package_sha256": "32ee380ee5e3568f9fe3f5535dd2906cd3f305da74c59159b9250855fbd37259",
+    "fixture_archive_members": 18613,
+    "extra_authored_widget_relative_path": "luaui/widgets/zzz_cost_attribution.lua",
+    "widget_sha256": "49b3bef5db810a91dd50b9528d5cfbaece6078fca98629abc89ada7837b61e8e",
+    "start_script_sha256": "03da9f8d2d743a1246861373ad7fe0c53164fa6ba9da038f4a2ab7f8ba0871f4",
+    "map_name": "Seths Ravine Remake 1.3.1",
+    "map_sha256": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+    "snapshot_settings_original_sha256": {
+      "Basic": "7c2405408fc8bc1f61f77d9ed61c20e4f4aabffdfbcd644a9844127b4e24915d",
+      "PiP": "06b1924070e7516c090ad0cf06f55c4b895a58ef2cb9a84e749a08ca951a5714"
+    },
+    "redacted_configuration_keys": [
+      "DemoFileExtension",
+      "FontFile",
+      "KeybindingFile",
+      "SmallFontFile"
+    ],
+    "fullscreen_native": "1920x1080 1x, Mac Studio M1 Ultra",
+    "fixed_camera": [
+      4096.0,
+      2338.86,
+      3932.558,
+      0.0,
+      -0.9243,
+      -0.38166
+    ],
+    "timing_sim_range": "phase starts F360/F470/F580/F690, each relative 26–84; fixed same old window",
+    "world_and_minimap_enabled": true,
+    "roster": 100,
+    "full_roster_motion_checkpoints": [
+      301,
+      512,
+      631,
+      752
+    ]
+  },
+  "public_artifacts_note": "No public binary or proprietary game assets; source checkpoint only until exact build/license verification.",
+  "global_performance_gate_scope": "This removes the historical AA world inner 8–48 restriction; it is not evidence every other line path is optimized or every experimental guard is removed."
+}

@@ -3,6 +3,7 @@
 #include "Metal4PublicationProbe.h"
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4DeferredLights.h"
+#include "Metal4AttackMaskPreencode81.h"
 #include "Rendering/Backend/NativeDeferredLightPipelineKey.h"
 #include "Metal4InterventionMath.h"
 #include "Metal4RetiredArguments.h"
@@ -56,10 +57,6 @@ struct LinkedProgram {
  mutable std::map<std::pair<bool,unsigned>,WarmFragmentEntry878> warm878;
  mutable unsigned warmIssued878=0;
  mutable LoadingLibrary loadingCone;
- mutable LoadingLibrary loadingAttachedBase;
- mutable std::array<LoadingLibrary,3> loadingAttached;
- std::array<unsigned,3> loadingAttachedProfiles{};
- bool loadingAttachedQueued=false;
 
 };
 struct WarmRequest878 {const LinkedProgram* program;bool attached;unsigned profile;unsigned pointNoiseBits;};
@@ -211,13 +208,6 @@ bool WarmDeferred878(){
  static const bool enabled=[](){const char* v=std::getenv("BAR_NATIVE_DEFERRED_LIGHT_ASYNC_WARM878");return v&&std::strcmp(v,"1")==0;}();
  return enabled;
 }
-MTL4LibraryDescriptor* AttachedLightDescriptor(const LinkedProgram& program){
- auto d=[MTL4LibraryDescriptor new];
- d.name=@"Original31657 unit-attached Deferred rendering GL4";
- d.source=String(SourceText(program.source,true));
- auto o=[MTLCompileOptions new];o.mathMode=MTLMathModeSafe;o.mathFloatingPointFunctions=MTLMathFloatingPointFunctionsPrecise;
- ConfigureInterventionColorMath(o);d.options=o;return d;
-}
 MTL4LibraryDescriptor* DirectFragmentDescriptor878(const LinkedProgram& program,bool attached,unsigned profile){
  auto ld=[MTL4LibraryDescriptor new];ld.name=@"Deferred light canonical depth fragment";
  ld.source=String(SourceText(program.source,attached,profile));
@@ -349,6 +339,36 @@ PreparedDeferredLights::PreparedDeferredLights(): impl(std::make_unique<Impl>())
 PreparedDeferredLights::~PreparedDeferredLights() = default;
 size_t PreparedDeferredLights::DrawCount() const { return impl->draws.size(); }
 uint64_t PreparedDeferredLights::SequenceAt(size_t index) const { return impl->draws.at(index).sequence; }
+PreparedDeferredLights::AttackSuffixWitness81 PreparedDeferredLights::InspectAttackSuffix81(size_t index,
+ uint64_t frame,uint64_t sequence,std::initializer_list<id<MTLTexture>> attachments) const
+{
+ AttackSuffixWitness81 r;
+ if(!impl->source||impl->source->sourceDrawFrame!=frame||index>=impl->draws.size()||impl->draws[index].sequence!=sequence)return r;
+ const auto& d=impl->draws[index];r.matched=true;r.dependenciesEncoded=impl->dependenciesEncoded;r.encoded=d.encoded;
+ r.validPSO=d.pipeline&&d.arguments&&d.depth&&d.count&&d.instances;
+ const auto root=[](id<MTLTexture> t){
+  for(unsigned level=0;level<8&&t.parentTexture;++level)t=t.parentTexture;
+  return t;
+ };
+ for(const auto& i:d.images){
+  ++r.inputs;if(i.requireReadable&&i.owner)++r.readyCallbacks;
+  id<MTLTexture> t=i.texture, backing=root(t);
+  if(!t)continue;
+  r.twoD+=unsigned(t.textureType==MTLTextureType2D);r.threeD+=unsigned(t.textureType==MTLTextureType3D);
+  r.parentViews+=unsigned(t.parentTexture!=nil);r.heaps+=unsigned(backing.heap!=nil);r.ioSurfaces+=unsigned(backing.iosurface!=nullptr);r.buffers+=unsigned(backing.buffer!=nil);
+  r.privateInputs+=unsigned(backing.storageMode==MTLStorageModePrivate);r.sampledInputs+=unsigned((t.usage&MTLTextureUsageShaderRead)!=0);
+  if(attachments.size())r.exactRoots+=unsigned(attackMaskPreencode81::ExactReadRootV3(t,(*attachments.begin()).device,attachments));
+  unsigned slot=0;
+  for(auto a:attachments){
+   id<MTLTexture> b=root(a);
+   if(a&&(t==a||backing==b||(backing.iosurface&&backing.iosurface==b.iosurface)||
+    (backing.buffer&&backing.buffer==b.buffer)||(backing.heap&&backing.heap==b.heap)||
+    (backing.gpuResourceID._impl&&backing.gpuResourceID._impl==b.gpuResourceID._impl)))r.aliasBits|=1u<<slot;
+   ++slot;
+  }
+ }
+ return r;
+}
 void PreparedDeferredLights::EncodeDependencies(id<MTL4CommandBuffer> command)
 {
 	Require(command && !impl->dependenciesEncoded, "Original deferred-light dependencies repeated or command absent");
@@ -452,10 +472,14 @@ struct DeferredLightsGPU::Impl {
 		}
 		const auto start = Clock::now();
 		if (attached && !program.attachedLibrary) {
-			auto make=[&]{return AttachedLightDescriptor(program);};
+			auto libraryDescriptor = [MTL4LibraryDescriptor new];
+			libraryDescriptor.name = @"Original31657 unit-attached Deferred rendering GL4";
+			libraryDescriptor.source = String(SourceText(program.source, true));
+			auto compileOptions = [MTLCompileOptions new];
+			compileOptions.mathMode = MTLMathModeSafe; compileOptions.mathFloatingPointFunctions = MTLMathFloatingPointFunctionsPrecise; ConfigureInterventionColorMath(compileOptions);
+			libraryDescriptor.options = compileOptions;
 			NSError* error = nil;
-			program.attachedLibrary = program.loadingAttachedQueued?
-             program.loadingAttachedBase.Consume(lease,make,&error):lease.NewLibrary(make(),&error);
+			program.attachedLibrary = lease.NewLibrary(libraryDescriptor,&error);
 			Require(program.attachedLibrary != nil, "Cannot compile original unit-attached deferred-light stages: " + Error(error));
 		}
 		auto selectedLibrary = attached ? program.attachedLibrary : program.library;
@@ -468,12 +492,7 @@ struct DeferredLightsGPU::Impl {
     else {
      auto make=[&]{return DirectFragmentDescriptor878(program,attached,directProfile);};
      const auto t0=WarmNow878();NSError* error=nil;
-     // Adopt only an exact descriptor match for the actual draw-derived key.
-     const auto pre=std::find(program.loadingAttachedProfiles.begin(),program.loadingAttachedProfiles.end(),directProfile);
-     id<MTLLibrary> library=nil;
-     if(attached && program.loadingAttachedQueued && pre!=program.loadingAttachedProfiles.end())
-      library=program.loadingAttached[std::distance(program.loadingAttachedProfiles.begin(),pre)].Consume(lease,make,&error);
-     else library=(!attached && directProfile==LoadingConeProfile)?
+     auto library=(!attached && directProfile==LoadingConeProfile)?
        program.loadingCone.Consume(lease,make,&error):lease.NewLibrary(make(),&error);
      Require(library,"Cannot compile canonical DeferredLight fragment: "+Error(error));
      f=program.directFragments.emplace(fragmentKey,library).first;
@@ -526,20 +545,6 @@ std::shared_ptr<const NativeDeferredLightProgramConsumer> DeferredLightsGPU::Lin
 	program->source = source;
  if(mainSamples==1 && WarmDeferred878() && DeferredVariant()==6 && !InterventionFastMathEnabled())
   program->loadingCone.Queue(lease,[&]{return DirectFragmentDescriptor878(*program,false,LoadingConeProfile);});
- // Four bounded immutable library requests; no descriptor or pipeline state
- // is published by a callback and no simulation or GPU draw cadence is altered.
- if(mainSamples==1 && DeferredVariant()==6 && !InterventionFastMathEnabled() &&
-    [lease.Device() maximumConcurrentCompilationTaskCount]>=5){
-  program->loadingAttachedQueued=true;
-  program->loadingAttachedBase.Queue(lease,[&]{return AttachedLightDescriptor(*program);});
-  for(unsigned kind=0;kind<3;++kind){
-   auto profile=PackProfile(6,1+3,kind,0);
-   if(kind==0)profile|=IntegratedNoiseBits(program->source,profile,MTLPixelFormatBGRA8Unorm);
-   program->loadingAttachedProfiles[kind]=profile;
-   program->loadingAttached[kind].Queue(lease,[&]{return DirectFragmentDescriptor878(*program,true,profile);});
-  }
- }
-
 
 	auto descriptor = [MTL4LibraryDescriptor new];
 	descriptor.name = @"Original31657 Deferred rendering GL4";

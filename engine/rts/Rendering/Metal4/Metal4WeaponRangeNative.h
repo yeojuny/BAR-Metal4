@@ -27,15 +27,20 @@ class PreparedWeaponRangeDraw {
 public:
 	~PreparedWeaponRangeDraw();
 	bool Empty() const;
+ // Check the exact prepared resources, never the currently bound Lua name.
+ bool MayMoveAttackMask81(const NativeWeaponRangeDraw&,const NativeCUSTextureObject*,id<MTLTexture>) const;
+ bool AttachmentOnlyWorldRange81(const NativeWeaponRangeDraw&,const NativeCUSTextureObject*,id<MTLTexture>,id<MTLTexture>,bool) const;
 	void Encode(id<MTL4RenderCommandEncoder>) const;
  // Only invoked for explicitly opted-in scoped basic-minimap diagnostic packets.
  void EncodeDiagnosticBindingsOnly(id<MTL4RenderCommandEncoder>) const;
+ unsigned SupportProof87() const noexcept;
+ void EncodeSupportProof87(id<MTL4RenderCommandEncoder>,bool)const;
  bool DiagnosticUsesIndexBuffer() const noexcept;
  bool DiagnosticBasicSupportEligible81() const noexcept;
  uint32_t DiagnosticBasicSupportEncodedInstances81() const noexcept;
 private:
 	PreparedWeaponRangeDraw();
- void EncodeImpl(id<MTL4RenderCommandEncoder>,bool omitDiagnostics) const;
+ void EncodeImpl(id<MTL4RenderCommandEncoder>,bool omitDiagnostics, bool proofOn=false) const;
 	struct Impl;std::unique_ptr<Impl> impl;
 	friend class WeaponRangeGPU;
 };

@@ -1,0 +1,118 @@
+{
+  "rig_signature": {
+    "fixture_pkg": "32ee380ee5e3568f9fe3f5535dd2906cd3f305da74c59159b9250855fbd37259",
+    "map": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+    "settings": {
+      "Basic": "7c2405408fc8bc1f61f77d9ed61c20e4f4aabffdfbcd644a9844127b4e24915d",
+      "PiP": "06b1924070e7516c090ad0cf06f55c4b895a58ef2cb9a84e749a08ca951a5714"
+    },
+    "start_script": "03da9f8d2d743a1246861373ad7fe0c53164fa6ba9da038f4a2ab7f8ba0871f4",
+    "physical_1080p": true,
+    "worldV3_requested_and_witnessed": true,
+    "packed_sensor_witnessed": true,
+    "world_support": true,
+    "timings": "software render interval; same FULL* windows at absolute sim offsets 26–84",
+    "gpu": "Apple M1 Ultra"
+  },
+  "all_states_camera_motion_fullscreen_validated": true,
+  "historical_fps": {
+    "Basic_selected": 98.56,
+    "Basic_unselected": 107.96,
+    "PiP_selected": 93.77,
+    "PiP_unselected": 107.25
+  },
+  "states": {
+    "Basic_selected": {
+      "historical_fps": 98.56,
+      "older_tuned_84_today_reference_fps": 95.53,
+      "current_retained_A_fps": [
+        98.74,
+        98.76
+      ],
+      "candidate_fps": [
+        96.08,
+        97.57
+      ],
+      "current_retained_A_p95_ms": [
+        16.45,
+        16.56
+      ],
+      "candidate_p95_ms": [
+        17.4,
+        16.72
+      ],
+      "candidate_fps_both_meet_historical": false,
+      "camera_motion_and_roster_receipt_digest": "1efea41316ee1ef5afdfecefc35be27a5d98608dbb69a21062d988a33c2326b7"
+    },
+    "Basic_unselected": {
+      "historical_fps": 107.96,
+      "older_tuned_84_today_reference_fps": 103.45,
+      "current_retained_A_fps": [
+        106.73,
+        107.46
+      ],
+      "candidate_fps": [
+        107.26,
+        106.27
+      ],
+      "current_retained_A_p95_ms": [
+        15.12,
+        15.2
+      ],
+      "candidate_p95_ms": [
+        15.37,
+        15.37
+      ],
+      "candidate_fps_both_meet_historical": false,
+      "camera_motion_and_roster_receipt_digest": "1efea41316ee1ef5afdfecefc35be27a5d98608dbb69a21062d988a33c2326b7"
+    },
+    "PiP_selected": {
+      "historical_fps": 93.77,
+      "older_tuned_84_today_reference_fps": 92.01,
+      "current_retained_A_fps": [
+        94.0,
+        94.13
+      ],
+      "candidate_fps": [
+        93.73,
+        92.34
+      ],
+      "current_retained_A_p95_ms": [
+        17.38,
+        17.36
+      ],
+      "candidate_p95_ms": [
+        17.43,
+        17.45
+      ],
+      "candidate_fps_both_meet_historical": false,
+      "camera_motion_and_roster_receipt_digest": "1efea41316ee1ef5afdfecefc35be27a5d98608dbb69a21062d988a33c2326b7"
+    },
+    "PiP_unselected": {
+      "historical_fps": 107.25,
+      "older_tuned_84_today_reference_fps": 103.08,
+      "current_retained_A_fps": [
+        107.38,
+        106.27
+      ],
+      "candidate_fps": [
+        107.1,
+        106.67
+      ],
+      "current_retained_A_p95_ms": [
+        15.16,
+        15.17
+      ],
+      "candidate_p95_ms": [
+        15.12,
+        15.21
+      ],
+      "candidate_fps_both_meet_historical": false,
+      "camera_motion_and_roster_receipt_digest": "1efea41316ee1ef5afdfecefc35be27a5d98608dbb69a21062d988a33c2326b7"
+    }
+  },
+  "candidate_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+  "retained_A_sha256": "ecc40b312f57996f81fb5f63abc8d203dcce497c9f778d833be48e002a6d5f33",
+  "threshold_met_in_all_four": false,
+  "statement": "No all-time record is replaced. Both attempts per cell are shown. Current replay flags do not set default game options."
+}

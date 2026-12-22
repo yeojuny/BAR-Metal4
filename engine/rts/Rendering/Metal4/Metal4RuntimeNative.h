@@ -221,6 +221,9 @@ public:
 	std::string QueueClass() const;
 	std::string CommandBufferClass() const;
 	void AddAllocation(id<MTLAllocation> allocation);
+	// Bench-only workspace; bytes never survive semantically into a later lease.
+	static constexpr std::size_t SensorInvariantArenaBytes84=256u*1024u;
+	id<MTLBuffer> TrySensorInvariantArena84();
 	void AddPersistentAllocation(id<MTLAllocation> allocation);
 	void Retain(id object);
  // Caller-only source pins; only pure numeric uniform leaves can be offloaded

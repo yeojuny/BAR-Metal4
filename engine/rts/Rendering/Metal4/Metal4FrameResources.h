@@ -25,6 +25,10 @@ struct RuntimeFrameSlot {
 	__strong id<MTLResidencySet> residency = nil;
 	__strong NSHashTable* residentAllocations = nil;
 	DepthStateCache depthStates;
+	// A private packed-sensor allocation belongs to this exact physical slot.
+	// At most 3 slots can exist per Runtime, including while recording.
+	__strong id<MTLBuffer> sensorInvariantArena84 = nil;
+	bool sensorInvariantArenaTried84=false;
 	dispatch_queue_t residencyWorker = dispatch_queue_create("org.beyondallreason.metal4.residency",
 		dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL,QOS_CLASS_USER_INITIATED,0));
 };

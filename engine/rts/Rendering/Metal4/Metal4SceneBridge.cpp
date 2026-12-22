@@ -1,3 +1,4 @@
+void QuietWaitMark(unsigned) noexcept;
 #include "Rendering/Backend/NativeBeginReadyPolicy.h"
 #include "Rendering/Backend/NativeGameFrameLimit.h"
 #include "Rendering/Backend/NativeCPUPhaseTrace.h"
@@ -1760,23 +1761,23 @@ void PrepareWorld(std::shared_ptr<const NativeUnitPrimitiveFrame> luaUnitPrimiti
  // END EARLY_CPU_READ_LAUNCH220
 
  const bool retainedPredecessorGPU=CaptureAtNativeSurfaceBoundary(deferredParticles,
-  [&]{return session->surface.CaptureRefreshUnchanged();},
-  []{metal4::NativeCPUPhaseScope boundaryTrace(10,gs?gs->frameNum:0);if(globalRendering)boundaryTrace.Draw(globalRendering->drawFrame);RequireRetiredGPUWork(metal4::NativeCPUFinishReason::SurfaceBoundary);},[&]{session->surface.Refresh();},[&]{
+  [&]{::QuietWaitMark(31); auto obs = session->surface.CaptureRefreshUnchanged(); ::QuietWaitMark(32); return obs;},
+  []{metal4::NativeCPUPhaseScope boundaryTrace(10,gs?gs->frameNum:0);if(globalRendering)boundaryTrace.Draw(globalRendering->drawFrame);::QuietWaitMark(33); RequireRetiredGPUWork(metal4::NativeCPUFinishReason::SurfaceBoundary); ::QuietWaitMark(34);},[&]{::QuietWaitMark(35); session->surface.Refresh(); ::QuietWaitMark(36);},[&]{
    {metal4::NativeCPUPhaseScope prefixTrace(8,gs?gs->frameNum:0);if(globalRendering)prefixTrace.Draw(globalRendering->drawFrame);
    // Publish only at the actual capture boundary, after any changed-surface drain.
    session->opaqueSourcePending=actualOpaqueModels;
    // Particle source writers run once after the old encoding tail is drained.
-   session->preparedFrame=session->capture.Capture(NativeWaterScenePass::Main,session->actualShadowSourcePending,actualOpaqueModels,deferredParticles);
+   ::QuietWaitMark(37); session->preparedFrame=session->capture.Capture(NativeWaterScenePass::Main,session->actualShadowSourcePending,actualOpaqueModels,deferredParticles); ::QuietWaitMark(38);
    // No producer callback or GPU access: only retained opaque read rows.
-   if(earlyCPURead220)launchCPURead220(*session->preparedFrame);
+   ::QuietWaitMark(39); if(earlyCPURead220)launchCPURead220(*session->preparedFrame); ::QuietWaitMark(40);
    } // Keep prefix timing separate from CPU settlement and particle tail.
    if(deferredParticles){
     // Particle writers require the prior CPU/source job to settle, not its GPU
     // completion. They produce fresh CPU geometry and retain immutable sources.
     // A throwing join/tail still takes the boundary's full GPU drain before
     // source rollback. Successful CPU settlement does not retire GPU credits.
-    session->renderer->FinishCPUWork(metal4::NativeCPUFinishReason::CapturePrefix);
-    session->capture.CompleteDeferredMainParticles(*session->preparedFrame);
+    ::QuietWaitMark(41); session->renderer->FinishCPUWork(metal4::NativeCPUFinishReason::CapturePrefix); ::QuietWaitMark(42);
+    ::QuietWaitMark(43); session->capture.CompleteDeferredMainParticles(*session->preparedFrame); ::QuietWaitMark(44);
    }
   },[&]{
    static const bool enabled=[] {const char* value=std::getenv("BAR_NATIVE_CAPTURE_READY_BOUNDARY");return !value||std::string_view(value)=="1";}();
@@ -1809,14 +1810,14 @@ void PrepareWorld(std::shared_ptr<const NativeUnitPrimitiveFrame> luaUnitPrimiti
  // alpha and Lua captures stay on the original main thread in original order.
  // Reset only after the old render job has settled. It may still retain its
  // own immutable packet, which is never replaced by this new local receipt.
- session->cpuReadReceipt220.reset();
- if(!earlyCPURead220)launchCPURead220(frame);
+ ::QuietWaitMark(45); session->cpuReadReceipt220.reset(); ::QuietWaitMark(46);
+ ::QuietWaitMark(47); if(!earlyCPURead220)launchCPURead220(frame); ::QuietWaitMark(48);
  session->cpuReadFallback220=cpuReadFallback220;
  if(cpuReceipt220&&cpuReceipt220->job.measure)cpuReceipt220->mainBeginNs=NativeCUSCPUReadWorker220::Timestamp(NativeCUSCPUReadWorker220::Clock::now());
 	if (frame.opaqueModelFrame) {
 		// Source capture already owns every model color/depth publication.
 		// Do not create a second standalone depth phase after that capture.
-		frame.shieldDepthFrame=session->renderer->BorrowActualMRTModelDepth(session->shieldCapture,frame);
+		::QuietWaitMark(49); frame.shieldDepthFrame=session->renderer->BorrowActualMRTModelDepth(session->shieldCapture,frame); ::QuietWaitMark(50);
 	} else {
 	NativeModelDepthSelection modelSelection;
 	const auto* modelBuffer=LuaObjectDrawer::GetGeometryBuffer();
@@ -1923,8 +1924,8 @@ void PrepareWorld(std::shared_ptr<const NativeUnitPrimitiveFrame> luaUnitPrimiti
  }else{
   // Original ProjectileDrawer::DrawAlpha invokes this callback once even
   // without a visible water surface. It precedes the engine AlphaAll stream.
-		frame.alphaModelFrames[2]=CaptureOriginalAlphaModels(NativeWorldDrawStage::AlphaAll);
-  frame.alphaAllLua=CaptureWaterPreParticles(NativeWorldDrawStage::AlphaAll,true,true,false,false);
+		::QuietWaitMark(51); frame.alphaModelFrames[2]=CaptureOriginalAlphaModels(NativeWorldDrawStage::AlphaAll); ::QuietWaitMark(52);
+  ::QuietWaitMark(53); frame.alphaAllLua=CaptureWaterPreParticles(NativeWorldDrawStage::AlphaAll,true,true,false,false); ::QuietWaitMark(54);
  }
  // BEGIN CPU_READ_TAIL220
  // Seal only sources already captured at their original main-thread sites.
@@ -1947,7 +1948,7 @@ void PrepareWorld(std::shared_ptr<const NativeUnitPrimitiveFrame> luaUnitPrimiti
  // Only successful opt-in early jobs may span subsequent original Lua/UI capture.
  // Exceptions before this transfer retain the local join-before-owner guard.
  if(earlyCPURead220&&cpuReceipt220)cpuJoin220.TransferTo(cpuReceipt220->pending);
- else cpuJoin220.Finish();
+ else { ::QuietWaitMark(55); cpuJoin220.Finish(); ::QuietWaitMark(56); }
  session->cpuReadReceipt220=std::move(cpuReceipt220);
  }catch(...){
   // New CPU-only suffix failures must observe real GPU retirement before the

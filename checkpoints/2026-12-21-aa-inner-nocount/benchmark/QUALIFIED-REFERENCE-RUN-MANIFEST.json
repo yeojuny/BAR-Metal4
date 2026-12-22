@@ -1,0 +1,19 @@
+{
+  "rig_signature": {
+    "fixture_pkg": "32ee380ee5e3568f9fe3f5535dd2906cd3f305da74c59159b9250855fbd37259",
+    "map": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+    "settings": {
+      "Basic": "7c2405408fc8bc1f61f77d9ed61c20e4f4aabffdfbcd644a9844127b4e24915d",
+      "PiP": "06b1924070e7516c090ad0cf06f55c4b895a58ef2cb9a84e749a08ca951a5714"
+    },
+    "start_script": "03da9f8d2d743a1246861373ad7fe0c53164fa6ba9da038f4a2ab7f8ba0871f4",
+    "physical_1080p": true,
+    "worldV3_requested_and_witnessed": true,
+    "packed_sensor_witnessed": true,
+    "world_support": true,
+    "timings": "software render interval; same FULL* windows at absolute sim offsets 26–84",
+    "gpu": "Apple M1 Ultra"
+  },
+  "all_states_camera_motion_fullscreen_validated": true,
+  "candidate_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52"
+}

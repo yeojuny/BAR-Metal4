@@ -1526,7 +1526,52 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 }
 
 
+
+#include <mach/mach_time.h>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+namespace {
+struct QDrawRow { unsigned sim{}, draw{}; uint64_t wall[57]{}, cpu[57]{}; };
+struct QDrawData {
+ const char* path;
+ std::array<QDrawRow,2048> rows{};
+ size_t n{},lost{};
+ void dump() const noexcept {
+   if(!n) return;
+   auto* f=std::fopen(path,"wx"); if(!f) return;
+   mach_timebase_info_data_t b{};mach_timebase_info(&b);
+   std::fprintf(f,"# mach_numer=%u,mach_denom=%u,dropped=%zu\n",b.numer,b.denom,lost);
+   std::fprintf(f,"sim,draw,w0,w1,w2,w3,w4,w5,w6,w7,w8,w9,w10,w11,w12,w13,w14,w15,w16,w17,w18,w19,w20,w21,w22,w23,w24,w25,w26,w27,w28,w29,w30,w31,w32,w33,w34,w35,w36,w37,w38,w39,w40,w41,w42,w43,w44,w45,w46,w47,w48,w49,w50,w51,w52,w53,w54,w55,w56,c0,c1,c2,c3,c4,c5,c6,c7,c8,c9,c10,c11,c12,c13,c14,c15,c16,c17,c18,c19,c20,c21,c22,c23,c24,c25,c26,c27,c28,c29,c30,c31,c32,c33,c34,c35,c36,c37,c38,c39,c40,c41,c42,c43,c44,c45,c46,c47,c48,c49,c50,c51,c52,c53,c54,c55,c56\n");
+   for(size_t i=0;i<n;++i) {
+     auto& r=rows[i]; std::fprintf(f,"%u,%u",r.sim,r.draw);
+     for(auto t:r.wall)std::fprintf(f,",%llu",(unsigned long long)t);
+     for(auto t:r.cpu)std::fprintf(f,",%llu",(unsigned long long)t);
+     std::fputc('\n',f);
+   }
+   std::fclose(f);
+ }
+};
+QDrawData& QuietDraw(){static QDrawData q=[] {const char* p=std::getenv("BAR_QA_QUIET_DRAW_CSV");
+ if(p&&p[0]=='/')std::atexit([]{QuietDraw().dump();});else p=nullptr;
+ return QDrawData{p};}();return q;}
+thread_local QDrawRow* qWaitRow=nullptr;
+struct QuietDrawScope{
+ QDrawRow* r=nullptr;
+ QuietDrawScope(unsigned sim,unsigned draw) noexcept {
+   auto& q=QuietDraw();
+   if(!q.path||sim<460||sim>670)return;
+   if(q.n==q.rows.size()){++q.lost;return;} 
+   r=&q.rows[q.n++];r->sim=sim;r->draw=draw;qWaitRow=r;mark(0);
+ }
+ void mark(unsigned i) noexcept {if(!r)return;r->wall[i]=mach_absolute_time();r->cpu[i]=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);}
+ ~QuietDrawScope(){mark(6);qWaitRow=nullptr;}
+};
+}
+void QuietWaitMark(unsigned i) noexcept { if(auto* r=qWaitRow){r->wall[i]=mach_absolute_time();r->cpu[i]=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);} }
 bool CGame::Draw() {
+ QuietDrawScope quietDraw(gs->frameNum,globalRendering->drawFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
 
 	if (UpdateUnsynced(currentTimePreUpdate))
@@ -1537,12 +1582,14 @@ bool CGame::Draw() {
 	// recorded geometry is consumed with the world before the single present.
 	// Other legacy C++/Rml renderers still require native implementations.
 	const spring_time nativeDrawStart = spring_gettime();
+ quietDraw.mark(1);
 	if (globalRendering->viewSizeX <= 0 || globalRendering->viewSizeY <= 0)
 		return false;
  rendering::metal4::NativeCPUCaptureTraceScope nativeCaptureIdentity(globalRendering->drawFrame,gs->frameNum);
  rendering::metal4::NativeCPUPhaseScope nativeInvocation(rendering::metal4::NativeCPUPhaseKind::CaptureInvocation);
  nativeInvocation.Draw(globalRendering->drawFrame);
 	auto nativeFrameCredit=rendering::scene::AcquireWorldFrameCredit(globalRendering->drawFrame);
+ quietDraw.mark(2);
  rendering::metal4::NativeCPUPhaseScope nativeCaptureTrace(5,gs->frameNum);
  nativeCaptureTrace.Draw(globalRendering->drawFrame);
 	auto& nativeUI = rendering::ui::GetRecorder();
@@ -1609,12 +1656,15 @@ bool CGame::Draw() {
 			}
 			return rendering::scene::ReadCurrentImage(prefix,request,inputs);
 		});
-		rendering::scene::PrepareMapTextureInputs();
+		quietDraw.mark(7);
+rendering::scene::PrepareMapTextureInputs();
+quietDraw.mark(8);
 		SetDrawMode(gameNormalDraw);
 		// This original mask producer runs before SSAO, including hidden target-only frames.
 		LuaNativeUnitStencil::BeginGenesisFrame();
 		rendering::scene::CaptureOriginalGenesis([]{eventHandler.DrawGenesis();});
 		luaUnitStencilFrame = LuaNativeUnitStencil::EndGenesisFrame();
+quietDraw.mark(9);
 		// Original Genesis target updates run even while minimized. Preserve
 		// the legacy inactive sleep and periodic full-screen cleanup below it.
 		if (!globalRendering->active) {
@@ -1624,13 +1674,18 @@ bool CGame::Draw() {
 		if (drawScreen) {
 			CTeamHighlight::Enable(spring_tomsecs(nativeDrawStart));
 			minimap->Update();
+quietDraw.mark(10);
 			LuaNativeBlueprint::BeginWorldFrame();
 			LuaNativeBlockout::BeginWorldFrame();
 			rendering::scene::PrepareEnvironmentBeforePreUnit();
+quietDraw.mark(11);
 			LuaNativePlacement::BeginWorldFrame();
 			rendering::scene::PrepareOriginalWorldStateBeforePreUnit();
+quietDraw.mark(12);
 			rendering::scene::PrepareShieldMapBeforePreUnit();
+quietDraw.mark(13);
 			rendering::scene::PrepareGroundDecalsBeforePreUnit();
+quietDraw.mark(14);
 			rendering::scene::PrepareOriginalSkyBeforePreUnit();
 			LuaNativeUnitPrimitive::BeginWorldFrame();
 			LuaNativeStartBox::BeginWorldFrame();
@@ -1641,14 +1696,19 @@ bool CGame::Draw() {
 				// Preserve the original world callin and its unsynced widget controls.
 				// Original relative geometry and map-edge draws retain their order.
 				rendering::mapedge::WorldPreUnitScope mapEdgeStage;
-				selectedUnitsHandler.DrawNativeQueuedBuildSites();
+				quietDraw.mark(15);
+selectedUnitsHandler.DrawNativeQueuedBuildSites();
 				eventHandler.DrawWorldPreUnit();
+quietDraw.mark(16);
 			}
 			// Snapshot engine geometry at its original world stage. Lua DrawWorld
 			// runs later and must not advance the captured engine particle stream.
 			luaNapalmPreviewFrame=LuaNativeNapalmPreview::EndWorldFrame();
 			luaCommandsFrame=LuaNativeCommands::EndWorldFrame();
-			rendering::scene::PrepareWorld({},rendering::scene::CaptureOriginalOpaqueModels());
+			quietDraw.mark(17);
+::QuietWaitMark(27); auto quietOpaque = rendering::scene::CaptureOriginalOpaqueModels(); ::QuietWaitMark(28);
+ ::QuietWaitMark(29); rendering::scene::PrepareWorld({},std::move(quietOpaque)); ::QuietWaitMark(30);
+quietDraw.mark(18);
 			rendering::scene::CompleteBlockoutWorld(LuaNativeBlockout::EndWorldFrame());
 			LuaNativeNano::BeginWorldFrame();
 			LuaNativeProjectileEffects::BeginWorldFrame();
@@ -1665,7 +1725,9 @@ bool CGame::Draw() {
 			LuaNativeShield::BeginWorldFrame();
 			LuaNativeSensor31657Circle::BeginWorldFrame();
 			LuaNativeSensorPreview::BeginCapture(rendering::NativeSensorPreviewCallin::World);
-			eventHandler.DrawWorld();
+			quietDraw.mark(19);
+eventHandler.DrawWorld();
+quietDraw.mark(20);
 			rendering::scene::CompleteSensor31657CircleWorld(LuaNativeSensor31657Circle::EndWorldFrame());
 			rendering::scene::CompleteSensorPreviewWorld(LuaNativeSensorPreview::EndCapture());
 			luaUnitPrimitiveFrame=LuaNativeUnitPrimitive::EndWorldFrame();
@@ -1726,9 +1788,12 @@ bool CGame::Draw() {
 			// sensor previews. Preserve the minimap tick above, but record its
 			// cache in the screen stage after the world producers have run.
 			nativeUI.BeginScreenStage();
-			LuaNativeUI::UpdateMiniMap();
+			quietDraw.mark(21);
+LuaNativeUI::UpdateMiniMap();
+quietDraw.mark(22);
 			nativeUI.EndScreenStage();
 			eventHandler.DrawScreenEffects();
+quietDraw.mark(23);
 			if (!hideInterface) {
 				// The original setup drawer also dispatches GameSetup and sends the
 				// readiness packet after Lua accepts the original Ready interaction.
@@ -1743,7 +1808,9 @@ bool CGame::Draw() {
 				nativeUI.BeginScreenStage();
 				minimap->Draw();
 				nativeUI.EndScreenStage();
-				luaInputReceiver->Draw();
+				quietDraw.mark(24);
+luaInputReceiver->Draw();
+quietDraw.mark(25);
 			} else if (globalRendering->dualScreenMode) {
 				// Original DrawInputReceivers keeps the separate-screen minimap
 				// visible when the main interface has been hidden.
@@ -1757,6 +1824,7 @@ bool CGame::Draw() {
 			mouse->DrawCursor();
 			nativeUI.EndScreenStage();
 			eventHandler.DrawScreenPost();
+quietDraw.mark(26);
 			CTeamHighlight::Disable();
 		}
 		auto worldDrawFrame = nativeWorld.EndFrame();
@@ -1776,8 +1844,10 @@ bool CGame::Draw() {
 			static_cast<uint32_t>(globalRendering->viewSizeX),
 			static_cast<uint32_t>(globalRendering->viewSizeY)};
   nativeCaptureTrace.Mark(0);nativeCaptureTrace.Finish();
+ quietDraw.mark(3);
 		nativeResult = rendering::scene::DrawWorld(&screenFrame, drawScreen,
 			std::move(luaNanoFrame), std::move(luaProjectileEffectsFrame), std::move(worldDrawFrame), std::move(luaEnergyExplosionFrame),std::move(luaVolumetricCloudFrame),std::move(luaLightningEffectFrame),std::move(luaBlueprintFrame),std::move(placementFrame), std::move(luaFireSmokeFrame), std::move(luaMissileThrusterFrame), std::move(luaShieldFrame), std::move(luaFlamethrowerFrame), std::move(luaNapalmPreviewFrame), std::move(luaCommandsFrame),std::move(luaFireGL4Frame), std::move(luaBloomFrame), std::move(luaDeferredLightFrame), std::move(luaUnitStencilFrame), std::move(luaOutlineFrame), std::move(luaSnowFrame),nativeFrameCredit);
+		quietDraw.mark(4);
 		nativeResult.Validate(); // Reject queue/completion confusion before any source retirement.
 		// Lua target generations may already be cached by original widgets.
 		// Offscreen submissions execute those same producers while hidden;
@@ -1796,6 +1866,7 @@ bool CGame::Draw() {
 		// Keep the exceptional fence through all throwing world/screen/result
 		// work, including queued DrawWorld returns. This is not GPU retirement.
 		rendering::scene::DismissCaptureRollbackFence();
+ quietDraw.mark(5);
 	} catch (...) {
 		// A CPU-settled stable capture may retain the predecessor GPU ticket.
 		// Complete its real retirement before the first Lua/source rollback.

@@ -6,6 +6,7 @@
 #include "Rendering/Backend/NativeSubmissionReadScope.h"
 #include "Metal4CubeCopy206.h"
 #include <cstdlib>
+#include <atomic>
 #include <cstring>
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #include "Metal4StartBoxNative.h"
@@ -46,6 +47,7 @@
 #include "Metal4WorldViewport.h"
 #include "Metal4LogicalCopyMapping.h"
 #include "Metal4ScreenNative.h"
+#include "Metal4AttackMaskPreencode81.h"
 #include "Metal4MapEdgeRenderer.h"
 #include "Metal4WorldShaderSource.h"
 #include "Rendering/Backend/NativeCUSMaterialControl.h"
@@ -4303,6 +4305,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			}
 		}
 
+		SensorInvariantFrame84 sensorInvariantFrame84;
 		std::vector<std::pair<const NativeSensor31657CircleDraw*,std::unique_ptr<PreparedSensor31657CircleDraw>>> sensorCircles;
 		if(frame.luaSensor31657CircleFrame){
 			Require(frame.luaSensor31657CircleFrame->sourceDrawFrame==frame.sourceDrawFrame,"Original Sensor circle frame differs from actual source draw");
@@ -4312,7 +4315,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 				};
 				auto prepared=impl->sensor31657CircleGPU.Prepare(lease,draw,resolver,frame.viewCamera,
 					result.surface.renderWidth,result.surface.renderHeight,logicalWidth,logicalHeight,
-					layer.pixelFormat,impl->depth.pixelFormat,impl->stencil.pixelFormat,mainSamples,options.shaderValidation,result.shaderCompileMs,
+					layer.pixelFormat,impl->depth.pixelFormat,impl->stencil.pixelFormat,mainSamples,options.shaderValidation,result.shaderCompileMs,sensorInvariantFrame84,
 					NativePostprocessConsumer{NativePostprocessStage::World,draw.sequence,0});
 				if(!prepared->Empty())sensorCircles.emplace_back(&draw,std::move(prepared));
 			}
@@ -4481,9 +4484,53 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 		if(!offscreenSource){
 			// Unknown texture producers and continuation/control paths keep
 			// their original submit/retire boundary.
-			lease.PrepareDeferredDrawable(orderedPresentation,frame.simulationFrame);
+			{NativeCPUPhaseScope drawablePrepTap(28,frame.simulationFrame); drawablePrepTap.Counts(87001,0); lease.PrepareDeferredDrawable(orderedPresentation,frame.simulationFrame);}
 			{NativeSubmissionTraceDrawableScope trace(&lease);
-			 drawable=[layer nextDrawable];}
+			 {NativeCPUPhaseScope drawableExactTap(28,frame.simulationFrame); drawableExactTap.Counts(87002,0);
+      struct PoolWitness {
+       struct Row {uint64_t draw=0,sim=0,tex=0,drawable=0,wrapper=0,surface=0;double begin=0,end=0;};
+       std::array<Row,2048> rows{};size_t size=0,total=0;
+       unsigned max=0,ds=0,tr=0,timeout=0,w=0,h=0;
+       const char* path=nullptr;
+       static PoolWitness& Only() {
+        static auto* p=[]{
+         auto* w=new PoolWitness;
+         const auto* x=std::getenv("BAR_QA_DRAWABLE_POOL_CSV");
+         if(x&&x[0]=='/') { w->path=x; std::atexit([]{Only().Write();}); }
+         return w;
+        }();return *p;
+       }
+       void Write() const {
+        auto* out=std::fopen(path,"wx");if(!out)return;
+        std::fprintf(out,"# maximum=%u sync=%u transaction=%u allows_timeout=%u width=%u height=%u n=%zu lost=%zu\n",max,ds,tr,timeout,w,h,total,total-size);
+        std::fprintf(out,"draw,sim,tex_id,drawable_id,wrapper_key,surface_key,acquire_begin,acquire_end\n");
+        for(size_t i=0;i<size;++i) {
+         const auto& r=rows[i];
+         std::fprintf(out,"%llu,%llu,%llu,%llu,%llu,%llu,%.9f,%.9f\n",(unsigned long long)r.draw,(unsigned long long)r.sim,(unsigned long long)r.tex,(unsigned long long)r.drawable,(unsigned long long)r.wrapper,(unsigned long long)r.surface,r.begin,r.end);
+        }
+        std::fclose(out);
+       }
+      };
+      auto& p=PoolWitness::Only();
+      const bool sample=p.path&&frame.simulationFrame>=455&&frame.simulationFrame<=675;
+      if(sample && p.total==0){
+       p.max=unsigned(layer.maximumDrawableCount);p.ds=layer.displaySyncEnabled;p.tr=layer.presentsWithTransaction;p.timeout=layer.allowsNextDrawableTimeout;
+       const auto extent=layer.drawableSize;p.w=unsigned(extent.width);p.h=unsigned(extent.height);
+      }
+      const double lo=sample?CACurrentMediaTime():0;
+      drawable=[layer nextDrawable];
+      if(sample){
+       const double hi=CACurrentMediaTime();++p.total;
+       if(p.size<p.rows.size()){
+        auto& r=p.rows[p.size++];r.draw=frame.sourceDrawFrame;r.sim=frame.simulationFrame;r.begin=lo;r.end=hi;
+        if(drawable){
+         id<MTLTexture> tex=drawable.texture;const auto ident=tex.gpuResourceID;
+         static_assert(sizeof(ident)==sizeof(r.tex));std::memcpy(&r.tex,&ident,sizeof(ident));
+         r.drawable=drawable.drawableID;r.wrapper=uintptr_t((__bridge void*)drawable);r.surface=uintptr_t(tex.iosurface);
+        }
+       }
+      }
+     }}
 			if(drawable==nil){result.status=Metal4PresentationStatus::DrawableUnavailable;if(!requiresSource)return result;offscreenSource=true;}
 			else{sceneColor=drawable.texture;Require(sceneColor.width==result.surface.renderWidth && sceneColor.height==result.surface.renderHeight,"Native drawable differs from requested render pixels");}
 		}
@@ -4798,6 +4845,39 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
      (unsigned long long)c.omittedProviders,(unsigned long long)c.omittedRegistrations);
    }
   }
+  struct FrozenRange87 {
+   std::array<id<MTLBuffer>,12> data{};
+   unsigned w=0,h=0,pitch=0,packets=0,lines=0;
+   uint64_t draw=0,sim=0,seq=0;
+  };
+  std::shared_ptr<FrozenRange87> frozenRange87;
+
+  static const bool freeze87=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_FREEZE87");return x&&std::strcmp(x,"1")==0;}();
+  std::shared_ptr<FrozenRange87> pendingFrozenRange87;
+  std::array<std::array<id<MTLTexture>,3>,3> frozenCopy87{};
+  if(freeze87&&!offscreenSource&&!continuation&&frame.simulationFrame==43225&&mainSamples==1){
+   const auto prepareFrozen=[&]()->std::shared_ptr<FrozenRange87>{
+    const std::array<id<MTLTexture>,3> base{mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil()};
+    for(auto x:base)if(!x||x.framebufferOnly||x.storageMode!=MTLStorageModePrivate||x.sampleCount!=1)return {};
+    const auto qa=std::make_shared<FrozenRange87>();
+    qa->w=base[0].width;qa->h=base[0].height;qa->pitch=(4*qa->w+255)&~255u;
+    for(auto& a:frozenCopy87)for(unsigned i=0;i<3;i++){
+     if(i==2&&base[1]==base[2]){a[i]=a[1];continue;}
+     auto td=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:base[i].pixelFormat width:qa->w height:qa->h mipmapped:NO];
+     td.storageMode=MTLStorageModePrivate;td.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+     a[i]=[lease.Device() newTextureWithDescriptor:td];if(!a[i])return {};
+    }
+    for(auto& buf:qa->data){
+     buf=[lease.Device() newBufferWithLength:qa->pitch*qa->h options:MTLResourceStorageModeShared];
+     if(!buf)return {};
+     std::memset(buf.contents,0xef,buf.length);
+    }
+    for(const auto& a:frozenCopy87)for(unsigned i=0;i<3;i++)if(i!=2||a[2]!=a[1])lease.AddAllocation(a[i]);
+    for(auto buf:qa->data)lease.AddAllocation(buf);
+    return qa;
+   };
+   pendingFrozenRange87=prepareFrozen();
+  }
 		lease.AddAllocation(sceneColor); if(drawable)lease.Retain(drawable); cpuPhase.Mark(8); preparationDetail.Mark(10); lease.CommitResourcesWhileEncoding();
 		cpuPhase.Mark(9);preparationDetail.Mark(11);
 		WorldEncodingProbe176 encodingProbe(frame.sourceDrawFrame,!offscreenSource && !continuation && frame.simulationFrame>0);
@@ -4852,6 +4932,19 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 
 		impl->EncodePendingTextureMipmaps(lease,command,sourceSubmission);
 		for(const auto& packet:sensorPreview)packet->EncodeDependencies(command);
+		id<MTL4ComputeCommandEncoder> sensorInvariantCompute=nil;
+		for(const auto& pair:sensorCircles)if(pair.second->HasInvariantProducer84()){
+			if(!sensorInvariantCompute){
+				sensorInvariantCompute=SensorInvariantFrame84::TryEncoder(command);
+				if(!sensorInvariantCompute)break; // entire frame uses stock; do not retry another packet
+			}
+			pair.second->ProduceInvariants84(sensorInvariantCompute);
+		}
+		if(sensorInvariantCompute){
+			[sensorInvariantCompute barrierAfterStages:MTLStageDispatch beforeQueueStages:MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+			[sensorInvariantCompute endEncoding];
+			for(const auto& pair:sensorCircles)pair.second->PublishInvariants84();
+		}
 		for(const auto& image:originalLifetime->terrainImages)image.requireReadable();
 		impl->particlesGPU.EncodeAtlasImages(lease,command,sourceSubmission);
 		namedImageMipmaps->EncodeDependencies(command);
@@ -5021,6 +5114,186 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   }
 		[reflectionEncoder endEncoding];environment->FinishReflection(command);
 		if(pbrEnvironment)pbrEnvironment->Encode(command,sourceSubmission);
+
+  namespace mask81=attackMaskPreencode81;
+  const bool maskEnableV3=mask81::TrueRetainV3(),maskWitness81=mask81::Witness();
+  uint32_t maskV3Reject=0;bool maskKeepV3=false;
+  uint64_t maskBloomSeqV3=0,maskDistortionSeqV3=0;
+  size_t maskBloomIndexV3=SIZE_MAX;
+  // Separate status from the old broad vetoes (which V3 does not remove).
+  enum MaskV3Reject : uint32_t { ChainV3=1u,PrefixV3=2u,RangeV3=4u,LightsV3=8u,EndpointV3=16u,
+   BloomV3=32u,MaskV3=64u,StampV3=128u };
+  PreparedScreenFrame::AttackMaskReceipt81 maskReceipt81{};
+  size_t maskOrdinal81=SIZE_MAX,maskIndex81=SIZE_MAX;
+  unsigned maskConsumers81=0,maskSuffix81=0,maskUnknownKind81=~0u;
+  size_t maskUnknownIndex81=SIZE_MAX;uint64_t maskUnknownSequence81=0;
+  bool maskMoved81=false,maskSeen81=false,maskResumeDue81=false,maskWitnessThis81=false;
+  bool phaseClosed87=false,phaseReachedClose87=false;
+  static const bool worldPhaseTrace87=[](){const char* x=std::getenv("BAR_QA_HISTORICAL_WORLD_PHASE87");return x&&std::strcmp(x,"1")==0;}();
+  const auto validMainForMask81=[&] {
+   return mainAttachments->Samples()==1&&mappedViewport->viewport[0]==0&&mappedViewport->viewport[1]==0&&
+    mappedViewport->viewport[2]==double(logicalWidth)&&mappedViewport->viewport[3]==double(logicalHeight)&&
+    mask81::IsOrdinaryMain(pass,mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil(),logicalWidth,logicalHeight);
+  };
+  const auto maskWritesV3=[&](const auto& cb){
+   return cb({mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil(),maskReceipt81.colorImage,maskReceipt81.depthImage});
+  };
+  const auto lightsAtV3=[&](size_t ordinal){
+   if(!deferredLights||deferredLights->DrawCount()!=3||ordinal<mask81::TargetAtV3||ordinal>=laterWorldDraws.size()||
+    laterWorldDraws.size()-ordinal<mask81::KnownChainV3.size()-mask81::TargetAtV3)return false;
+   const size_t first=ordinal-mask81::TargetAtV3+mask81::FirstLightV3;
+   for(size_t n=0;n<3;++n){
+    const auto& packet=laterWorldDraws[first+n];
+    if(packet.kind!=LuaDrawKind::DeferredLights||packet.index!=n||
+     !maskWritesV3([&](std::initializer_list<id<MTLTexture>> writes){
+      return deferredLights->InspectAttackSuffix81(n,frame.sourceDrawFrame,packet.sequence,writes).KnownAttachOnlyV3();
+     }))return false;
+   }
+   return true;
+  };
+  if((maskEnableV3||maskWitness81)&&screen&&options.screenUI){
+   const auto immutable=std::dynamic_pointer_cast<const Impl::MapImage>(heightBacking->Resource());
+   id<MTLTexture> const h=(immutable&&immutable->heightOwner&&immutable->heightOwner->source==heightBacking->heights&&
+     immutable->texture==immutable->heightOwner->texture&&immutable->Completed())?immutable->texture:nil;
+   for(size_t k=0;k<laterWorldDraws.size();++k){
+    const auto& insertion=laterWorldDraws[k];
+    if(insertion.kind!=LuaDrawKind::ScreenTarget)continue;
+    auto proof=screen->InspectAttackMask81(*options.screenUI,insertion.index,frame.sourceDrawFrame,insertion.sequence,
+     sourceSubmission,logicalWidth,logicalHeight,heightObject.get(),h,
+     {mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil(),mainAttachments->ReadColor(),
+      mainAttachments->ReadDepth(),drawable.texture});
+    if(!proof.resourceColor)continue; // Other RTT families remain untouched.
+    if(maskOrdinal81!=SIZE_MAX){maskReceipt81.reject|=mask81::Competing;break;}
+    maskReceipt81=std::move(proof);maskOrdinal81=k;maskIndex81=insertion.index;
+   }
+   if(maskOrdinal81!=SIZE_MAX){
+    if(!options.presentWorld||offscreenSource||continuation||options.readback||readback||screenshot||
+     (groundDecals&&groundDecals->WantsDiagnosticReadback()))maskReceipt81.reject|=mask81::Scope;
+    if(!validMainForMask81())maskReceipt81.reject|=mask81::MainAttachment;
+    mask81::SuccessorsProof suffix;
+    bool unknown=false;
+    for(size_t k=maskOrdinal81+1;k<laterWorldDraws.size();++k){
+     const auto& next=laterWorldDraws[k];
+     auto kind=mask81::SuccessorKind::Unknown;
+     switch(next.kind){
+      case LuaDrawKind::WeaponRange:
+       if(next.index<weaponRanges.size()){
+        const auto& [source,prepared]=weaponRanges[next.index];
+        if(source&&prepared&&source->sequence==next.sequence&&source->sourceDrawFrame==frame.sourceDrawFrame&&source->program.defines){
+         const bool reads=source->program.defines->composite||source->program.maskClip>.5f;
+         const bool exact=source->coverageDependencyImage.get()==maskReceipt81.color;
+         if((!reads||exact)&&prepared->AttachmentOnlyWorldRange81(*source,heightObject.get(),h,maskReceipt81.colorImage,reads))
+          kind=reads?mask81::SuccessorKind::RangeReadsThisColor:mask81::SuccessorKind::RangeReadOnly;
+        }
+       }
+       break;
+      case LuaDrawKind::Overlay:
+       // The already-shipped SSAO218 predicate verifies independently owned,
+       // fixed read-only textures and no typed command/external-source receipt.
+       if(overlays&&overlays->CanFollowSSAO218(next.index,next.sequence,pass))kind=mask81::SuccessorKind::OtherAttachmentOnly;
+       break;
+      case LuaDrawKind::ScreenTarget: case LuaDrawKind::Bloom: case LuaDrawKind::Distortion:
+      case LuaDrawKind::SourceCopy: case LuaDrawKind::VolumetricCloud: case LuaDrawKind::SensorPreviewTarget:
+       kind=mask81::SuccessorKind::NaturalClose;break;
+      case LuaDrawKind::Blockout:
+       if(blockout&&blockout->IsDepthPass(next.index))kind=mask81::SuccessorKind::NaturalClose;
+       break;
+      default:break;
+     }
+     if(!suffix.Advance(kind)){
+      unknown=kind==mask81::SuccessorKind::Unknown;
+      if(unknown){maskUnknownKind81=unsigned(next.kind);maskUnknownIndex81=next.index;maskUnknownSequence81=next.sequence;}
+      break;
+     }
+    }
+    maskConsumers81=suffix.matchingConsumers;maskSuffix81=suffix.attachmentPackets;
+    // If screen UI would extend the same render encoder, this first revision
+    // does not assume an arbitrary prepared screen packet is attachment-only.
+    if(unknown||!suffix.Admit(postprocess||screen->CommandCount()==0))maskReceipt81.reject|=mask81::Successors;
+    // Order-only isolates the independent R8/D16 placement without ever
+    // merging across the unproven live suffix/borrowed main-pass boundary.
+    // All texture, capture, prior, and loader proof bits remain mandatory.
+    if(maskEnableV3||maskWitness81){
+     const auto leaf=[](LuaDrawKind k){
+      switch(k){
+       case LuaDrawKind::Bloom:return mask81::LeafV3::Bloom;
+       case LuaDrawKind::SensorLOS:return mask81::LeafV3::SensorLOS;
+       case LuaDrawKind::Blueprint:return mask81::LeafV3::Blueprint;
+       case LuaDrawKind::Sensor31657Circle:return mask81::LeafV3::SensorCircle;
+       case LuaDrawKind::ResourceSpots:return mask81::LeafV3::ResourceSpots;
+       case LuaDrawKind::ScreenTarget:return mask81::LeafV3::Target;
+       case LuaDrawKind::WeaponRange:return mask81::LeafV3::Range;
+       case LuaDrawKind::DeferredLights:return mask81::LeafV3::Lights;
+       case LuaDrawKind::Distortion:return mask81::LeafV3::Distortion;
+       default:return mask81::LeafV3::Unknown;
+      }
+     };
+     if(!mask81::IsKnownChainV3(maskOrdinal81,laterWorldDraws.size(),[&](size_t i){
+      return std::pair{leaf(laterWorldDraws[i].kind),laterWorldDraws[i].sequence};
+     }))maskV3Reject|=ChainV3;
+     if(maskReceipt81.channels!=2||maskReceipt81.depthClears!=2||maskReceipt81.masks!=2||
+      maskReceipt81.clearBits||maskConsumers81!=3||maskSuffix81!=5)maskV3Reject|=MaskV3;
+     if(!(maskV3Reject&ChainV3)){
+      const size_t start=maskOrdinal81-mask81::TargetAtV3;
+      const auto& owner=laterWorldDraws[start];
+      maskBloomSeqV3=owner.sequence;maskBloomIndexV3=owner.index;
+      if(!bloom||!maskWritesV3([&](std::initializer_list<id<MTLTexture>> writes){
+       return bloom->CanStampAttackRetainV3(owner.index,frame.sourceDrawFrame,owner.sequence,sourceSubmission,pass,writes);
+      }))maskV3Reject|=BloomV3;
+      const auto& los=laterWorldDraws[start+1];
+      const auto* losSrc=los.index<sensorLOSSources.size()?sensorLOSSources[los.index]:nullptr;
+      // Only the actual LOS outline allowed by existing Bloom217, never
+      // a logical target/mask writer. Other prefix leaves have fixed VS/FS,
+      // const resources and only main attachment outputs in these packets.
+      if(!losSrc||losSrc->sequence!=los.sequence||losSrc->sourceDrawFrame!=frame.sourceDrawFrame||
+       !losSrc->program.defines||losSrc->program.defines->stencilPass||los.index>=sensorLOS.size()||
+       !sensorLOS[los.index]||sensorLOS[los.index]->Empty()||losSrc->heightImage.object!=heightObject||
+       !losSrc->stencilDependency||losSrc->stencilDependency.get()==maskReceipt81.color||
+       losSrc->stencilDependency.get()==maskReceipt81.depth||
+       !maskWritesV3([&](std::initializer_list<id<MTLTexture>> writes){
+        return sensorLOS[los.index]->CanCrossAttackMask84(*losSrc,h,writes);
+       }))maskV3Reject|=PrefixV3;
+      const auto& bp=laterWorldDraws[start+2];
+      if(!blueprint||bp.index>=blueprint->DrawCount()||blueprint->SequenceAt(bp.index)!=bp.sequence||
+       blueprint->StageAt(bp.index)!=NativeWorldDrawStage::World)maskV3Reject|=PrefixV3;
+      for(size_t n=3;n<=4;++n){
+       const auto& packet=laterWorldDraws[start+n];
+       if(packet.index>=sensorCircles.size())maskV3Reject|=PrefixV3;
+       else {
+        const auto& [src,prepared]=sensorCircles[packet.index];
+        if(!src||!prepared||prepared->Empty()||src->sourceDrawFrame!=frame.sourceDrawFrame||src->sequence!=packet.sequence||
+         src->heightImage.object!=heightObject||src->heightDependency)maskV3Reject|=PrefixV3;
+       }
+      }
+      const auto& spots=laterWorldDraws[start+5];
+      if(!resourceSpots||!maskWritesV3([&](std::initializer_list<id<MTLTexture>> writes){
+       return resourceSpots->CanCrossAttackMask84(spots.index,frame.sourceDrawFrame,spots.sequence,writes);
+      }))maskV3Reject|=PrefixV3;
+      for(size_t n=1;n<=5;++n){
+       const auto& packet=laterWorldDraws[maskOrdinal81+n];
+       if(packet.index>=weaponRanges.size())maskV3Reject|=RangeV3;
+       else {
+        const auto& [src,prepared]=weaponRanges[packet.index];
+        const bool matched=src&&prepared&&src->sourceDrawFrame==frame.sourceDrawFrame&&src->sequence==packet.sequence&&src->program.defines&&
+         src->program.defines->family==NativeWeaponRangeFamily::Attack&&src->program.defines->composite==(n==1)&&
+         (n==1||(src->primitive==NativeDrawPrimitive::LineLoop&&src->vertexCount==128&&
+          src->program.drawMode==(n<=3?1.f:2.f)&&src->program.maskClip==(n<=3?1.f:0.f)))&&
+         prepared->AttachmentOnlyWorldRange81(*src,heightObject.get(),h,maskReceipt81.colorImage,n<=3)&&
+         (n>3||src->coverageDependencyImage.get()==maskReceipt81.color);
+        if(!matched)maskV3Reject|=RangeV3;
+       }
+      }
+      if(!lightsAtV3(maskOrdinal81))maskV3Reject|=LightsV3;
+      const auto& endpoint=laterWorldDraws[start+mask81::KnownChainV3.size()-1];
+      maskDistortionSeqV3=endpoint.sequence;
+      if(!distortions||endpoint.index!=0||endpoint.index>=distortions->DrawCount()||
+       distortions->SequenceAt(endpoint.index)!=endpoint.sequence)maskV3Reject|=EndpointV3;
+     }
+    }
+    // No GPU work here: no target is moved over any native/legacy pre-unit
+    // packet. Only the actual closing final Bloom callin can emit it early.
+   }
+  }
   // The source clear was already prepared/validated. Discard only attachments
   // it fully overwrites; its original draw and ordinal remain unchanged.
   const unsigned initialDiscard=NativeInitialClearDiscardMask(mainGround.initialClearSource.front(),
@@ -5041,6 +5314,10 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   // Both217 Bloom and218 SSAO use this same scheduler ownership/error guard.
   struct BorrowedSceneFailure217 {
    id<MTL4RenderCommandEncoder> __strong& live;bool borrowed=false;
+   // Diagnostic only. Ownership stays the original boolean + RAII guard.
+   unsigned attackWitnessKind81=0;uint64_t attackWitnessSequence81=0;size_t attackWitnessIndex81=SIZE_MAX;
+   id<MTL4RenderCommandEncoder> __unsafe_unretained attackWitnessEncoder81=nil;
+   bool attackBloomStampV3=false;
    ~BorrowedSceneFailure217(){if(borrowed&&live){[live endEncoding];live=nil;}}
   } borrowedScene217{encoder};
   // Only the new Grass encoder is guarded; no ownership change for old passes.
@@ -5070,6 +5347,59 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 			[arguments setAddress:scene.gpuAddress atIndex:3];
 		};
   auto setupViewport = [&] { setupWorldState(MTLCullModeNone,depthState,sceneBuffer); };
+
+  const auto cloneRange87=[&](const std::vector<const PreparedWeaponRangeDraw*>& packets,unsigned lines,uint64_t seq){
+   auto c=pass.colorAttachments[0].texture,d=pass.depthAttachment.texture,t=pass.stencilAttachment.texture;
+   const auto loadStore=[](auto a){
+    return a.texture&&a.texture.textureType==MTLTextureType2D&&!a.texture.framebufferOnly&&
+     a.texture.storageMode==MTLStorageModePrivate&&a.texture.sampleCount==1&&
+     a.loadAction==MTLLoadActionLoad&&a.storeAction==MTLStoreActionStore&&!a.resolveTexture;
+   };
+   if(!loadStore(pass.colorAttachments[0])||!loadStore(pass.depthAttachment)||!loadStore(pass.stencilAttachment)||
+    (c.pixelFormat!=MTLPixelFormatBGRA8Unorm&&c.pixelFormat!=MTLPixelFormatBGRA8Unorm_sRGB)||
+    ((d!=t)?(d.pixelFormat!=MTLPixelFormatDepth32Float||t.pixelFormat!=MTLPixelFormatStencil8):
+              d.pixelFormat!=MTLPixelFormatDepth32Float_Stencil8)){
+     LOG("[FrozenRange87] reject=attachment sim=%lld formats=%lu/%lu/%lu",static_cast<long long>(frame.simulationFrame),
+       (unsigned long)c.pixelFormat,(unsigned long)d.pixelFormat,(unsigned long)t.pixelFormat);return;
+   }
+   if(!pendingFrozenRange87)return;
+   const auto& qa=pendingFrozenRange87;
+   qa->draw=frame.sourceDrawFrame;qa->sim=frame.simulationFrame;qa->seq=seq;qa->packets=packets.size();qa->lines=lines;
+   const std::array<id<MTLTexture>,3> input{c,d,t};
+   const auto& copy=frozenCopy87;
+   for(const auto& a:copy)for(unsigned i=0;i<3;i++)
+    Require(a[i]&&a[i].pixelFormat==input[i].pixelFormat&&a[i].width==input[i].width&&a[i].height==input[i].height,"Frozen range prepared shape changed before draw");
+   auto ready=[command computeCommandEncoder];Require(ready!=nil,"Frozen range source blit");
+   [ready barrierAfterQueueStages:MTLStageVertex|MTLStageFragment|MTLStageDispatch|MTLStageBlit beforeStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+   for(const auto& a:copy)for(unsigned i=0;i<3;i++)if(i!=2||d!=t)[ready copyFromTexture:input[i] toTexture:a[i]];
+   [ready endEncoding];
+   for(unsigned arm=0;arm<3;arm++){
+    auto rp=[MTL4RenderPassDescriptor new];rp.renderTargetWidth=qa->w;rp.renderTargetHeight=qa->h;rp.defaultRasterSampleCount=1;
+    const auto assign=[](auto dst,auto tex){dst.texture=tex;dst.loadAction=MTLLoadActionLoad;dst.storeAction=MTLStoreActionStore;};
+    assign(rp.colorAttachments[0],copy[arm][0]);assign(rp.depthAttachment,copy[arm][1]);assign(rp.stencilAttachment,copy[arm][2]);
+    auto shadow=[command renderCommandEncoderWithDescriptor:rp];Require(shadow!=nil,"Frozen range private pass");
+    [shadow barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+    // Both branches use the exact live helper, changing only the encoder target.
+    const auto liveEncoder=encoder; encoder=shadow;
+    for(const auto* packet:packets){
+     setupViewport();
+     if(arm==2 && packet->SupportProof87())LOG("[WorldLineSupport87] seq0=%llu packet=%p member=%u arm=ON", (unsigned long long)seq,packet,packet->SupportProof87());
+     packet->EncodeSupportProof87(shadow,arm==2);
+    }
+    encoder=liveEncoder;
+    [shadow endEncoding];
+   }
+   auto out=[command computeCommandEncoder];Require(out!=nil,"Frozen range readback");
+   [out barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+   for(unsigned arm=0;arm<4;arm++)for(unsigned j=0;j<3;j++){
+    const auto tCopy=(arm==3?input:copy[arm])[j];
+    const MTLBlitOption o=(d==t&&j==1)?MTLBlitOptionDepthFromDepthStencil:(d==t&&j==2)?MTLBlitOptionStencilFromDepthStencil:MTLBlitOptionNone;
+    [out copyFromTexture:tCopy sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0,0,0)
+     sourceSize:MTLSizeMake(qa->w,qa->h,1) toBuffer:qa->data[arm*3+j] destinationOffset:0
+     destinationBytesPerRow:qa->pitch destinationBytesPerImage:0 options:o];
+   }
+   [out endEncoding];frozenRange87=qa;
+  };
   ModelPassCounters160 passCounters160;
   if(frame.opaqueModelFrame)for(const auto& phase:frame.opaqueModelFrame->passes)if(phase.deferred&&phase.mrt){
    ++passCounters160.modelMRTPhases;if(!phase.mrt->clearBefore)++passCounters160.modelMRTLoadPhases;
@@ -5338,8 +5668,56 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
      grassSplitS01=true;
     }
     const bool commandLevel=(draw.kind==LuaDrawKind::Blockout&&blockout->IsDepthPass(draw.index))||draw.kind==LuaDrawKind::ScreenTarget||draw.kind==LuaDrawKind::Bloom||draw.kind==LuaDrawKind::Distortion||draw.kind==LuaDrawKind::SourceCopy||draw.kind==LuaDrawKind::VolumetricCloud||draw.kind==LuaDrawKind::SensorPreviewTarget;
-    if(!commandLevel&&encoder==nil){encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot resume actual scene for ordered Lua draw");[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];}
-    if(!commandLevel)setupViewport();
+    static const bool rangeOwnsSetup87=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_OWNS_SETUP87");return x&&std::strcmp(x,"1")==0;}();
+    const bool rangeSetup87=rangeOwnsSetup87&& &draws==&laterWorldDraws&&!offscreenSource&&!continuation&&
+     draw.kind==LuaDrawKind::WeaponRange&&draw.index<weaponRanges.size()&&weaponRanges[draw.index].first&&
+     weaponRanges[draw.index].second&&!weaponRanges[draw.index].second->Empty()&&
+     weaponRanges[draw.index].first->sequence==draw.sequence&&weaponRanges[draw.index].first->sourceDrawFrame==frame.sourceDrawFrame;
+
+    static std::atomic<unsigned> frozenCount87{0};
+    if(pendingFrozenRange87&&!frozenRange87&&rangeSetup87&&!encoder&&!commandLevel&&frame.simulationFrame==43225&&
+       frozenCount87.load(std::memory_order_relaxed)==0) {
+     std::vector<const PreparedWeaponRangeDraw*> packets;
+     unsigned lines=0;
+     for(size_t i=&draw-draws.data();i<draws.size();++i){
+      const auto& next=draws[i];
+      if(next.kind!=LuaDrawKind::WeaponRange||next.index>=weaponRanges.size())break;
+      const auto& [src,prepared]=weaponRanges[next.index];
+      if(!src||!prepared||prepared->Empty()||src->sequence!=next.sequence||
+         src->sourceDrawFrame!=frame.sourceDrawFrame)break;
+      packets.push_back(prepared.get());
+      lines+=unsigned(src->primitive==NativeDrawPrimitive::LineLoop);
+      if(prepared->SupportProof87()) LOG("[WorldLineSupport87] matched sim=%lld frame=%llu seq=%llu points=%u instances=%u mode=%.0f cannon=%.0f maskbit=%.0f tag=%u",
+        (long long)frame.simulationFrame,(unsigned long long)frame.sourceDrawFrame,(unsigned long long)src->sequence,
+        src->vertexCount,src->instanceCount,src->program.drawMode,src->program.cannon,src->program.maskChannelBit,prepared->SupportProof87());
+     }
+     if(lines&&frozenCount87.fetch_add(1,std::memory_order_relaxed)==0)
+      cloneRange87(packets,lines,draw.sequence);
+    }
+    if(!commandLevel&&encoder==nil){
+     encoder=[command renderCommandEncoderWithDescriptor:pass];
+     Require(encoder!=nil,"Cannot resume actual scene for ordered Lua draw");
+     [encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
+     if(maskResumeDue81&& &draws==&laterWorldDraws){
+      if(maskWitnessThis81)LOG("[NativeAttackMask81] stage=resume frame=%llu sim=%lld submission=%llu seq=%llu restart=1 preencoded=%u",
+       (unsigned long long)frame.sourceDrawFrame,(long long)frame.simulationFrame,(unsigned long long)sourceSubmission,
+       (unsigned long long)draw.sequence,unsigned(maskMoved81));
+      maskResumeDue81=false;
+     }
+    }
+    // World WeaponRange always initializes every encoder field in setupWorldState
+    // before its draw. Keep generic argument-table address publication even
+    // though the typed range draw binds its own complete table. Empty draws
+    // and non-main-world packets retain the original setup.
+    if(!commandLevel){
+     if(rangeSetup87){
+      [arguments setAddress:sceneBuffer.gpuAddress atIndex:3];
+      static const bool setupLog87=[](){const char* v=std::getenv("BAR_QA_WORLD_RANGE_OWNS_SETUP_WITNESS87");return v&&std::strcmp(v,"1")==0;}();
+      if(setupLog87&&(frame.simulationFrame==43225||frame.simulationFrame==43448))
+       LOG("[WorldRangeSetup87] sim=%lld draw=%llu sequence=%llu setup=typed",static_cast<long long>(frame.simulationFrame),(unsigned long long)frame.sourceDrawFrame,(unsigned long long)draw.sequence);
+     }
+     else setupViewport();
+    }
 				switch (draw.kind) {
 					case LuaDrawKind::ObjectSpotlight: objectSpotlights->EncodeDraw(draw.index,encoder);break;
 					case LuaDrawKind::Blockout:
@@ -5367,13 +5745,109 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 						sensorPreview[draw.index]->EncodeTarget(command);
 						Require(sensorPreview[draw.index]->Encoded(),"Original Preview target did not encode its actual source command");
 						postprocess->MarkExternalEncoded(sensorPreview[draw.index]->OutputVersion());break;
-					case LuaDrawKind::ScreenTarget:
+					case LuaDrawKind::ScreenTarget: {
 						Require(screen!=nullptr && !preDecals,"World RTT lost its original actual callin insertion");
-						if(encoder){[encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;}
-						screen->EncodeDeferredTarget(command,draw.index);break;
+      const bool here=&draws==&laterWorldDraws&&maskOrdinal81<draws.size()&& &draw==&draws[maskOrdinal81]&&draw.index==maskIndex81;
+      bool keep=false;
+      if(here){
+       if(!encoder)maskReceipt81.reject|=mask81::NoLiveMain;
+       if(borrowedScene217.borrowed)maskReceipt81.reject|=mask81::Borrowed;
+       if(!validMainForMask81())maskReceipt81.reject|=mask81::MainAttachment;
+       maskSeen81=true;
+       if(maskEnableV3&&!maskV3Reject){
+        if(!borrowedScene217.borrowed||!borrowedScene217.attackBloomStampV3||borrowedScene217.attackWitnessKind81!=1||
+         borrowedScene217.attackWitnessIndex81!=maskBloomIndexV3||borrowedScene217.attackWitnessSequence81!=maskBloomSeqV3||
+         !encoder||encoder!=borrowedScene217.attackWitnessEncoder81)maskV3Reject|=StampV3;
+        if(!lightsAtV3(maskOrdinal81))maskV3Reject|=LightsV3;
+        const unsigned stillFatal=maskReceipt81.reject&~(uint32_t(mask81::Borrowed)|uint32_t(mask81::Successors));
+        maskKeepV3=maskMoved81&&!maskV3Reject&&!stillFatal;
+        keep=maskKeepV3;
+       }
+       if(maskWitness81&&frame.simulationFrame>=375){
+        // One bounded witness for each actual route and rejection bitset,
+        // including baseline closure/resume. No per-frame timing writes.
+        static std::mutex maskWitnessMutex81;
+        static std::set<std::pair<uint32_t,unsigned>> maskWitnessSeen81;
+        const std::lock_guard lock(maskWitnessMutex81);
+        const unsigned route=(unsigned(maskEnableV3)<<1)|unsigned(keep);
+        maskWitnessThis81=maskWitnessSeen81.size()<24&&maskWitnessSeen81.emplace(maskReceipt81.reject|(maskV3Reject<<16),route).second;
+       }
+       if(maskWitnessThis81)LOG("[NativeAttackMask81] stage=ordinal frame=%llu sim=%lld submission=%llu seq=%llu index=%zu enabled=%u order_only=%u rejected=0x%x preencoded=%u old_live=%u retained=%u closes=%u clear=%u masks=%u consumers=%u suffix=%u unknown_kind=%u r8=%llu:%llu d16=%llu:%llu previous=%llu,%llu",
+        (unsigned long long)frame.sourceDrawFrame,(long long)frame.simulationFrame,(unsigned long long)sourceSubmission,
+        (unsigned long long)draw.sequence,draw.index,unsigned(maskEnableV3),0u,maskReceipt81.reject,unsigned(maskMoved81),
+        unsigned(encoder!=nil),unsigned(keep),unsigned(encoder!=nil&&!keep),maskReceipt81.clear,maskReceipt81.masks,
+        maskConsumers81,maskSuffix81,maskUnknownKind81,(unsigned long long)maskReceipt81.resourceColor,
+        (unsigned long long)maskReceipt81.generationColor,(unsigned long long)maskReceipt81.resourceDepth,
+        (unsigned long long)maskReceipt81.generationDepth,(unsigned long long)maskReceipt81.priorColor,
+        (unsigned long long)maskReceipt81.priorDepth);
+       if(maskWitnessThis81){
+        LOG("[NativeAttackMask81] stage=v3-seam frame=%llu sim=%lld submission=%llu v3=%u reject=0x%x kept=%u stamp=%u owner_seq=%llu close_seq=%llu",
+         (unsigned long long)frame.sourceDrawFrame,(long long)frame.simulationFrame,(unsigned long long)sourceSubmission,
+         unsigned(maskEnableV3),maskV3Reject,unsigned(maskKeepV3),unsigned(borrowedScene217.attackBloomStampV3),
+         (unsigned long long)maskBloomSeqV3,(unsigned long long)maskDistortionSeqV3);
+        LOG("[NativeAttackMask81] stage=subbits frame=%llu sim=%lld submission=%llu target=%ux%u main=%ux%u rtt_default=%u actual_samples=%u,%u clear_bits=0x%x channels=%u depth_clears=%u commands=%u,%u borrowed_kind=%u borrowed_seq=%llu borrowed_index=%zu borrowed_match=%u unknown_seq=%llu unknown_index=%zu",
+          (unsigned long long)frame.sourceDrawFrame,(long long)frame.simulationFrame,(unsigned long long)sourceSubmission,
+          maskReceipt81.maskWidth,maskReceipt81.maskHeight,logicalWidth,logicalHeight,maskReceipt81.maskDefaultSamples,
+          maskReceipt81.maskColorSamples,maskReceipt81.maskDepthSamples,maskReceipt81.clearBits,maskReceipt81.channels,
+          maskReceipt81.depthClears,maskReceipt81.commandCount,maskReceipt81.preparedCount,
+          borrowedScene217.borrowed?borrowedScene217.attackWitnessKind81:0,
+          (unsigned long long)borrowedScene217.attackWitnessSequence81,borrowedScene217.attackWitnessIndex81,
+          unsigned(borrowedScene217.borrowed&&encoder==borrowedScene217.attackWitnessEncoder81),
+          (unsigned long long)maskUnknownSequence81,maskUnknownIndex81);
+        const auto chain81=[&](size_t from,size_t to){
+         std::string out;
+         for(size_t n=from;n<to&&n-from<16;++n){
+          if(!out.empty())out+=',';
+          out+=std::to_string(unsigned(draws[n].kind));
+          out+=':';
+          out+=std::to_string(draws[n].sequence);
+         }
+         if(to>from&&to-from>16)out+=",truncated";
+         return out;
+        };
+        const auto prefixAt81=std::find_if(draws.begin(),draws.begin()+maskOrdinal81,[&](const auto& d){
+         return d.sequence==borrowedScene217.attackWitnessSequence81;
+        });
+        const size_t prefixIndex81=size_t(prefixAt81-draws.begin());
+        const auto prefix81=chain81(prefixIndex81,maskOrdinal81),suffix81=chain81(maskOrdinal81+1,draws.size());
+        LOG("[NativeAttackMask81] stage=chaining frame=%llu ordinal=%zu world_packets=%zu owner_in_list=%u prefix=%s suffix=%s",
+         (unsigned long long)frame.sourceDrawFrame,maskOrdinal81,draws.size(),unsigned(prefixIndex81<maskOrdinal81),
+         prefix81.c_str(),suffix81.c_str());
+        if(maskUnknownKind81==unsigned(LuaDrawKind::DeferredLights)&&deferredLights){
+         const auto inputs=deferredLights->InspectAttackSuffix81(maskUnknownIndex81,frame.sourceDrawFrame,maskUnknownSequence81,
+          {mainAttachments->Color(),mainAttachments->Depth(),mainAttachments->Stencil(),maskReceipt81.colorImage,maskReceipt81.depthImage});
+         LOG("[NativeAttackMask81] stage=light-inputs frame=%llu seq=%llu matched=%u dependencies=%u encoded=%u valid_pso=%u inputs=%u dim=%u,%u callbacks=%u private=%u sampled=%u views=%u heaps=%u io=%u buffers=%u alias_bits=0x%x only_witness=1",
+          (unsigned long long)frame.sourceDrawFrame,(unsigned long long)maskUnknownSequence81,unsigned(inputs.matched),
+          unsigned(inputs.dependenciesEncoded),unsigned(inputs.encoded),unsigned(inputs.validPSO),inputs.inputs,
+          inputs.twoD,inputs.threeD,inputs.readyCallbacks,inputs.privateInputs,inputs.sampledInputs,inputs.parentViews,
+          inputs.heaps,inputs.ioSurfaces,inputs.buffers,inputs.aliasBits);
+        }
+       }
+       maskResumeDue81=encoder!=nil&&!keep;
+      }
+      if(keep){
+       mask81::RetainOriginalSeam(encoder,logicalWidth,logicalHeight);
+       // The fresh original encoder had no remembered model reader edges.
+       coveredConsumerEncoder196=nil;coveredConsumerQueueStages196=0;
+      }else if(encoder){
+       [encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];
+       [encoder endEncoding];encoder=nil;
+      }
+      if(here&&maskMoved81)screen->ObserveAttackMaskOrdinal81(draw.index,sourceSubmission);
+      else screen->EncodeDeferredTarget(command,draw.index);
+      break;
+     }
 					case LuaDrawKind::StartBox: startBoxes[draw.index].second->Encode(encoder);++result.luaStartBoxDraws;break;
      case LuaDrawKind::Distortion:
       Require(distortions!=nullptr,"Original Distortion has no paired source operation consumer");
+      if(worldPhaseTrace87&&maskKeepV3&&draw.sequence==maskDistortionSeqV3){
+       phaseReachedClose87=true;phaseClosed87=encoder!=nil&&encoder==borrowedScene217.attackWitnessEncoder81;
+      }
+      if(maskKeepV3&&draw.sequence==maskDistortionSeqV3&&maskWitnessThis81){
+       LOG("[NativeAttackMask81] stage=v3-distortion-close frame=%llu sim=%lld submission=%llu seq=%llu same_encoder=%u store=1",
+        (unsigned long long)frame.sourceDrawFrame,(long long)frame.simulationFrame,(unsigned long long)sourceSubmission,
+        (unsigned long long)draw.sequence,unsigned(encoder!=nil&&encoder==borrowedScene217.attackWitnessEncoder81));
+      }
       if(encoder){[encoder barrierAfterStages:MTLStageFragment beforeQueueStages:MTLStageVertex|MTLStageFragment|MTLStageBlit visibilityOptions:MTL4VisibilityOptionDevice];[encoder endEncoding];encoder=nil;}
       if(distortionPassMerge&& &draws==&laterWorldDraws&&!offscreenSource&&!continuation){
        const size_t ordinal=size_t(&draw-draws.data());
@@ -5421,9 +5895,27 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
        }
 #endif
        if(admitted){
+        // Latest legal point to move the exact private mask. The previous
+        // main encoder is already closed by stock Bloom. All preceding source
+        // operations ran in original order; only the six typed readers proven
+        // above cross this private pass. Never start a new storage boundary.
+        const bool stamp=maskEnableV3&&!maskMoved81&&!maskV3Reject&&draw.sequence==maskBloomSeqV3&&draw.index==maskBloomIndexV3&&
+         !(maskReceipt81.reject&~uint32_t(mask81::Successors))&&validMainForMask81()&&
+         maskWritesV3([&](std::initializer_list<id<MTLTexture>> writes){
+          return bloom->CanStampAttackRetainV3(draw.index,frame.sourceDrawFrame,draw.sequence,sourceSubmission,pass,writes);
+         })&&lightsAtV3(maskOrdinal81);
+        if(stamp){
+         screen->EncodeAttackMaskBeforeBorrowedBloom84(command,maskIndex81,sourceSubmission);
+         maskMoved81=true;
+        }
         encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot open scheduler-owned Bloom scene pass");
         borrowedScene217.borrowed=true;
+        if(maskWitness81||maskEnableV3){
+         borrowedScene217.attackWitnessKind81=1;borrowedScene217.attackWitnessSequence81=draw.sequence;
+         borrowedScene217.attackWitnessIndex81=draw.index;borrowedScene217.attackWitnessEncoder81=encoder;
+        }
         bloom->EncodeSceneDraw(draw.index,encoder);
+        borrowedScene217.attackBloomStampV3=stamp;
         // Preserve the original successor's wait for earlier encoders. This
         // does not synchronize Bloom within this pass; admission proves that edge.
         [encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];
@@ -5506,7 +5998,11 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
       (__bridge void*)encoder,unsigned(encoder==probeEncoder217));probeNext217=0;
     }
 #endif
-    if(commandLevel&&encoder==nil)borrowedScene217.borrowed=false;
+    if(commandLevel&&encoder==nil){
+     borrowedScene217.borrowed=false;borrowedScene217.attackBloomStampV3=false;
+     if(maskWitness81||maskEnableV3){borrowedScene217.attackWitnessKind81=0;borrowedScene217.attackWitnessSequence81=0;
+      borrowedScene217.attackWitnessIndex81=SIZE_MAX;borrowedScene217.attackWitnessEncoder81=nil;}
+    }
 			}
    if(encoder==nil){encoder=[command renderCommandEncoderWithDescriptor:pass];Require(encoder!=nil,"Cannot resume original world after ordered effect chain");[encoder barrierAfterQueueStages:MTLStageFragment|MTLStageBlit beforeStages:MTLStageVertex|MTLStageFragment visibilityOptions:MTL4VisibilityOptionDevice];}
 		};
@@ -5912,6 +6408,10 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
 #endif
    aboveWaterLua.Encode(command,encoder,pass,allowSSAO218?&borrowedScene217.borrowed:nullptr);
    const bool borrowedSSAO218=allowSSAO218&&borrowedScene217.borrowed;
+   if(borrowedSSAO218&&maskWitness81){
+    borrowedScene217.attackWitnessKind81=2;borrowedScene217.attackWitnessSequence81=aboveWaterLua.ssao->SequenceAt(lastSSAO218);
+    borrowedScene217.attackWitnessIndex81=lastSSAO218;borrowedScene217.attackWitnessEncoder81=encoder;
+   }
    if(borrowedSSAO218){
     // The positive first engine particle binds pipeline/depth/table/cull/clip/
     // bias itself. Restore the other states changed by SSAO to fresh defaults.
@@ -5952,6 +6452,15 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   if(particles)for(auto stage:{NativeWorldParticleStage::GroundFlashes,NativeWorldParticleStage::OpaqueProjectiles,NativeWorldParticleStage::AlphaAll,NativeWorldParticleStage::AlphaBelowWater,NativeWorldParticleStage::AlphaAboveWater,NativeWorldParticleStage::NanoAll,NativeWorldParticleStage::NanoBelowWater,NativeWorldParticleStage::NanoAboveWater})result.particleDraws+=particles->DrawCount(stage);
 
 		encodeLuaDraws(laterWorldDraws,false);
+  Require(!maskMoved81||maskSeen81,"Early Attack mask lost its original world consumption ordinal");
+  if(worldPhaseTrace87&&!offscreenSource&&!continuation){
+   const long long sf=frame.simulationFrame;
+   const unsigned slot=sf==390?0:sf==420?1:sf==500?2:sf==530?3:sf==610?4:sf==640?5:sf==720?6:sf==750?7:8;
+   static std::atomic<unsigned> observed87{0};
+   if(slot<8 && !(observed87.fetch_or(1u<<slot,std::memory_order_relaxed)&(1u<<slot))){
+    LOG("[HistoryPhase87] sim=%lld draws=%zu enabled=%u mask=%u moved=%u kept=%u reached_distortion=%u same_close=%u reject=0x%x typed_reject=0x%x",sf,laterWorldDraws.size(),unsigned(maskEnableV3),unsigned(maskSeen81),unsigned(maskMoved81),unsigned(maskKeepV3),unsigned(phaseReachedClose87),unsigned(phaseClosed87),maskReceipt81.reject,maskV3Reject);
+   }
+  }
 		// Interpret each selected route once, after all world draw loops. Do not
 		// allocate strings or insert set entries in per-piece encode paths.
 		const std::array<const char*,4> legacyRoutes{{"Selected legacy shadow model: ",
@@ -6026,7 +6535,7 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
    }
   }
 #endif
-  auto complete=[owner=impl.get(), result, screenshot, sourceSubmission, offscreenSource, passCounters160, passCounters165, passCounters166,
+  auto complete=[owner=impl.get(), result, screenshot,frozenRange87, sourceSubmission, offscreenSource, passCounters160, passCounters165, passCounters166,
 #ifdef RECOIL_METAL4_LIVE_SCENE
    mrt174Eligible,mrt174Expected,mrt174Simulation=frame.simulationFrame,
 #endif
@@ -6107,6 +6616,27 @@ Metal4WorldPresentationResult Metal4WorldRenderer::DrawPrepared(const WorldFrame
   if(shadowColor)retire([&]{shadowColor->DidComplete();});
   if(shadowColor)retire([&]{shadowLua.Complete();});
   if(worldInfo)retire([&]{worldInfo->DidComplete();result.completedWorldInfo={worldInfo->MapIdentity(),worldInfo->CompletionSerial()};});
+
+  if(frozenRange87)retire([&]{
+   const auto& q=*frozenRange87;
+   uint64_t aa[3]{},ab[3]{},visible[3]{},rgb[256]{};
+   const auto src=[&](unsigned a,unsigned p,unsigned y,unsigned x,unsigned b){
+    return static_cast<const uint8_t*>(q.data[a*3+p].contents)+y*q.pitch+x*b;
+   };
+   for(unsigned p=0;p<3;p++)for(unsigned y=0;y<q.h;y++)for(unsigned x=0;x<q.w;x++){
+    const unsigned b=p==2?1:4;
+    auto a=src(0,p,y,x,b),repeat=src(1,p,y,x,b),on=src(2,p,y,x,b),seed=src(3,p,y,x,b);
+    aa[p]+=std::memcmp(a,repeat,b)!=0;ab[p]+=std::memcmp(a,on,b)!=0;visible[p]+=std::memcmp(a,seed,b)!=0;
+    if(p==0){unsigned v=0;for(unsigned k=0;k<3;k++)v=std::max(v,unsigned(std::abs(int(a[k])-int(on[k]))));++rgb[v];}
+   }
+   uint64_t above1=0,above8=0;for(unsigned d=2;d<256;d++){above1+=rgb[d];if(d>8)above8+=rgb[d];}
+   LOG("[FrozenRange87] witness=loaded_live_branch sim=%llu frame=%llu seq=%llu w=%u h=%u aa=%llu,%llu,%llu ab=%llu,%llu,%llu seed_delta=%llu,%llu,%llu rgb1=%llu rgb_gt1=%llu rgb_gt8=%llu packets=%u lines=%u mask=shared_unread",
+    (unsigned long long)q.sim,(unsigned long long)q.draw,(unsigned long long)q.seq,q.w,q.h,
+    (unsigned long long)aa[0],(unsigned long long)aa[1],(unsigned long long)aa[2],
+    (unsigned long long)ab[0],(unsigned long long)ab[1],(unsigned long long)ab[2],
+    (unsigned long long)visible[0],(unsigned long long)visible[1],(unsigned long long)visible[2],
+    (unsigned long long)rgb[1],(unsigned long long)above1,(unsigned long long)above8,q.packets,q.lines);
+  });
   if(waterSurface)retire([&]{const auto completed=waterSurface->DidComplete();result.completedWaterUpdates={completed.generation,completed.normalSequence,completed.coastSequence};});
   if(basicSurface)retire([&]{basicSurface->DidComplete();});
   if(groundDecals)retire([&]{groundDecals->DidComplete();});
