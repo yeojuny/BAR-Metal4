@@ -1,0 +1,190 @@
+{
+  "public_stable_repo": "yeojuny/BAR-Metal4",
+  "stable_release_tag": "v1.12.87",
+  "stable_release_source_commit": "9d69826f67a054e4a5181d2cc814e4fc2517422f",
+  "stable_engine_tree": "1f0355dfa0ad5c182a2ae8028cf7e496d066e95c",
+  "stable_release_engine_sha256": "38ba4218e401fd27fc3a0ce03a717f663cb65e4b53d0924725388f695152c401",
+  "stable_source_archive_sha256": "676ef0280508684bd9e381a63f4184eeebdcd56519e1e027371d36cd4691c0eb",
+  "stable_source_manifest_sha256": "bf3be39674f4314546b8600f00d6f8532b5751018cd8c1f4aea9d5b7d3262ca2",
+  "engine_sync_version": "2026.09.01-24-g01efdf4 master",
+  "base_source_checkpoint_commit": "1e02b26df3dbaed0bc137fbc5464a4da8f356cb8",
+  "base_checkpoint_engine_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+  "candidate_local_signed_engine_sha256": "086fd62de589b5c07cbe0196b3ced0773d9cdf74804e0361728eaa946ea83fc2",
+  "candidate_binary_distributed": false,
+  "app_installation_included": false,
+  "text_note": "Source checkpoint only. Older stable SOURCE-MANIFEST pins unmodified base. New file hashes below cover experimental changes.",
+  "base_patch_count": 2,
+  "incremental_patch_count": 5,
+  "changed_engine_files_vs_prior_checkpoint": 7,
+  "changed_engine_files_vs_stable": 31,
+  "incremental_ancestry": [
+    {
+      "step": "pip-ballistic-inner",
+      "prior_engine_sha256": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+      "candidate_engine_sha256": "dd11a963929e23c5c4c6ac90a89c0d9c484592d60164e2352d87a617621d2550",
+      "rebuilt_archive": "librecoil-metal4-world-renderer.a",
+      "changed_member": "Metal4WeaponRangeNative.mm.o",
+      "other_members_byte_equal": 90,
+      "patch": "0003-pip-ballistic-inner.patch",
+      "patch_sha256": "ca0c7bbb0b0fda1a21ad0cb51d9ab35ec92a2af5e94dc9ffd6f8c8b2ae9ae290",
+      "changes": [
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+          "prior_sha256": "12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32",
+          "candidate_sha256": "0cd067b287c91cfd714cb82c971bf53ae97feae9493f7e6be8bed86d8d614332"
+        },
+        {
+          "path": "engine/rts/Rendering/Metal4/SpanMerged.h",
+          "prior_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+          "candidate_sha256": "c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521"
+        }
+      ]
+    },
+    {
+      "step": "pip-ballistic-outer",
+      "prior_engine_sha256": "dd11a963929e23c5c4c6ac90a89c0d9c484592d60164e2352d87a617621d2550",
+      "candidate_engine_sha256": "9a911823430a68a3428f0aa9f6f921e7c96c1d6125f872d0f47d7498b15dcad0",
+      "rebuilt_archive": "librecoil-metal4-world-renderer.a",
+      "changed_member": "Metal4WeaponRangeNative.mm.o",
+      "other_members_byte_equal": 90,
+      "patch": "0004-pip-ballistic-outer.patch",
+      "patch_sha256": "8894fb2001389745db121ce9fc94edcdbf7fc83de76e53e3956771ab3acfe5e7",
+      "changes": [
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+          "prior_sha256": "0cd067b287c91cfd714cb82c971bf53ae97feae9493f7e6be8bed86d8d614332",
+          "candidate_sha256": "193ec9faf378e6424c57d39cf0dd96fcebf5e686c35bffd034cf9e56b2420fe6"
+        }
+      ]
+    },
+    {
+      "step": "pip-lrpc-width5-short",
+      "prior_engine_sha256": "9a911823430a68a3428f0aa9f6f921e7c96c1d6125f872d0f47d7498b15dcad0",
+      "candidate_engine_sha256": "cc91dcfc484e3b915ebe54187876df849f99a20ad7b8b3e5c32e5cbcb1d20066",
+      "rebuilt_archive": "librecoil-metal4-world-renderer.a",
+      "changed_member": "Metal4WeaponRangeNative.mm.o",
+      "other_members_byte_equal": 90,
+      "patch": "0005-pip-lrpc-width5-short.patch",
+      "patch_sha256": "665b07ad6843bec66e5e58be9081cf9588e796c4b8b56e8a4db12a7eca9e0c79",
+      "changes": [
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+          "prior_sha256": "193ec9faf378e6424c57d39cf0dd96fcebf5e686c35bffd034cf9e56b2420fe6",
+          "candidate_sha256": "ef6a553a684dadff8a41571a1ac5ade2dc91172ce0c944f1cfd6e9a3f6252e1d"
+        },
+        {
+          "path": "engine/rts/Rendering/Metal4/PiPLrpcWideShort87.h",
+          "prior_sha256": null,
+          "candidate_sha256": "d163d3bcc8031238bc965b58c5a2f0e7b7841f4f5a1bbeb94dc256dc1c35db20"
+        }
+      ]
+    },
+    {
+      "step": "world-emp-decloak-adjacent",
+      "prior_engine_sha256": "cc91dcfc484e3b915ebe54187876df849f99a20ad7b8b3e5c32e5cbcb1d20066",
+      "candidate_engine_sha256": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+      "rebuilt_archive": "librecoil-metal4-world-renderer.a",
+      "changed_member": "Metal4WorldOverlayRenderer.mm.o",
+      "other_members_byte_equal": 90,
+      "patch": "0006-world-emp-decloak-adjacent.patch",
+      "patch_sha256": "c3c62404208927b8b4077b5d574df7363b5a272e3393982dafc9ae1d8bb30a79",
+      "changes": [
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.mm",
+          "prior_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+          "candidate_sha256": "8b6ff4b07cd2b40c6c5e8aa2f13ec581f19be1caf0ef5f0eb67865f527125aaa"
+        },
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.h",
+          "prior_sha256": "bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc",
+          "candidate_sha256": "c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79"
+        },
+        {
+          "path": "engine/rts/Rendering/Metal4/NativeEMPAdjacentBatch87.h",
+          "prior_sha256": null,
+          "candidate_sha256": "6ee5a301aa044eca024463fc2939e01964798b74905213b66004b445c7aaa59c"
+        }
+      ]
+    },
+    {
+      "step": "pip-aa-1024-inner",
+      "prior_engine_sha256": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+      "candidate_engine_sha256": "086fd62de589b5c07cbe0196b3ced0773d9cdf74804e0361728eaa946ea83fc2",
+      "rebuilt_archive": "librecoil-metal4-world-renderer.a",
+      "changed_member": "Metal4WeaponRangeNative.mm.o",
+      "other_members_byte_equal": 90,
+      "patch": "0007-pip-aa-1024-inner.patch",
+      "patch_sha256": "c5af6c5521c348e01c406391c3c4b79202998e92298ea09cb2cc6a5a85b3c7ea",
+      "changes": [
+        {
+          "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+          "prior_sha256": "ef6a553a684dadff8a41571a1ac5ade2dc91172ce0c944f1cfd6e9a3f6252e1d",
+          "candidate_sha256": "e1c7fca51841b587211e308d4f3ee8a8e5f69fee825b4279004b98889ccd4e5a"
+        },
+        {
+          "path": "engine/rts/Rendering/Metal4/PiPAAInnerMerged87.h",
+          "prior_sha256": null,
+          "candidate_sha256": "c2e03ecc71e66822f6fd49cff5262a072a2288ea519365dd402acdb511189e1a"
+        }
+      ]
+    }
+  ],
+  "apply_from_stable_rebuilt_source_bytes_verified": true,
+  "independent_clean_compilation_toolchain_regeneration_not_verified": true,
+  "no_lobby_game_recipe_build_bootstrap_or_cask_changes": true,
+  "file_manifest": [
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
+      "official_stable_sha256": "bb0fbce7fd9db1004dd7e5864d852f05880cce28fe437919c0b17b1b1b511ebc",
+      "prior_c371_sha256": "12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32",
+      "candidate_sha256": "e1c7fca51841b587211e308d4f3ee8a8e5f69fee825b4279004b98889ccd4e5a",
+      "bytes": 61730
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.h",
+      "official_stable_sha256": "bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc",
+      "prior_c371_sha256": "bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc",
+      "candidate_sha256": "c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79",
+      "bytes": 2584
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.mm",
+      "official_stable_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+      "prior_c371_sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8",
+      "candidate_sha256": "8b6ff4b07cd2b40c6c5e8aa2f13ec581f19be1caf0ef5f0eb67865f527125aaa",
+      "bytes": 82945
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeEMPAdjacentBatch87.h",
+      "official_stable_sha256": null,
+      "prior_c371_sha256": null,
+      "candidate_sha256": "6ee5a301aa044eca024463fc2939e01964798b74905213b66004b445c7aaa59c",
+      "bytes": 3832
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPAAInnerMerged87.h",
+      "official_stable_sha256": null,
+      "prior_c371_sha256": null,
+      "candidate_sha256": "c2e03ecc71e66822f6fd49cff5262a072a2288ea519365dd402acdb511189e1a",
+      "bytes": 4087
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPLrpcWideShort87.h",
+      "official_stable_sha256": null,
+      "prior_c371_sha256": null,
+      "candidate_sha256": "d163d3bcc8031238bc965b58c5a2f0e7b7841f4f5a1bbeb94dc256dc1c35db20",
+      "bytes": 4603
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/SpanMerged.h",
+      "official_stable_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+      "prior_c371_sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1",
+      "candidate_sha256": "c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521",
+      "bytes": 5562
+    }
+  ],
+  "base_patch_hashes": {
+    "0001-world-support-packed-sensor-retained-seam.patch": "5269483fa0576f1014b3964bb0bf7dc0cacc02ce7e52305d9b9efa4954e8247c",
+    "0002-world-AA-inner-remove-count-window.patch": "d3f3b61b95527b1355362568a2b664b744626580db499dee7f93755c0fee2e4d"
+  }
+}

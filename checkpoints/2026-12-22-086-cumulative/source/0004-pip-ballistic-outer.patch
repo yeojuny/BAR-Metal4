@@ -1,0 +1,35 @@
+--- a/engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm
++++ b/engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm
+@@ -142,6 +142,8 @@
+ bool SupportProof87On(){static const bool v=[](){const char* x=std::getenv("BAR_QA_WORLD_RANGE_FREEZE87");return x&&std::strcmp(x,"1")==0;}();return v;}
+ // Scratch treatment selector; never a per-roster eligibility rule.
+ bool CannonPiPInner87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_INNER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
++// Scratch cumulative toggle, actual original mode1 only; no population rule.
++bool CannonPiPOuter87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_OUTER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
+ unsigned ExactSpanEnabled() noexcept {
+  static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
+  return allow;
+@@ -181,7 +183,7 @@
+  if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
+  if(pipDiv&&PiPOneDiamondEnabled81()){
+   if(ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;}
+-  if(ExactSpanEnabled()==1||CannonPiPInner87())text+=SpanMergedSrc;
++  if(ExactSpanEnabled()==1||CannonPiPInner87()||CannonPiPOuter87())text+=SpanMergedSrc;
+  }
+  if(basicOne&&BasicExactSpanEnabled()){text+=BasicSpanSrc;text+=BasicMergedSpanSrc;}
+  if(basicOne&&BasicAAExactEnabledV10())text+=NativeBasicAAMinimapShaderSourceV10;
+@@ -694,7 +696,13 @@
+   draw.program.drawMode==2.f&&draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==1.25f&&
+   viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+   targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
+- const unsigned exactSpan=cannonInner87?1u:stockExactSpan;
++ const bool cannonOuter87=CannonPiPOuter87()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
++  draw.program.drawMode==1.f&&draw.vertexCount==128&&draw.instanceCount!=0&&u.values0[1]==1.f&&u.raster[1]==2.5f&&
++  PiPOriginalOuterStencil81(out.rasterState,draw.program.drawMode,false)&&
++  typed.reference==1&&typed.readMask==1&&typed.writeMask==1&&
++  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
++  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
++ const unsigned exactSpan=(cannonInner87||cannonOuter87)?1u:stockExactSpan;
+  if(stockExactSpan&&!basicSpan){
+   static std::atomic<uint32_t> witness{0};
+   if(witness.fetch_add(1,std::memory_order_relaxed)<12)

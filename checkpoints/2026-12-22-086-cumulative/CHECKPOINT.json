@@ -1,0 +1,30 @@
+{
+  "official_stable_tag": "v1.12.87",
+  "draft_prerelease_tag": "v1.12.87-checkpoint.20261222",
+  "snapshot_role": "new cumulative 086 AA leaf over verified 054",
+  "goal": "unofficial source-only cumulative research checkpoint",
+  "official_latest_or_homebrew_or_install_change": false,
+  "base_git_source_commit": "1e02b26df3dbaed0bc137fbc5464a4da8f356cb8",
+  "prior_source_checkpoint_binary_fingerprint": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+  "tested_local_candidate_binary_fingerprint": "086fd62de589b5c07cbe0196b3ced0773d9cdf74804e0361728eaa946ea83fc2",
+  "previous_local_profile_binary_fingerprint": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+  "runtime_flags_opt_in": {
+    "BAR_QA_WORLD_LINE_SUPPORT87": 1,
+    "BAR_QA_PIP_CANNON_INNER87": 1,
+    "BAR_QA_PIP_CANNON_OUTER87": 1,
+    "BAR_QA_PIP_LRPC_W5_SHORTONLY87": 1,
+    "BAR_QA_EMP_ADJACENT_BATCH87": 1,
+    "BAR_QA_PIP_AA_INNER_MERGE87": 1
+  },
+  "benchmark_pins": {
+    "loaded_result": "0735070dc42d79877721138de688dacd325f443184539ec1817f39e968d0d447",
+    "mixed_result": "960401fb4df1dfdaf7aacf4d2b2c8162c63cbd59c2ba45215d33dce2787b314f",
+    "archive_numeric_frame_intervals": "e15f8a3491c1fbde65b456f4a7f31bf2cbb120914bb4431c3bcb085710e8d8e8",
+    "benchmark_manifest_sha256": "40d99333991fed369f608565642a48da659f2acaf644640d41e11d57c8566d30"
+  },
+  "all_commander100_ATH_claimed": false,
+  "portable_clean_rebuild_verified": false,
+  "compiled_binary_included": false,
+  "source_hash_manifest": "source/BUILD-MANIFEST.json",
+  "raw_screen_or_personal_data_included": false
+}

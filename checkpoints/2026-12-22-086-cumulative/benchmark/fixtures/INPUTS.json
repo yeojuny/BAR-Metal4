@@ -1,0 +1,81 @@
+{
+  "map": "Seths Ravine Remake 1.3.1",
+  "map_sha256": "cd674ba4e1a1ced8524fe0b9bf1abb33170a04026289a139bbd3dbc17c2bb887",
+  "Apple": "Mac Studio M1 Ultra",
+  "physical_backing": "1920x1080 full 1x",
+  "stock_attack_widget_sha256": "dad161fa1facbff56c8c90b9cc6fda2d42f55ae1a57c597cf8192c71301f35cc",
+  "loaded_AA174": {
+    "stock_package_sha256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4",
+    "fixture_package_filename": "cd92193a7852f6a4c1ca8b2d9d9d5637.sdp",
+    "fixture_package_sha256": "aa1b71834ea46155ffe103fa90378191457fa4c39250f3e1c5a214d52c52486b",
+    "start_script_sha256": "ac3a8ebe37a1f6d5bc644d7b8d54b6500ba35192a6635b1f075b7ee51e83e791",
+    "script_files": {
+      "Legion400-Scene.lua": "d4abe0c77cd818ba4afc21aecc3076170a56ff8f9e389265ff5798a46cd1f6ae",
+      "Legion400-UI.lua": "bec6e2f55a7ffb9c1ff460407a96d0e8725a491d6c053caa0763cc6f61552ef0",
+      "Legion400-Synced.lua": "72eabba622b45446d6742e98c6bc4b2aa27f6b2fe8cc69fa35c733fe43167d18"
+    },
+    "game_version_token_from": "test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01-optionalai-start01-raptor-fix01-selectionaudio01",
+    "game_version_token_to": "test-31691-a617033-native220-official-logfix07-jammer9794-widgetlibs01-optionalai-start01-raptor-fix01-selectionaudio01-qa-dualslot-pip-cannon-loadeddose-equal400-sync-02",
+    "spawn_tick": 142,
+    "synced_move_tick": 800,
+    "commanded": 200,
+    "raw_tracked": 204,
+    "frames_per_window_ticks": 56,
+    "counts": [
+      0,
+      1,
+      2,
+      7,
+      19,
+      48,
+      128
+    ],
+    "window_bases": [
+      322,
+      388,
+      454,
+      520,
+      586,
+      652,
+      718,
+      822,
+      888,
+      954,
+      1020,
+      1086,
+      1152,
+      1218
+    ],
+    "window_relative_inclusive": [
+      6,
+      61
+    ],
+    "raw_same_state_hash": "a5b2a516d78a21b84ab2b7e7d3fa11f98f2a11bba7a9ba804aff23137f02d5ef",
+    "original_assets_hold": "174 Legion commanders and 26 ARM Seers selected, additional tracked background; original non-target VBO and world held unchanged; only allycannon draw count varied inside PiP by the QA sidecar. AA flag toggle never changes ring count."
+  },
+  "mixed_AA46": {
+    "package_sha256": "8862d4e1bc1338fed71df1a6f911a4f44f0bbb1880305e8f065f2c87f3b4e9b4",
+    "script_files": {
+      "Mixed200-UI.lua": "82c3048ef752a386f99c4fc09dfd2460b39b5f8e397bd8ecd348be559b490ea5",
+      "Mixed200-start.txt": "78cb83672d55d27c31b715c0e162f96faeecc2e79482eb93c56a14290a7805ca"
+    },
+    "state_observations": 29,
+    "states": {
+      "still": [
+        610,
+        760
+      ],
+      "moving": [
+        842,
+        995
+      ]
+    },
+    "roles": {
+      "A": "original 054",
+      "B": "086 AA OFF",
+      "C": "086 AA ON"
+    },
+    "launch_order": "ABCCBA",
+    "geometry": "same original 200 selected roster and map, verified 46 AA in separate untimed native prefix; 190+ visible and 150+ moving in accepted windows"
+  }
+}

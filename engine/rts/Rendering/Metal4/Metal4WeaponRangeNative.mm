@@ -10,6 +10,7 @@
 #include "BasicMergedSpan.h"
 #include "SpanMerged.h"
 #include "PiPLrpcWideShort87.h"
+#include "PiPAAInnerMerged87.h"
 #include "WorldInnerFast.h"
 #include "WorldLineSupport87.h"
 #include "NativeBasicMinimapSupportShaders81.h"
@@ -147,6 +148,8 @@ bool CannonPiPInner87(){static const bool enabled=[](){const char* x=std::getenv
 bool CannonPiPOuter87(){static const bool enabled=[](){const char* x=std::getenv("BAR_QA_PIP_CANNON_OUTER87");return x&&std::strcmp(x,"1")==0;}();return enabled;}
 // Optional exact width-five LRPC outer PiP short geometry. No number-of-rings condition.
 bool PiPLrpcWideShort87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_PIP_LRPC_W5_SHORTONLY87");return x&&std::strcmp(x,"1")==0;}();return v;}
+// Distinct, optional scratch AA inner PSO. No number-of-rings condition.
+bool PiPAAInnerMerged87(){static const bool v=[](){const char* x=std::getenv("BAR_QA_PIP_AA_INNER_MERGE87");return x&&std::strcmp(x,"1")==0;}();return v;}
 unsigned ExactSpanEnabled() noexcept {
  static const unsigned allow=[] {const char* v=std::getenv("BAR_NATIVE_QA_PIP_EXACT_SPAN");return !v?0u:std::strcmp(v,"1")==0?1u:std::strcmp(v,"2")==0?2u:std::strcmp(v,"4")==0?4u:0u;}();
  return allow;
@@ -186,8 +189,9 @@ MTL4LibraryDescriptor* RangeLibraryDescriptor(){
  if(basicOne||(pipDiv&&PiPOneDiamondEnabled81()))text+=NativePiPOneDiamondShaderSource81;
  if(pipDiv&&PiPOneDiamondEnabled81()){
   if(ExactSpanEnabled()){text+=SpanSrc;text+=SpanFourSrc;}
-  if(ExactSpanEnabled()==1||CannonPiPInner87()||CannonPiPOuter87()||PiPLrpcWideShort87())text+=SpanMergedSrc;
+  if(ExactSpanEnabled()==1||CannonPiPInner87()||CannonPiPOuter87()||PiPLrpcWideShort87()||PiPAAInnerMerged87())text+=SpanMergedSrc;
   if(PiPLrpcWideShort87())text+=PiPLrpcWideShortSrc87;
+  if(PiPAAInnerMerged87())text+=PiPAAInnerMergedSrc87;
  }
  if(basicOne&&BasicExactSpanEnabled()){text+=BasicSpanSrc;text+=BasicMergedSpanSrc;}
  if(basicOne&&BasicAAExactEnabledV10())text+=NativeBasicAAMinimapShaderSourceV10;
@@ -368,7 +372,7 @@ struct WeaponRangeGPU::Impl {
 	{
 		const bool line=draw.primitive==NativeDrawPrimitive::LineLoop;
 		const unsigned program=draw.program.defines->composite?5:draw.program.defines->maskPass?2:draw.program.maskClip>0.5f?(line?3:4):(line?1:0);
-		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==12?4194304u:exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u)|(support87?524288u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
+		const PipelineKey key{program|(rebaseFill?8u:0u)|(earlyMaskedLine?16u:0u)|(innerStrip?32u:0u)|(basicSupport81?64u:0u)|(pipSupport81?128u:0u)|(pipNoExit81?256u:0u)|(pipShortDiamond81?512u:0u)|(basicRefinement81?1024u:0u)|(basicAAExactV10?2048u:0u)|(exactSpan==12?4194304u:exactSpan==10?1048576u:exactSpan==2?4096u:exactSpan==4?8192u:exactSpan==8?16384u:exactSpan==9?65536u:exactSpan==1?32768u:0u)|(fastWorldInner?262144u:0u)|(support87?524288u:0u),color,depth,stencil,lease.SampleShadingKey(samples),validation,PipelineBits(draw.surface.blend,draw.raster.colorWrite),draw.raster.alphaToCoverage};
 		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(found->second);return found->second;}
 		const auto start=Clock::now();NSError* error=nil;
 		if(!library&&!Adopt(lease)){
@@ -384,7 +388,7 @@ struct WeaponRangeGPU::Impl {
     "Basic minimap conservative support outside proved program");
   Require(!pipSupport81||(program==1&&samples==1&&!innerStrip&&!earlyMaskedLine&&!rebaseFill&&!basicSupport81),
     "PiP support outside its original AA0 line pipeline");
-		vertex.name=support87?(innerStrip?@"OriginalWorldSupportedInner87":@"OriginalWorldSupportedLine87"):exactSpan==12?@"PiPLrpcWideShortVertex87":exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
+		vertex.name=support87?(innerStrip?@"OriginalWorldSupportedInner87":@"OriginalWorldSupportedLine87"):exactSpan==12?@"PiPLrpcWideShortVertex87":exactSpan==10?@"PiPAAInnerMergedVertex87":exactSpan==1?@"PiPMergedSpanVertex":exactSpan==9?@"BasicMergedSpanVertex":exactSpan==8?@"BasicSpanVertex":exactSpan==4?@"ExactSpanFourVertex":exactSpan==2?@"ExactSpanVertex":basicAAExactV10?@"BasicAAExactLineV10":basicRefinement81?@"BasicNoExitLine81":pipNoExit81?@"PiPSupportNoExitLine":pipSupport81?@"OriginalWeaponRangePiPSupportLine81":basicSupport81?@"OriginalWeaponRangeBasicMinimapSupportLine81":innerStrip?@"OriginalWeaponRangeInnerStrip":program==5?(rebaseFill?@"OriginalWeaponRangeCompositeRebased":@"OriginalWeaponRangeComposite"):line?@"OriginalWeaponRangeLine":(rebaseFill?@"OriginalWeaponRangeFillRebased":@"OriginalWeaponRangeFill");
 		constexpr const char* fragments[]={"OriginalWeaponRangeFillFragment","OriginalWeaponRangeLineFragment","OriginalWeaponRangeMaskFragment","OriginalWeaponRangeMaskedLineFragment","OriginalWeaponRangeMaskedFillFragment","OriginalWeaponRangeCompositeFragment"};
 		Require(!earlyMaskedLine||(program==3&&samples==1),"Early mask fragment outside proven program");
 		const bool pipDivFree=pipShortDiamond81&&PiPDivisionFreeEnabled81();
@@ -394,7 +398,7 @@ struct WeaponRangeGPU::Impl {
   if(pipOne)LOG("[PiPOneDiamond81] prepared exact PiP short pipeline program=%u",program);
   if(pipDivFree)LOG("[PiPDivisionFree81] prepared exact PiP short pipeline program=%u",program);
   if(basicAAExactV10)LOG("[BasicAAExactV10] original Basic cache ally antiair path program=%u",program);
-  fragment.name=fastWorldInner?@"WorldInnerFastFragment":exactSpan==12?@"PiPLrpcWideShortFragment87":exactSpan==1?@"PiPMergedSpanFragment":exactSpan==9?@"BasicMergedSpanFragment":exactSpan==8?@"BasicSpanFragment":exactSpan==4?@"ExactSpanFourFragment":exactSpan==2?@"ExactSpanFragment":basicAAExactV10?@"BasicAAExactFragmentV10":(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
+  fragment.name=fastWorldInner?@"WorldInnerFastFragment":exactSpan==12?@"PiPLrpcWideShortFragment87":(exactSpan==1||exactSpan==10)?@"PiPMergedSpanFragment":exactSpan==9?@"BasicMergedSpanFragment":exactSpan==8?@"BasicSpanFragment":exactSpan==4?@"ExactSpanFourFragment":exactSpan==2?@"ExactSpanFragment":basicAAExactV10?@"BasicAAExactFragmentV10":(pipOne||basicOne)?@"PiPOneDiamondOriginalLineFragment81":pipDivFree?@"PiPDivisionFreeOriginalLineFragment81":(pipShortDiamond81||basicRefinement81)?@"PiPShortOriginalLineFragment":earlyMaskedLine?@"OriginalWeaponRangeMaskedLineEarlyDiscardFragment":String(std::string(fragments[program])+((samples>1&&(program==1||program==3))?"MSAA":""));
 		descriptor.vertexFunctionDescriptor=vertex;descriptor.fragmentFunctionDescriptor=fragment;descriptor.inputPrimitiveTopology=MTLPrimitiveTopologyClassTriangle;descriptor.rasterSampleCount=samples;descriptor.alphaToCoverageState=draw.raster.alphaToCoverage?MTL4AlphaToCoverageStateEnabled:MTL4AlphaToCoverageStateDisabled;
 		const auto& b=draw.surface.blend;const auto& m=draw.raster.colorWrite;auto attachment=descriptor.colorAttachments[0];attachment.pixelFormat=color;
 		attachment.blendingState=b.enabled?MTL4BlendStateEnabled:MTL4BlendStateDisabled;
@@ -720,7 +724,14 @@ std::unique_ptr<PreparedWeaponRangeDraw> WeaponRangeGPU::PrepareBasicSupport81(R
   depth==MTLPixelFormatDepth32Float&&stencil==MTLPixelFormatStencil8&&
   viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
   targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
- const unsigned exactSpan=lrpcWideShort87?12u:(cannonInner87||cannonOuter87)?1u:stockExactSpan;
+ const bool aaInnerMerged87=PiPAAInnerMerged87()&&pipShortDiamond81&&PiPDivisionFreeEnabled81()&&PiPOneDiamondEnabled81()&&
+  draw.program.drawMode==2.f&&draw.vertexCount==1024&&draw.instanceCount!=0&&draw.program.rotation==0&&
+  u.values0[1]==0.f&&u.raster[1]==1.25f&&aas.depthTest&&!aas.depthWrite&&aas.depthCompare==ScreenAlphaCompare::LessEqual&&
+  !aas.stencilTest&&typed==aas.backStencil&&typed.reference==4&&typed.readMask==4&&typed.writeMask==4&&
+  PiPReadOnlyStencil81(typed)&&
+  viewport.originX==0&&viewport.originY==0&&viewport.width==460&&viewport.height==345&&
+  targetExtent[0]==1920&&targetExtent[1]==1080&&scissor.x==0&&scissor.y==0&&scissor.width==460&&scissor.height==345;
+ const unsigned exactSpan=aaInnerMerged87?10u:lrpcWideShort87?12u:(cannonInner87||cannonOuter87)?1u:stockExactSpan;
  if(stockExactSpan&&!basicSpan){
   static std::atomic<uint32_t> witness{0};
   if(witness.fetch_add(1,std::memory_order_relaxed)<12)
@@ -755,6 +766,6 @@ out.pipeline=getPipeline87(supportEligible87&&Support87()&&!SupportProof87On());
  out.depth=effectstate::Depth(lease,out.rasterState,stencil);
 
  out.witnessStrip=recordInnerStrip;out.stripApplied=innerStrip;
-	out.count=composite?draw.vertexCount:line?draw.vertexCount*((exactSpan==9||exactSpan==12)?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
+	out.count=composite?draw.vertexCount:line?draw.vertexCount*((exactSpan==9||exactSpan==10||exactSpan==12)?6:exactSpan==8?12:exactSpan?6*exactSpan:6):(draw.vertexCount-2)*3;out.instances=draw.instanceCount;return result;
 }
 }

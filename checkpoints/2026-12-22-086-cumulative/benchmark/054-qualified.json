@@ -1,0 +1,679 @@
+{
+  "local_054_engine_sha256": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+  "provenance": {
+    "qualified_report_sha256": {
+      "PiP-proof": "169e226c535c0f221f1b38120b10c7bd2d06be92301a84de46f78f11a51f4460",
+      "PiP-entry": "fb08038259ce106c73bedc50a0c54d9fe458f039e74af151a0e2b272b2f3ec21",
+      "PiP-bench": "7908db8368185afe081fefce1772d4c6f55d3b03399be0573268c59c073466f0",
+      "Basic-proof": "9b12b0ee9f1ff017ee424510c845c579325c8bfa617a45432ddf909ffd2f6a14",
+      "Basic-entry": "ee99d960376b98144436c1b26210dbd2803f0e6ea47f2e7f32aed12477433cea",
+      "Basic-bench": "a4318e3f2bde55cd0a02b5242d4737a304227730ba37febc74353d6908f0b465",
+      "mixed-PiP": "e7c75c3d5bc45356b9411900dbc6c5894c055be33802d2a956d7e52ed3ce5772",
+      "historic-Basic": "60cc69848215b80e79d0f29d8b94072c46ca5d240138db39c9fcd0fdb782c33d",
+      "historic-PiP": "8425f46f11836c18dc12a05d485edd9421a901db751aec5b68aa66fdc7078a3c"
+    }
+  },
+  "geometry": {
+    "EMP_world": {
+      "continuous_original_draws_before": 60,
+      "after": 1,
+      "original_segments": 3840,
+      "mode_examples": [
+        "Basic",
+        "PiP"
+      ],
+      "plane_difference_AA_and_AB": [
+        0,
+        0,
+        0
+      ],
+      "positive_color_on_omission": 44581
+    }
+  },
+  "original_fullscreen_armed": "Mac Studio, 1920x1080 physical fullscreen 1x",
+  "historical_ARM100_FPS": {
+    "Basic": {
+      "selected": 98.56,
+      "unselected": 107.96
+    },
+    "PiP": {
+      "selected": 93.77,
+      "unselected": 107.25
+    }
+  },
+  "mixed_real_PiP_pairs": {
+    "AB": {
+      "window": {
+        "still": {
+          "A": {
+            "fps": 85.36,
+            "p95_ms": 19.41,
+            "mean_ms": 11.71463,
+            "frames": 430,
+            "min_visible": 200,
+            "peak_moving": 0
+          },
+          "B": {
+            "fps": 90.33,
+            "p95_ms": 18.13,
+            "mean_ms": 11.07063,
+            "frames": 454,
+            "min_visible": 200,
+            "peak_moving": 0
+          },
+          "delta_FPS_pct": 5.822,
+          "saved_ms": 0.644,
+          "delta_p95_ms": -1.28
+        },
+        "moving": {
+          "A": {
+            "fps": 77.01,
+            "p95_ms": 21.19,
+            "mean_ms": 12.98455,
+            "frames": 396,
+            "min_visible": 200,
+            "peak_moving": 196
+          },
+          "B": {
+            "fps": 83.74,
+            "p95_ms": 20.05,
+            "mean_ms": 11.94144,
+            "frames": 430,
+            "min_visible": 200,
+            "peak_moving": 196
+          },
+          "delta_FPS_pct": 8.739,
+          "saved_ms": 1.0431,
+          "delta_p95_ms": -1.14
+        }
+      },
+      "common_sim_motion_ticks": [
+        630,
+        660,
+        690,
+        720,
+        750,
+        775,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990
+      ]
+    },
+    "BA": {
+      "window": {
+        "still": {
+          "A": {
+            "fps": 84.78,
+            "p95_ms": 19.29,
+            "mean_ms": 11.7949,
+            "frames": 427,
+            "min_visible": 200,
+            "peak_moving": 0
+          },
+          "B": {
+            "fps": 90.36,
+            "p95_ms": 17.31,
+            "mean_ms": 11.06742,
+            "frames": 455,
+            "min_visible": 200,
+            "peak_moving": 0
+          },
+          "delta_FPS_pct": 6.582,
+          "saved_ms": 0.7275,
+          "delta_p95_ms": -1.98
+        },
+        "moving": {
+          "A": {
+            "fps": 79.26,
+            "p95_ms": 21.02,
+            "mean_ms": 12.61627,
+            "frames": 407,
+            "min_visible": 200,
+            "peak_moving": 196
+          },
+          "B": {
+            "fps": 83.08,
+            "p95_ms": 19.86,
+            "mean_ms": 12.03636,
+            "frames": 427,
+            "min_visible": 200,
+            "peak_moving": 196
+          },
+          "delta_FPS_pct": 4.82,
+          "saved_ms": 0.5799,
+          "delta_p95_ms": -1.16
+        }
+      },
+      "common_sim_motion_ticks": [
+        630,
+        660,
+        690,
+        720,
+        750,
+        775,
+        780,
+        810,
+        840,
+        870,
+        900,
+        930,
+        960,
+        990
+      ]
+    }
+  },
+  "historical_ARM100_arms": {
+    "Basic": [
+      {
+        "states": {
+          "selected": {
+            "fps": 98.31,
+            "p95_ms": 16.36,
+            "frames": 385
+          },
+          "unselected": {
+            "fps": 106.71,
+            "p95_ms": 15.19,
+            "frames": 418
+          }
+        },
+        "engine": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+        "role": "A",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 98.62,
+            "p95_ms": 16.58,
+            "frames": 387
+          },
+          "unselected": {
+            "fps": 106.87,
+            "p95_ms": 15.33,
+            "frames": 418
+          }
+        },
+        "engine": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+        "role": "B",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 97.82,
+            "p95_ms": 16.67,
+            "frames": 383
+          },
+          "unselected": {
+            "fps": 106.57,
+            "p95_ms": 15.24,
+            "frames": 418
+          }
+        },
+        "engine": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+        "role": "B",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 99.28,
+            "p95_ms": 16.41,
+            "frames": 389
+          },
+          "unselected": {
+            "fps": 107.59,
+            "p95_ms": 15.04,
+            "frames": 422
+          }
+        },
+        "engine": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+        "role": "A",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      }
+    ],
+    "PiP": [
+      {
+        "states": {
+          "selected": {
+            "fps": 94.23,
+            "p95_ms": 17.31,
+            "frames": 369
+          },
+          "unselected": {
+            "fps": 106.6,
+            "p95_ms": 15.14,
+            "frames": 416
+          }
+        },
+        "engine": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+        "role": "B",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 94.13,
+            "p95_ms": 17.28,
+            "frames": 368
+          },
+          "unselected": {
+            "fps": 106.73,
+            "p95_ms": 15.18,
+            "frames": 418
+          }
+        },
+        "engine": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+        "role": "A",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 93.56,
+            "p95_ms": 17.31,
+            "frames": 367
+          },
+          "unselected": {
+            "fps": 106.56,
+            "p95_ms": 15.13,
+            "frames": 417
+          }
+        },
+        "engine": "c371a569b48ae2059b4601d41d92ef2531e5c1bf1988fe907d86df5835187f52",
+        "role": "A",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      },
+      {
+        "states": {
+          "selected": {
+            "fps": 93.84,
+            "p95_ms": 17.5,
+            "frames": 367
+          },
+          "unselected": {
+            "fps": 107.03,
+            "p95_ms": 15.1,
+            "frames": 420
+          }
+        },
+        "engine": "054ee5565527715e93179c16f89b5f1d6c8a2fdf5c5bcfff01201e3890e60888",
+        "role": "B",
+        "sensor": 1,
+        "world": 1,
+        "support": 1
+      }
+    ]
+  },
+  "EMP_world_ABBA_pairs": {
+    "Basic": {
+      "chronological-first": {
+        "SEL_ON": {
+          "ticks": 50,
+          "off": {
+            "fps": 139.86761180801307,
+            "p95_ms": 9.2840004,
+            "samples": 233,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 146.08448500761898,
+            "p95_ms": 9.23499966,
+            "samples": 243,
+            "above_12ms": 3
+          },
+          "fps_pct": 4.444826875387986,
+          "p95_delta_ms": -0.04900074000000032,
+          "original_Lua_callback_ms": [
+            0.31200001,
+            0.31049999500000003
+          ]
+        },
+        "SEL_OFF": {
+          "ticks": 50,
+          "off": {
+            "fps": 146.58914047775357,
+            "p95_ms": 9.05099964,
+            "samples": 245,
+            "above_12ms": 1
+          },
+          "on": {
+            "fps": 147.58766127214545,
+            "p95_ms": 9.15400028,
+            "samples": 246,
+            "above_12ms": 4
+          },
+          "fps_pct": 0.6811696904269748,
+          "p95_delta_ms": 0.10300063999999942,
+          "original_Lua_callback_ms": [
+            0.30899999,
+            0.31099999
+          ]
+        },
+        "SEL_RESTORE": {
+          "ticks": 50,
+          "off": {
+            "fps": 142.00894143177814,
+            "p95_ms": 9.22200012,
+            "samples": 237,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 142.86271649596105,
+            "p95_ms": 9.25800037,
+            "samples": 238,
+            "above_12ms": 3
+          },
+          "fps_pct": 0.6012121881727284,
+          "p95_delta_ms": 0.03600024999999896,
+          "original_Lua_callback_ms": [
+            0.3092499925,
+            0.310749995
+          ]
+        },
+        "DESEL": {
+          "ticks": 50,
+          "off": {
+            "fps": 148.6746288682501,
+            "p95_ms": 8.99699974,
+            "samples": 247,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 150.76450158834496,
+            "p95_ms": 8.85099983,
+            "samples": 252,
+            "above_12ms": 2
+          },
+          "fps_pct": 1.4056686981521516,
+          "p95_delta_ms": -0.14599991000000045,
+          "original_Lua_callback_ms": [
+            -1.0,
+            -1.0
+          ]
+        }
+      },
+      "chronological-second": {
+        "SEL_ON": {
+          "ticks": 50,
+          "off": {
+            "fps": 143.7504053754608,
+            "p95_ms": 9.58100033,
+            "samples": 237,
+            "above_12ms": 1
+          },
+          "on": {
+            "fps": 148.95440604435802,
+            "p95_ms": 9.06499958,
+            "samples": 248,
+            "above_12ms": 1
+          },
+          "fps_pct": 3.6201641694887376,
+          "p95_delta_ms": -0.5160007499999999,
+          "original_Lua_callback_ms": [
+            0.3120000075,
+            0.308
+          ]
+        },
+        "SEL_OFF": {
+          "ticks": 50,
+          "off": {
+            "fps": 143.09316922414877,
+            "p95_ms": 9.50899982,
+            "samples": 238,
+            "above_12ms": 4
+          },
+          "on": {
+            "fps": 152.32840602024248,
+            "p95_ms": 8.89999962,
+            "samples": 254,
+            "above_12ms": 3
+          },
+          "fps_pct": 6.45400255383759,
+          "p95_delta_ms": -0.6090002000000005,
+          "original_Lua_callback_ms": [
+            0.30700001,
+            0.30700001
+          ]
+        },
+        "SEL_RESTORE": {
+          "ticks": 50,
+          "off": {
+            "fps": 141.46671022774427,
+            "p95_ms": 9.60999966,
+            "samples": 236,
+            "above_12ms": 2
+          },
+          "on": {
+            "fps": 147.89964434489374,
+            "p95_ms": 9.06700039,
+            "samples": 246,
+            "above_12ms": 2
+          },
+          "fps_pct": 4.547313008688203,
+          "p95_delta_ms": -0.5429992699999993,
+          "original_Lua_callback_ms": [
+            0.30700001,
+            0.31074999999999997
+          ]
+        },
+        "DESEL": {
+          "ticks": 50,
+          "off": {
+            "fps": 153.70270397434123,
+            "p95_ms": 9.15799999,
+            "samples": 256,
+            "above_12ms": 2
+          },
+          "on": {
+            "fps": 152.0283768406952,
+            "p95_ms": 8.86200047,
+            "samples": 253,
+            "above_12ms": 2
+          },
+          "fps_pct": -1.0893283529517794,
+          "p95_delta_ms": -0.2959995200000005,
+          "original_Lua_callback_ms": [
+            -1.0,
+            -1.0
+          ]
+        }
+      }
+    },
+    "PiP": {
+      "chronological-first": {
+        "SEL_ON": {
+          "ticks": 50,
+          "off": {
+            "fps": 137.38134278792967,
+            "p95_ms": 9.49400043,
+            "samples": 228,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 143.50501692833666,
+            "p95_ms": 9.47099972,
+            "samples": 239,
+            "above_12ms": 2
+          },
+          "fps_pct": 4.457427781776646,
+          "p95_delta_ms": -0.023000709999999813,
+          "original_Lua_callback_ms": [
+            0.307000005,
+            0.311750005
+          ]
+        },
+        "SEL_OFF": {
+          "ticks": 50,
+          "off": {
+            "fps": 140.74940944402914,
+            "p95_ms": 9.64099979,
+            "samples": 235,
+            "above_12ms": 2
+          },
+          "on": {
+            "fps": 149.41393885141514,
+            "p95_ms": 8.97000027,
+            "samples": 250,
+            "above_12ms": 3
+          },
+          "fps_pct": 6.155996988983148,
+          "p95_delta_ms": -0.6709995200000005,
+          "original_Lua_callback_ms": [
+            0.30799999749999996,
+            0.3120000075
+          ]
+        },
+        "SEL_RESTORE": {
+          "ticks": 50,
+          "off": {
+            "fps": 138.0619345341297,
+            "p95_ms": 9.53899956,
+            "samples": 230,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 141.98367337027213,
+            "p95_ms": 9.64900017,
+            "samples": 237,
+            "above_12ms": 3
+          },
+          "fps_pct": 2.8405648880524215,
+          "p95_delta_ms": 0.11000061000000017,
+          "original_Lua_callback_ms": [
+            0.3070000025,
+            0.3135
+          ]
+        },
+        "DESEL": {
+          "ticks": 50,
+          "off": {
+            "fps": 146.29089360672435,
+            "p95_ms": 9.15400028,
+            "samples": 243,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 148.92596144594472,
+            "p95_ms": 8.89700031,
+            "samples": 248,
+            "above_12ms": 2
+          },
+          "fps_pct": 1.8012521314582086,
+          "p95_delta_ms": -0.25699997000000074,
+          "original_Lua_callback_ms": [
+            -1.0,
+            -1.0
+          ]
+        }
+      },
+      "chronological-second": {
+        "SEL_ON": {
+          "ticks": 50,
+          "off": {
+            "fps": 137.2947768653597,
+            "p95_ms": 9.81400013,
+            "samples": 229,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 141.81669603577407,
+            "p95_ms": 9.52799988,
+            "samples": 236,
+            "above_12ms": 3
+          },
+          "fps_pct": 3.2935842671195426,
+          "p95_delta_ms": -0.28600025000000073,
+          "original_Lua_callback_ms": [
+            0.30500001,
+            0.309499995
+          ]
+        },
+        "SEL_OFF": {
+          "ticks": 50,
+          "off": {
+            "fps": 140.8614488217724,
+            "p95_ms": 9.64400005,
+            "samples": 235,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 145.77137079839954,
+            "p95_ms": 9.30700016,
+            "samples": 243,
+            "above_12ms": 3
+          },
+          "fps_pct": 3.48563927014518,
+          "p95_delta_ms": -0.3369998900000013,
+          "original_Lua_callback_ms": [
+            0.304750005,
+            0.31099999
+          ]
+        },
+        "SEL_RESTORE": {
+          "ticks": 50,
+          "off": {
+            "fps": 138.64015034642193,
+            "p95_ms": 9.92599964,
+            "samples": 231,
+            "above_12ms": 1
+          },
+          "on": {
+            "fps": 143.3385650471592,
+            "p95_ms": 9.6260004,
+            "samples": 239,
+            "above_12ms": 2
+          },
+          "fps_pct": 3.3889278747875506,
+          "p95_delta_ms": -0.29999924,
+          "original_Lua_callback_ms": [
+            0.30674999999999997,
+            0.31400001
+          ]
+        },
+        "DESEL": {
+          "ticks": 50,
+          "off": {
+            "fps": 147.19400167124044,
+            "p95_ms": 9.61999989,
+            "samples": 245,
+            "above_12ms": 3
+          },
+          "on": {
+            "fps": 146.83627771157782,
+            "p95_ms": 9.25399971,
+            "samples": 245,
+            "above_12ms": 3
+          },
+          "fps_pct": -0.24302889764598046,
+          "p95_delta_ms": -0.36600018000000034,
+          "original_Lua_callback_ms": [
+            -1.0,
+            -1.0
+          ]
+        }
+      }
+    }
+  },
+  "limits": "Wall DrawScreen callback, not monitor present. Separate scenes; do not add percentages. No 086 AA proof or performance claimed by this 054 intermediate."
+}
