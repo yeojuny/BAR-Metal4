@@ -389,7 +389,7 @@ std::unique_ptr<PreparedSensor31657CircleDraw> Sensor31657CircleGPU::Prepare(Run
 		out.indices=impl->indices.Prepare(lease);
 
 	static const bool qa=EnablesSensor84("BAR_NATIVE_QA_SENSOR_INVARIANTS84")&&EnablesSensor84("BAR_SENSOR_CIRCLE_HEIGHT_SKIP")&&EnablesSensor84("BAR_SENSOR_CIRCLE_SATURATE");
-	if(!(qa&&samples==1&&draw.instanceCount>=32&&draw.instanceCount<=4096&&
+	if(!(qa&&samples==1&&draw.instanceCount>0&&
 	     draw.instanceCount==uniform.counts[3]&&draw.instanceCount==positions.circles.size()&&
 	     (defines.circleSegments==125||defines.circleSegments==61)))return result;
 	if(frame.packets&&Invariant84Fault(Invariant84Fallback::BudgetAfterOne)){
