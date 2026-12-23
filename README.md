@@ -29,6 +29,8 @@ The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use P
 
 ## Performance in the tested scenes
 
+The twelve new optional rendering switches are enabled by default only on the tested M1 Ultra Mac Studio hardware and macOS driver build (Mac13,2, build 26D5036g). Other hardware or OS builds leave these optional paths off. Set `BAR_METAL4_VERIFIED_PROFILE=off` to disable them on the tested configuration too. No telemetry is used for this check.
+
 M1 Ultra Mac Studio, actual fullscreen 1920×1080. Compared with the fixed **local 086 baseline**, the combined radar/jammer build measured +23.8–26.6% moving FPS in PiP and +23.53–27.21% in Basic in a controlled 200-unit scene with both overlays active. Stationary results were mixed; the checked graphics output was identical. This is not a general FPS guarantee or a comparison against released 1.12.86.
 
 **Additional ARM Commander 100 whole-app observations (FPS ranges across repeated runs):**
