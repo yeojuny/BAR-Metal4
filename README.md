@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.83](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.83), or install the same Apple Silicon build with Homebrew:
+[Download BAR Metal4 1.12.88](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -13,13 +13,39 @@ brew install --cask yeojuny/bar-metal4/bar-metal4
 open "/Applications/BAR Metal4.app"
 ```
 
-To upgrade an existing Homebrew installation, run `brew update` then `brew upgrade --cask yeojuny/bar-metal4/bar-metal4`.
+For an existing Homebrew installation, check the cask version before upgrading. Once the tap advertises the desired release, update Homebrew metadata and upgrade **only this cask**:
+
+```sh
+brew update
+brew info --cask yeojuny/bar-metal4/bar-metal4
+brew upgrade --cask yeojuny/bar-metal4/bar-metal4
+```
+
+The explicit trust command above trusts this third-party tap; inspect its [cask](https://github.com/yeojuny/homebrew-bar-metal4/blob/main/Casks/bar-metal4.rb) first. It is not a recommendation to trust arbitrary taps. You can also use the direct release ZIP without Homebrew.
 
 Allow at least 10 GB of free disk space and a stable internet connection. On first launch the app downloads pinned game data from the official BAR CDN and original Recoil resources from the official Recoil repository, then applies and verifies the bundled code changes. Maps are downloaded in the lobby. You do not need an existing installation or the retired content formula.
 
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
+## Performance in the tested scenes
+
+M1 Ultra Mac Studio, actual fullscreen 1920×1080. Compared with the fixed **local 086 baseline**, the combined radar/jammer build measured +23.8–26.6% moving FPS in PiP and +23.53–27.21% in Basic in a controlled 200-unit scene with both overlays active. Stationary results were mixed; the checked graphics output was identical. This is not a general FPS guarantee or a comparison against released 1.12.86.
+
+**Additional ARM Commander 100 whole-app observations (FPS ranges across repeated runs):**
+
+| Minimap / selection | MVK app | Ben Breen bundled app | Native Metal4 combined |
+|---|---:|---:|---:|
+| Basic / selected | 47.98–48.15 | 66.26–66.64 | 97.35–97.50 |
+| Basic / unselected | 49.42–50.19 | 67.88–68.18 | 106.09–106.12 |
+| PiP / selected | 47.74–48.52 | 66.21–66.33 | 93.23–93.31 |
+| PiP / unselected | 49.35–50.10 | 67.77–67.99 | 105.57–106.16 |
+
+Whole applications differ in engine/sync version and long-movement trajectory; these are not driver-only measurements or full graphics-equivalence proof. Separate moving mixed-200 observations were essentially tied (MVK ~93, native 92.93 FPS).
+
 ## Test releases and source
+
+- [v1.12.88 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88): combined radar and jammer preview optimization and benchmark conditions.
+- [v1.12.87 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.87).
 
 - [v1.12.44 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.44) cover HAPFS stability, engine archive streaming, and the Electron 45 lobby update.
 - [v1.12.43 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.43) cover lobby low-space download guidance. The native engine is unchanged from 1.12.42.
