@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "release": "1.12.88",
+  "engineSha256": "e1f14ae9fd785712ce11e002ba21cd33a892aa1dd5dc6296b0a371a1f89c1231",
+  "basedOnSourceCheckpoint": "10d1b45e28b25152be43cd74e35402a182bef300",
+  "gameContentChanged": false,
+  "syncVersion": "2026.09.01-24-g01efdf4 master",
+  "profile": "auto: validated M1 Ultra Mac Studio configuration / same macOS driver build only; off: disable these optional routes",
+  "newSwitches": [
+    "BAR_QA_WORLD_LINE_SUPPORT87",
+    "BAR_QA_PIP_CANNON_INNER87",
+    "BAR_QA_PIP_CANNON_OUTER87",
+    "BAR_QA_PIP_AA_INNER_MERGE87",
+    "BAR_QA_PIP_LRPC_W5_SHORTONLY87",
+    "BAR_QA_EMP_ADJACENT_BATCH87",
+    "BAR_QA_RADAR_PACKED87",
+    "BAR_QA_RADAR_PACKED_FUSED87",
+    "BAR_QA_RADAR_PACKED87_ASYNC",
+    "BAR_QA_RADAR_PACKED_FUSED87_ASYNC",
+    "BAR_QA_JAMMER_R16_SEED87",
+    "BAR_QA_JAMMER_R16_SEED87_PRECISION_OK"
+  ],
+  "combinedPatchSha256": "7ad9a6df7cd2f3520833b38a6f4286d09a14eaed298508a8b0a03bfc4b5855f1",
+  "engineArchiveDelta": {
+    "changedObject": "Metal4SensorPreviewNative.mm.o",
+    "otherObjectsByteIdentical": 90
+  },
+  "testedParent": "086fd62de589b5c07cbe0196b3ced0773d9cdf74804e0361728eaa946ea83fc2",
+  "firstUseAndOtherHardwareNotCertified": true
+}
