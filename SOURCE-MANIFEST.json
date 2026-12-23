@@ -1,5 +1,5 @@
 {
-  "version": "1.12.87",
+  "version": "1.12.88",
   "files": [
     {
       "path": ".gitattributes",
@@ -8,6 +8,10 @@
     {
       "path": ".gitignore",
       "sha256": "9b6e510de4b6f9569d757d46888fde9bbc0a55d144899c8ff3b591af93cf4122"
+    },
+    {
+      "path": "BENCHMARK_BASELINE.md",
+      "sha256": "78e812450fc69861c91abae92f632095ccb385594e8d56bebbd065c6918dc6e6"
     },
     {
       "path": "BUILD-1.12.61.md",
@@ -56,6 +60,10 @@
     {
       "path": "BUILD-1.12.87.md",
       "sha256": "b2063df59fb03023b7bb4829e9b58a71accc79c5a017a84dd757acaa89ff8373"
+    },
+    {
+      "path": "BUILD-1.12.88.md",
+      "sha256": "3c0051079a2761826cefc13d52ddb6c66bb8aca3d2dac874ad55950591d8ae8a"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -118,8 +126,16 @@
       "sha256": "a88f90e4e8e72a3bc25ae999cfa2313d21c924ad3f2617ba36945b3d50186f37"
     },
     {
+      "path": "RELEASE-NOTES-1.12.88.md",
+      "sha256": "e7944ff12112103ddd3bd433b52d2e68ebffd78ca4af5c9eeebabf7070278644"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "9554f6427424e779cc0680ec9fb6a73f85de58704c9317c897da0004f41c94e5"
+      "sha256": "cf84a46160b188334ac810e550aa6967533680351b2d7e56742ca592b76aad94"
+    },
+    {
+      "path": "RENDERING-PATH-STATUS.ko.md",
+      "sha256": "efdf83894dd13c15ac49315ccf6ae1826bc8292a4e637ea65922ff9c92593358"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1366,6 +1382,318 @@
       "sha256": "edec3839345a2f85c67204e034fe076810d729f96ad80e1a73040bfa5ccf9777"
     },
     {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/BENCHMARK_BASELINE.md",
+      "sha256": "616d9f4f70eb932c134a299bfceb7c6fc7db401388d7fa038df238671cf79511"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/CHECKPOINT.json",
+      "sha256": "04d56ca4897be814edb8c0c92dc785a124f38c381fd09f5fad5846cace1d6e34"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/FILE-SHA256SUMS",
+      "sha256": "e63849a0145fa0fefb1f79d9968260e8e6df4d8e58b5e2e06fcc1d0d96335a32"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/README-CHECKPOINT.md",
+      "sha256": "503d6f85d441b5b0232ee373a4b8a56e732104c3b5000fc48b8dc1b475897be7"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/COMMANDER100-BASELINE.json",
+      "sha256": "8e2d02aa9667f14a38ab0be7b96275cba00e0ba0fc6ecdf234d2f1c4cf623aa7"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/COMMANDER100-paired.csv",
+      "sha256": "74e270983493f306170aad40ebbe21abea33c770e8187878bcb2fe561e5a7ab2"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/COMMANDER100-results.csv",
+      "sha256": "129e993cefed1e988e1c6fac6b2e73a4b4ffed20d3895b071063279ab4ac399d"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/LEGION400-AA128-baseline.json",
+      "sha256": "729f10edc704e7a28b16f27334476ccc19156da354d0f7829b57a8e84df4a455"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/LEGION400-AA128-fixture-pins.json",
+      "sha256": "14c7f5e3eb09ffd7422ab779cddc8fd203c6869ee80cb9d7f9698f5854937b2f"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/QUALIFIED-REFERENCE-RUN-MANIFEST.json",
+      "sha256": "9fb9841d4d1a567464d89368973b399818c7788960b97681d7f27ef5443da13c"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/fixture/Commander100-Basic-sanitized.cfg",
+      "sha256": "9dcfd2339b55a01f1693e449b38649a553087460a445b8b9206e06c90d237229"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/fixture/Commander100-PiP-sanitized.cfg",
+      "sha256": "4056aa06e40948c102b1e3b41e4897f47cce467ae0b60592de98b0fe73863357"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/fixture/Commander100-start-script.txt",
+      "sha256": "03da9f8d2d743a1246861373ad7fe0c53164fa6ba9da038f4a2ab7f8ba0871f4"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/fixture/zzz_cost_attribution.lua",
+      "sha256": "49b3bef5db810a91dd50b9528d5cfbaece6078fca98629abc89ada7837b61e8e"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/raw/COMMANDER100-A-and-B-frame-intervals.csv",
+      "sha256": "091f951d03b8ee842a90ad6c7459def89bce7ae8f010ab1d29f3892866864f28"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/benchmark/raw/COMMANDER100-B-frame-intervals.csv",
+      "sha256": "3885515d0e40af1942790a66fd1d182fe778ab037d5aac929a646a57a10d98d4"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/licenses/engine/AUTHORS",
+      "sha256": "74452c0041f38d1b00872b41b673b5758e1331c4ffe5779031ea15faf1f9d07c"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/licenses/engine/LICENSE",
+      "sha256": "dc8f7f54a85ff71b69085293f5ecbee5e1a19638cca40e480acde1f3e2250de9"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/licenses/engine/LICENSE.html",
+      "sha256": "cee67a9b47fd0eba60a44be3620e4c5bfa39c6dfee4fb8933ef52de7a71b73f6"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/licenses/engine/gpl-2.0.txt",
+      "sha256": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/licenses/engine/gpl-3.0.txt",
+      "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/source/0001-world-support-packed-sensor-retained-seam.patch",
+      "sha256": "5269483fa0576f1014b3964bb0bf7dc0cacc02ce7e52305d9b9efa4954e8247c"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/source/0002-world-AA-inner-remove-count-window.patch",
+      "sha256": "d3f3b61b95527b1355362568a2b664b744626580db499dee7f93755c0fee2e4d"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/source/BUILD-MANIFEST.json",
+      "sha256": "bd31ae0d2cf3759a8b118230d860d4eab814dc70d2f6a2170acb956d838686cd"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/tools/compare_benchmark.py",
+      "sha256": "7949636a382f733c1ab7eb51f9d934c63f1d5575db288d55ee6c1d4839aeb463"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/tools/stage_commander100_fixture.py",
+      "sha256": "2bbc8d46813df1949be1a78c5c8e3afd227e85a66caa72abdb77fdff421101c5"
+    },
+    {
+      "path": "checkpoints/2026-12-21-aa-inner-nocount/tools/verify_sources.py",
+      "sha256": "7779309795f363539a4a28720cdf93f6ea8dec2c56f3b3aae93915a45a4b94fc"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/BENCHMARK-BASELINE.ko.md",
+      "sha256": "2e256ee7236aa92f2a8f3d1d33ce9258ffc56a3d4cb337703be092b052b55288"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/CHECKPOINT.json",
+      "sha256": "2a6acc8b08f940afa2286539115ffc48b4dbe1485949b1f4779b9c9814d52737"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/FILE-SHA256SUMS",
+      "sha256": "59dfe614b740675ebec508acd0c8055138256787d47801ab07999831891cc3f3"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/README-CHECKPOINT.md",
+      "sha256": "a667efbfd750e6991577df36eff40f9290292b810401af03d67eac35bade5df7"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/benchmark/054-qualified.json",
+      "sha256": "d5a09f253d974cb784d3737bf0fdd2ecbf04bc431c8a2e53cb650eccf81a61fe"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/benchmark/fixtures/INPUTS.json",
+      "sha256": "8def63ed076851736f8f478e1f7f1f354eeb2cc9a14e2ec93e653b390e360544"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/benchmark/fixtures/Mixed200-UI.lua",
+      "sha256": "82c3048ef752a386f99c4fc09dfd2460b39b5f8e397bd8ecd348be559b490ea5"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/benchmark/fixtures/Mixed200-start.txt",
+      "sha256": "78cb83672d55d27c31b715c0e162f96faeecc2e79482eb93c56a14290a7805ca"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/licenses/engine/AUTHORS",
+      "sha256": "74452c0041f38d1b00872b41b673b5758e1331c4ffe5779031ea15faf1f9d07c"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/licenses/engine/LICENSE",
+      "sha256": "dc8f7f54a85ff71b69085293f5ecbee5e1a19638cca40e480acde1f3e2250de9"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/licenses/engine/LICENSE.html",
+      "sha256": "cee67a9b47fd0eba60a44be3620e4c5bfa39c6dfee4fb8933ef52de7a71b73f6"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/licenses/engine/gpl-2.0.txt",
+      "sha256": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/licenses/engine/gpl-3.0.txt",
+      "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0001-world-support-packed-sensor-retained-seam.patch",
+      "sha256": "5269483fa0576f1014b3964bb0bf7dc0cacc02ce7e52305d9b9efa4954e8247c"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0002-world-AA-inner-remove-count-window.patch",
+      "sha256": "d3f3b61b95527b1355362568a2b664b744626580db499dee7f93755c0fee2e4d"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0003-pip-ballistic-inner.patch",
+      "sha256": "ca0c7bbb0b0fda1a21ad0cb51d9ab35ec92a2af5e94dc9ffd6f8c8b2ae9ae290"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0004-pip-ballistic-outer.patch",
+      "sha256": "8894fb2001389745db121ce9fc94edcdbf7fc83de76e53e3956771ab3acfe5e7"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0005-pip-lrpc-width5-short.patch",
+      "sha256": "665b07ad6843bec66e5e58be9081cf9588e796c4b8b56e8a4db12a7eca9e0c79"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/0006-world-emp-decloak-adjacent.patch",
+      "sha256": "c3c62404208927b8b4077b5d574df7363b5a272e3393982dafc9ae1d8bb30a79"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/source/BUILD-MANIFEST.json",
+      "sha256": "a5dbfdfaea3890adf7e40270196ad2fd086a0ba394ae800e972d0a665856b36d"
+    },
+    {
+      "path": "checkpoints/2026-12-22-054-intermediate/tools/verify_cumulative_sources.py",
+      "sha256": "310bccc2589605a7cbf6941c2a783df219dd6df5ee8b8ffc2f253b383d2598dc"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/BENCHMARK-BASELINE.ko.md",
+      "sha256": "0fd6864f9d7e4301cd08e44b8cd2400b200e1713cec436005c6440813793350b"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/CHECKPOINT.json",
+      "sha256": "6b7e38396521ee64a647b49e192e5f1b3f7e3b9187fd7c212099110b307791e2"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/FILE-SHA256SUMS",
+      "sha256": "51be217523d0196a4759fb09c8c5835eda41d9b85d7e016a0f5889d2b86d865e"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/README-CHECKPOINT.md",
+      "sha256": "d1980a7d1ed54a12a7d052b19bcd49cd7b34ca70d9bf3ed22911c5343d2d43ab"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/054-qualified.json",
+      "sha256": "d5a09f253d974cb784d3737bf0fdd2ecbf04bc431c8a2e53cb650eccf81a61fe"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/086-PiP-qualified.json",
+      "sha256": "40d99333991fed369f608565642a48da659f2acaf644640d41e11d57c8566d30"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/INPUTS.json",
+      "sha256": "ae4935a2c0d7a6d1ae33737bea864f1d954cb610cd969222374fae3cde162729"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Legion400-Scene.lua",
+      "sha256": "d4abe0c77cd818ba4afc21aecc3076170a56ff8f9e389265ff5798a46cd1f6ae"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Legion400-Synced.lua",
+      "sha256": "72eabba622b45446d6742e98c6bc4b2aa27f6b2fe8cc69fa35c733fe43167d18"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Legion400-UI.lua",
+      "sha256": "bec6e2f55a7ffb9c1ff460407a96d0e8725a491d6c053caa0763cc6f61552ef0"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Legion400-start.txt",
+      "sha256": "ac3a8ebe37a1f6d5bc644d7b8d54b6500ba35192a6635b1f075b7ee51e83e791"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Mixed200-UI.lua",
+      "sha256": "82c3048ef752a386f99c4fc09dfd2460b39b5f8e397bd8ecd348be559b490ea5"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/fixtures/Mixed200-start.txt",
+      "sha256": "78cb83672d55d27c31b715c0e162f96faeecc2e79482eb93c56a14290a7805ca"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/benchmark/new-PiP-frame-intervals.csv",
+      "sha256": "e15f8a3491c1fbde65b456f4a7f31bf2cbb120914bb4431c3bcb085710e8d8e8"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/licenses/engine/AUTHORS",
+      "sha256": "74452c0041f38d1b00872b41b673b5758e1331c4ffe5779031ea15faf1f9d07c"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/licenses/engine/LICENSE",
+      "sha256": "dc8f7f54a85ff71b69085293f5ecbee5e1a19638cca40e480acde1f3e2250de9"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/licenses/engine/LICENSE.html",
+      "sha256": "cee67a9b47fd0eba60a44be3620e4c5bfa39c6dfee4fb8933ef52de7a71b73f6"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/licenses/engine/gpl-2.0.txt",
+      "sha256": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/licenses/engine/gpl-3.0.txt",
+      "sha256": "0ae0485a5bd37a63e63603596417e4eb0e653334fa6c7f932ca3a0e85d4af227"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0001-world-support-packed-sensor-retained-seam.patch",
+      "sha256": "5269483fa0576f1014b3964bb0bf7dc0cacc02ce7e52305d9b9efa4954e8247c"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0002-world-AA-inner-remove-count-window.patch",
+      "sha256": "d3f3b61b95527b1355362568a2b664b744626580db499dee7f93755c0fee2e4d"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0003-pip-ballistic-inner.patch",
+      "sha256": "ca0c7bbb0b0fda1a21ad0cb51d9ab35ec92a2af5e94dc9ffd6f8c8b2ae9ae290"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0004-pip-ballistic-outer.patch",
+      "sha256": "8894fb2001389745db121ce9fc94edcdbf7fc83de76e53e3956771ab3acfe5e7"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0005-pip-lrpc-width5-short.patch",
+      "sha256": "665b07ad6843bec66e5e58be9081cf9588e796c4b8b56e8a4db12a7eca9e0c79"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0006-world-emp-decloak-adjacent.patch",
+      "sha256": "c3c62404208927b8b4077b5d574df7363b5a272e3393982dafc9ae1d8bb30a79"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/0007-pip-aa-1024-inner.patch",
+      "sha256": "c5af6c5521c348e01c406391c3c4b79202998e92298ea09cb2cc6a5a85b3c7ea"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/source/BUILD-MANIFEST.json",
+      "sha256": "9311296a879c5b7af394877ba538d25d14b1f254841726e6e38694ba36c94ef3"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/tools/recount_intervals.py",
+      "sha256": "d8a60a02c484e2ca4622231d3f502a491c86f1082420e8a2e5a4d2ab0b3faad0"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/tools/verify_cumulative_sources.py",
+      "sha256": "310bccc2589605a7cbf6941c2a783df219dd6df5ee8b8ffc2f253b383d2598dc"
+    },
+    {
+      "path": "checkpoints/2026-12-22-086-cumulative/tools/verify_legion_content_index.py",
+      "sha256": "00b6de568f68252e35648007f9137c1b7c7ae7bafd0359edc3b4f4d2dc8b4876"
+    },
+    {
       "path": "display-overlays/LuaIntro/springconfig.lua",
       "sha256": "ae26d82b3702985e3ac6f52e2e6986e3d1961657a3f1249d55bf89e8796c4093"
     },
@@ -1391,7 +1719,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "0f04d6f59d04f2930c04795fa298cca8a03f2faa2a4529d876d90bd344aaac80"
+      "sha256": "0a5aec7ce3fe96634e6a5f346509e456b88445e6fb6b4307138bd3aff28bfc6f"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1399,7 +1727,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "3184184177d48ad5b45add9aa4cb83bfcbdc5dcdd8828345a82e4432099c3434"
+      "sha256": "1b0db76b08ce4f1badf05f9f4c3b71c50a00eda509d96b7fabe80939836cb29d"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1484,6 +1812,10 @@
     {
       "path": "distribution/raptor-content-delta/MANIFEST.json",
       "sha256": "b3d05c6c8ee98111767065df039d72bc8028ac618202da41a85290af9c4cae8e"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.88.json",
+      "sha256": "5e6f300b12d868f0249564dca4507e60c873d74d4cad5cc0f64f2cde3d6f89d1"
     },
     {
       "path": "distribution/selection-audio-delta/MANIFEST.json",
@@ -10231,7 +10563,7 @@
     },
     {
       "path": "engine/rts/Game/Game.cpp",
-      "sha256": "86191df0fa9fafc03fc7fb3a484799b2c6140a991ace0fc6e533d5e51abdbd09"
+      "sha256": "7ded14370932dc21f9f625972b2466aad7cffea805c210d977a0b1722a3f5ef5"
     },
     {
       "path": "engine/rts/Game/Game.h",
@@ -13655,7 +13987,7 @@
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangeAA1024Gate.h",
-      "sha256": "2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc"
+      "sha256": "c61be755a0bcc5fc00a82465250b04177b09a7a5836051790ae167c67bd8b2a2"
     },
     {
       "path": "engine/rts/Rendering/Backend/NativeWeaponRangeData.cpp",
@@ -14850,6 +15182,10 @@
       "sha256": "30d4ca6c881873030e5049abc30b45fe8069dc231c24742b95791fadbaeb5093"
     },
     {
+      "path": "engine/rts/Rendering/Metal4/JammerSeed87.h",
+      "sha256": "9a18d61243249fccb1e27d8ade133efb84e2d1030810bc7d50648934c71d52b1"
+    },
+    {
       "path": "engine/rts/Rendering/Metal4/Metal4AlphaPass166Policy.h",
       "sha256": "5916a7c5231e6e6c147f264335c49ca5112be09e4c38363be6b3f9d2482e0a2d"
     },
@@ -14860,6 +15196,10 @@
     {
       "path": "engine/rts/Rendering/Metal4/Metal4AssetRenderer.mm",
       "sha256": "8447e8e3484d3f2da1dd9b1b83158bd784ee27cfa60673f7b5bfa2d0e8b37fe8"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/Metal4AttackMaskPreencode81.h",
+      "sha256": "55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4BasicWater.h",
@@ -14879,11 +15219,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Bloom.h",
-      "sha256": "53f6ec8175a5efc2b01c639d3a18e891c10f534036e72900a4273b49b67a2893"
+      "sha256": "dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Bloom.mm",
-      "sha256": "aa89f88d06a7e3300bab72a7072c868850e554fee81212db91f47b3425f7fa52"
+      "sha256": "0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Blueprint.h",
@@ -15011,11 +15351,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4DeferredLights.h",
-      "sha256": "3cc88063046fb47d86c35d88bba953d5b4a60010c87c43d98f6a8c2afdcc5d8d"
+      "sha256": "3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4DeferredLights.mm",
-      "sha256": "bcc67be2126d774f7ec4937bcbff0a1201a54493d2f8d5c98f33be70facb2fff"
+      "sha256": "e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4DeferredResidencyOwners.inc",
@@ -15123,7 +15463,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4FrameResources.h",
-      "sha256": "dedb6fef3380d00e35b76de373e96ab6ba775a4bd68131073960cbd953d28921"
+      "sha256": "7f812546dc69d25f699a8c28ba377dd4b2f303585704f69d4e1a648b8f69a4de"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4GameDecal.h",
@@ -15547,11 +15887,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ResourceSpots.h",
-      "sha256": "ce89a428052cf2b97b1ac14480960626abba2d1afd66db3a5fa2584748b07ea7"
+      "sha256": "406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ResourceSpots.mm",
-      "sha256": "9ea44245d0761d36eed679d1eccd6d74ecada87c41f6dd0f121579e612fbd03c"
+      "sha256": "f9cfe19bcf625a820aa358194ed7634db4b350ad7c0b85f0c718583df1d58ca8"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4RetiredArguments.h",
@@ -15563,11 +15903,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.h",
-      "sha256": "da89c19915c61cc6dc34525b31755900e07604dc83c597a3f2de5f04aa950470"
+      "sha256": "5fe752a8b92943fa00815c0853e42a7215a9af735517c514e3090c8ad131211d"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4RuntimeNative.mm",
-      "sha256": "b79c242f0b458994468184db0ea6171e23e316b9ec040e31e8077567902279de"
+      "sha256": "fab7927ca01a204a2d08d009fa3156c45e674d644858da0791da0dc68d518d82"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SMFTextures.h",
@@ -15591,7 +15931,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SceneBridge.cpp",
-      "sha256": "a545088d53996b52f8b0f3fe8d33fe5eefafcd377f35a219868e961dabbebacc"
+      "sha256": "f9f47b57d1f9b0a5119080fba6b0d11a4e874bf2e6dbd9092196958b46388f6d"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SceneBridge.h",
@@ -15611,11 +15951,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.h",
-      "sha256": "029d346f61e5048fbafcfc7b9323fdf3305178567762a404b75f5cd7cfafa276"
+      "sha256": "5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenNative.mm",
-      "sha256": "06d2d7bad957330c122cc7375153fe557a3244d87578c84de61c75c78fef0c86"
+      "sha256": "6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4ScreenPresenter.h",
@@ -15651,19 +15991,19 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.h",
-      "sha256": "41cb4206dec17fdeebe931c91f8d825506541389d8b9d8fb2540f6d611139b37"
+      "sha256": "0824f42e3141fa263fac6c48751f93d159ef21070cb3ec20a335a8c7c3da98ef"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm",
-      "sha256": "95ab3a2d3d1857ee3d4790f100d37cddf38fabdd3e2aa6b6e25d5f5e104559fd"
+      "sha256": "ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.h",
-      "sha256": "96cad8ada69118984b8330c383078e63c003a686ce79506cf8fcd7f9500963bd"
+      "sha256": "3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.mm",
-      "sha256": "0e4525f0fbcb8047807e4f5065b06acf8ef438027cc5ab3a0d91af399248c279"
+      "sha256": "f3817203c2a754dd81c01bc294ea2fbb40825aa1769477b62527b1d2b5feffd5"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorPreviewBufferCache.h",
@@ -15675,7 +16015,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorPreviewNative.mm",
-      "sha256": "7f9b072fc9bacc8d30cde2ac72198151a038cddd2711c6e44a5b30c21177db36"
+      "sha256": "3ace50eb1d4b25eff319b98493ffb3b8db8059553e6ad86d5fc607f00d842759"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SepiaShaderSource.h",
@@ -15867,11 +16207,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.h",
-      "sha256": "151dba91ff6535233a87b6dc7778e66e7dbcda184823559536d001ecb12078bf"
+      "sha256": "0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeNative.mm",
-      "sha256": "bb0fbce7fd9db1004dd7e5864d852f05880cce28fe437919c0b17b1b1b511ebc"
+      "sha256": "e1c7fca51841b587211e308d4f3ee8a8e5f69fee825b4279004b98889ccd4e5a"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WeaponRangeViewport.h",
@@ -15935,11 +16275,11 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.h",
-      "sha256": "bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc"
+      "sha256": "c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldOverlayRenderer.mm",
-      "sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8"
+      "sha256": "8b6ff4b07cd2b40c6c5e8aa2f13ec581f19be1caf0ef5f0eb67865f527125aaa"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldParticles.h",
@@ -15959,7 +16299,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldRenderer.mm",
-      "sha256": "aa3158764435c5ca1754a9b46205d6ddcdd7f5efc75c549d98da980af94c9410"
+      "sha256": "fb204d7a63b05e9303167dd673a7938c4bd6079e175e98324725eb7a8b29612f"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4WorldShaderSource.h",
@@ -16040,6 +16380,10 @@
     {
       "path": "engine/rts/Rendering/Metal4/NativeDynamicWaterShaders.h",
       "sha256": "12e0576b4d665d3533de879a8e866b052e845302cd5ebc7c74875e4c43af7166"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/NativeEMPAdjacentBatch87.h",
+      "sha256": "6ee5a301aa044eca024463fc2939e01964798b74905213b66004b445c7aaa59c"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeEnergyExplosionShaders.h",
@@ -16239,7 +16583,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSensor31657CircleShaders.h",
-      "sha256": "44d0725e9afdc302e10dcefb3f6ba08f0d318ee0cc9789aab6bd33379fccb238"
+      "sha256": "01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1"
     },
     {
       "path": "engine/rts/Rendering/Metal4/NativeSensorLOSShaders.h",
@@ -16330,6 +16674,14 @@
       "sha256": "31c1d897b9ce02ab892286a1da1a3b32ae257a87b86d0123fb0a4a208570d3cb"
     },
     {
+      "path": "engine/rts/Rendering/Metal4/PiPAAInnerMerged87.h",
+      "sha256": "c2e03ecc71e66822f6fd49cff5262a072a2288ea519365dd402acdb511189e1a"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/PiPLrpcWideShort87.h",
+      "sha256": "d163d3bcc8031238bc965b58c5a2f0e7b7841f4f5a1bbeb94dc256dc1c35db20"
+    },
+    {
       "path": "engine/rts/Rendering/Metal4/PiPStencilOriginal81.h",
       "sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13"
     },
@@ -16347,11 +16699,15 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/SpanMerged.h",
-      "sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1"
+      "sha256": "c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521"
     },
     {
       "path": "engine/rts/Rendering/Metal4/WorldInnerFast.h",
       "sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7"
+    },
+    {
+      "path": "engine/rts/Rendering/Metal4/WorldLineSupport87.h",
+      "sha256": "d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1"
     },
     {
       "path": "engine/rts/Rendering/Metal4/WorldParticleIndexLength220.h",
@@ -19727,7 +20083,7 @@
     },
     {
       "path": "engine/rts/System/SpringApp.cpp",
-      "sha256": "bef0741181494f2d24396cbb500fa8fc181f93338bbdb6b1901e37ec0b3bcf19"
+      "sha256": "27812835bba57828123a9919e745617334a944e955276d4ef3cf26b7deaf9d79"
     },
     {
       "path": "engine/rts/System/SpringApp.h",
