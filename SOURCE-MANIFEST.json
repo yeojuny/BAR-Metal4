@@ -63,7 +63,7 @@
     },
     {
       "path": "BUILD-1.12.88.md",
-      "sha256": "3c0051079a2761826cefc13d52ddb6c66bb8aca3d2dac874ad55950591d8ae8a"
+      "sha256": "6f4a169edbd2c7b887a5d9438f7ee7d7d058df9b2dcd6920e589bc30f45276c9"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -75,7 +75,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "fbe2181ea484bbec71456744ca19edffb5a191399f5d9cc7487521ffb3fea980"
+      "sha256": "f6c23f238d35a98ebbf107829d6447b4c96d2aab21eb0c4b7cc42b321bef1319"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -127,15 +127,19 @@
     },
     {
       "path": "RELEASE-NOTES-1.12.88.md",
-      "sha256": "e7944ff12112103ddd3bd433b52d2e68ebffd78ca4af5c9eeebabf7070278644"
+      "sha256": "fd2eecf51971e01daf9f5d79866c94ea756807d452a1f826222baf36b1b6f0d2"
     },
     {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "cf84a46160b188334ac810e550aa6967533680351b2d7e56742ca592b76aad94"
+      "sha256": "8682df76b12fc97a5defe11de5e5f3677a87a1d69b398c93ac5ddf6a59c5f976"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
       "sha256": "efdf83894dd13c15ac49315ccf6ae1826bc8292a4e637ea65922ff9c92593358"
+    },
+    {
+      "path": "SOURCE-CORRECTION-1.12.88.md",
+      "sha256": "4611a8bc4165b96d214043749bd0f2912a45081dc547376c5485ce83fa07cf06"
     },
     {
       "path": "UPSTREAM-CONTRIBUTIONS.json",
@@ -1836,6 +1840,10 @@
     {
       "path": "distribution/selection-audio-delta/versions.gz",
       "sha256": "2af9b1335ecadbf8dddba296e6dd3d661a0ca849f4eec0c565f40c812a7b6f7d"
+    },
+    {
+      "path": "distribution/source-corrections/1.12.88-world-sensor.patch",
+      "sha256": "b4f65d7817a461057dd5539eb6fe4051f17eb2585091fd769b2224ee218051be"
     },
     {
       "path": "distribution/stage-content-delta.py",
@@ -15995,7 +16003,7 @@
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm",
-      "sha256": "ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c"
+      "sha256": "2b2be92466653f9625fdb526b46a4069dabcdac3cc6a695154bc4d6974514c5a"
     },
     {
       "path": "engine/rts/Rendering/Metal4/Metal4SensorLOSNative.h",

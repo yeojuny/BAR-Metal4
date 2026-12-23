@@ -1,5 +1,7 @@
 # BAR Metal4 1.12.88 — faster concurrent radar and jammer previews
 
+**Source-only clarification:** [Corrected world-sensor source and provenance](SOURCE-CORRECTION-1.12.88.md). The app ZIP and Homebrew cask are unchanged.
+
 **Independent experimental Apple Silicon port.** This release combines the locally verified R32F radar-preview optimization and the R16F jammer-preview predecessor transport. The original stock preview rendering logic and published intermediate texture generations are preserved in the tested paths. The renderer remains an experimental single-player build; official multiplayer, other GPUs and all maps are not certified.
 
 ## Performance

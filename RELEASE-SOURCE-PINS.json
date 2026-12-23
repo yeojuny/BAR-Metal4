@@ -1,7 +1,7 @@
 {
   "engineSHA256": "e1f14ae9fd785712ce11e002ba21cd33a892aa1dd5dc6296b0a371a1f89c1231",
   "engineTextSHA256": "ce26b7132fc04625edbfbe766622d40713404b6261c93aa1df1c82364b721b2f",
-  "engineTree": "7e28eb498e5aacb0ce4c71ce299273da9c686588",
+  "engineTree": "257647c8d1c445d84bd100580610011d14be412d",
   "lobbyASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
@@ -23,7 +23,18 @@
   "engineTestBuildSHA256": "e1f14ae9fd785712ce11e002ba21cd33a892aa1dd5dc6296b0a371a1f89c1231",
   "piPAdapterSHA512": "b5a2f3ed75412606901e292dce2a85efc4d53c2e194b4b4b5b0f3ed86fa278e03ddab0cf095a7b1a4a30c1c4de2b0759d80ac01d633156ad74e900ce9d8ec685",
   "sourceCheckpoint": "10d1b45e28b25152be43cd74e35402a182bef300",
-  "engineSourceCommit": "8f7f0af026e7476547963f4a9841008a646e0f39",
+  "engineSourceCommit": "f16a6215294abfc96005a7323dae8697edadd0a5",
   "launcherSHA256": "0a5aec7ce3fe96634e6a5f346509e456b88445e6fb6b4307138bd3aff28bfc6f",
-  "rendererProfileSHA256": "5e6f300b12d868f0249564dca4507e60c873d74d4cad5cc0f64f2cde3d6f89d1"
+  "rendererProfileSHA256": "5e6f300b12d868f0249564dca4507e60c873d74d4cad5cc0f64f2cde3d6f89d1",
+  "sourceCorrection": {
+    "revision": 1,
+    "originalTag": "v1.12.88",
+    "originalReleaseCommit": "a443b48147162596525f45df83b28d1a0bf85e4f",
+    "unchangedAppZipSHA256": "82165ad34b249844c4beda91ff3ec2c6cb20f6630fb506d0e95ca13f99ef5f8e",
+    "originalSourceArchiveSHA256": "eba7f46bc1aaef4cdeeadb9734806cc83eed5f561cac596b8af01641b485b03f",
+    "correctedTranslationUnit": "engine/rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm",
+    "correctedSourceSHA256": "2b2be92466653f9625fdb526b46a4069dabcdac3cc6a695154bc4d6974514c5a",
+    "linkedObjectSHA256": "80a219a6650c771362bcd3768ec6cf212fcb17107551ab995d75cf4d07a73cd5",
+    "cleanBinaryReproductionVerified": false
+  }
 }
