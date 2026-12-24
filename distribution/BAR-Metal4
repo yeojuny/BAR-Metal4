@@ -5,29 +5,58 @@ set -eu
 for native_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_NATIVE_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$native_key"
 done
-# v1.12.88: do not inherit ad hoc QA traces, experiments, or precision overrides.
+# v1.12.89: do not inherit ad hoc QA traces, experiments, or precision overrides.
 # No network or telemetry: choose the locally qualified device/OS profile only.
 for qa_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_QA_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$qa_key"
 done
+# Correct ordinary LOS snapshot handling is required independent of the optional performance profile.
+export BAR_NATIVE_LOS_SOURCE_FULL_COPY89=1
+export BAR_NATIVE_LOS_TRUSTED_WRITER89=0
 # An OS update or untested GPU may change numerical behavior. Fall back by default.
 case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
   auto)
     if [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac13,2" ] &&
        [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M1 Ultra" ] &&
-       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036g" ]; then
-      export BAR_QA_WORLD_LINE_SUPPORT87=1
-      export BAR_QA_PIP_CANNON_INNER87=1
-      export BAR_QA_PIP_CANNON_OUTER87=1
-      export BAR_QA_PIP_AA_INNER_MERGE87=1
-      export BAR_QA_PIP_LRPC_W5_SHORTONLY87=1
-      export BAR_QA_EMP_ADJACENT_BATCH87=1
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; then
+      export BAR_NATIVE_WORLD_SENSOR_INVARIANTS_ASYNC=1
+      export BAR_NATIVE_ATTACK_MASK_TRUE_RETAIN84=1
+      export BAR_NATIVE_GROUND_DECAL_VALID_CAPACITY89=1
+      export BAR_NATIVE_GROUND_DECAL_DRIVER_SNAPSHOT89=1
+      export BAR_NATIVE_GROUND_DECAL_DRIVER_RETIRED_MIB89=1536
+      export BAR_NATIVE_GROUND_DECAL_EXACT_TYPE89=1
+      export BAR_NATIVE_GROUND_DECAL_TYPE_SOURCE89=1
+      export BAR_QA_RADAR_R16_SEED87=0
+      export BAR_QA_RADAR_R16_SEED87_PRECISION_OK=0
+      export BAR_QA_RADAR_R16_VALUE87=0
+      export BAR_QA_RADAR_R16_VALUE87_PRECISION_OK=0
+      export BAR_NATIVE_RADAR_FULL_FIELD_PACKED89=0
+      export BAR_NATIVE_RADAR_FIRST_WINNER89=0
+      export BAR_QA_WORLD_LINE_SUPPORT87=0
+      export BAR_QA_JAMMER_R16_SEED87=0
+      export BAR_QA_JAMMER_R16_SEED87_PRECISION_OK=0
       export BAR_QA_RADAR_PACKED87=1
       export BAR_QA_RADAR_PACKED_FUSED87=1
       export BAR_QA_RADAR_PACKED87_ASYNC=1
       export BAR_QA_RADAR_PACKED_FUSED87_ASYNC=1
-      export BAR_QA_JAMMER_R16_SEED87=1
-      export BAR_QA_JAMMER_R16_SEED87_PRECISION_OK=1
+      export BAR_QA_EMP_ADJACENT_BATCH87=1
+      export BAR_QA_PIP_AA_INNER_MERGE87=1
+      export BAR_QA_PIP_CANNON_INNER87=1
+      export BAR_QA_PIP_CANNON_OUTER87=1
+      export BAR_QA_PIP_LRPC_W5_SHORTONLY87=1
+      export BAR_NATIVE_MRT_ONE_EXTRA89=1
+      export BAR_NATIVE_TERRAIN_READY_PROVIDER89=0
+      export BAR_NATIVE_TERRAIN_READY_PROVIDER_ONCE89=1
+      export BAR_NATIVE_TERRAIN_ARG_CLEAR89=0
+      export BAR_NATIVE_MAP_SHADOW_HEIGHT_PROVIDER_ONCE89=1
+      export BAR_NATIVE_TERRAIN_MAP_PROVIDER_ONCE89=1
+      export BAR_NATIVE_TERRAIN_TRANSPORT_ONCE89=1
+      export BAR_NATIVE_TERRAIN_DEFERRED_FRAGMENT_GROUP89=0
+      export BAR_NATIVE_TERRAIN_DEFERRED_FIXED_UNIFORM89=0
+      export BAR_NATIVE_TERRAIN_RETIRED_COMMON_GROUP89=1
+      export BAR_NATIVE_SHADOW_ROOT_EXTRA89=1
+      export BAR_NATIVE_PIP_CANNON_SPAN_VIEWPORT89=1
+      export BAR_NATIVE_SENSORLOS_PREPOINT89=1
     fi
     ;;
   off) ;;
