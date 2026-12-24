@@ -1,5 +1,5 @@
 {
-  "version": "1.12.88",
+  "version": "1.12.89",
   "files": [
     {
       "path": ".gitattributes",
@@ -75,7 +75,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "fbe2181ea484bbec71456744ca19edffb5a191399f5d9cc7487521ffb3fea980"
+      "sha256": "3f31dbcd1cf0af81af24827284b8766e1d513ca2ae4718c5625c6fa4229090a0"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -128,6 +128,10 @@
     {
       "path": "RELEASE-NOTES-1.12.88.md",
       "sha256": "e7944ff12112103ddd3bd433b52d2e68ebffd78ca4af5c9eeebabf7070278644"
+    },
+    {
+      "path": "RELEASE-NOTES-1.12.89.md",
+      "sha256": "e768a084d3da4e4abd21cd6259ed85e55ce0b5355117ee8b1f836735da3c2640"
     },
     {
       "path": "RELEASE-SOURCE-PINS.json",
@@ -1719,7 +1723,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "0a5aec7ce3fe96634e6a5f346509e456b88445e6fb6b4307138bd3aff28bfc6f"
+      "sha256": "388174e199b5c8fa719901ca908662d10b1633dac446df5b0d2e4370fa41c1e9"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1727,7 +1731,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "1b0db76b08ce4f1badf05f9f4c3b71c50a00eda509d96b7fabe80939836cb29d"
+      "sha256": "609ce766b92a8d7a9616a66822a8ec6e2e785ca5f35b1756cb2a94eb5eaa235e"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1816,6 +1820,1018 @@
     {
       "path": "distribution/renderer-profile-1.12.88.json",
       "sha256": "5e6f300b12d868f0249564dca4507e60c873d74d4cad5cc0f64f2cde3d6f89d1"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.89.json",
+      "sha256": "a649567b75fe6571b352d860f1d19b75aafa082e1b2a8bde6f4946327d66b6f4"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/README.md",
+      "sha256": "3f96270c53e53257f1db036b6666ae5c6fadad8ffa4dd58b809a8d74c9816b15"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/compile-recipes.json",
+      "sha256": "960d3d7f645f373554c9b3f63ccbfbbe39b94c3d3458b7c65722bdee20d9d092"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9/Metal4WeaponRangeNative.h",
+      "sha256": "0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/004cab8664435d4354af13e488522ac925b6513f72927de7b164f66849fa760e/Metal4SceneBridge.cpp",
+      "sha256": "004cab8664435d4354af13e488522ac925b6513f72927de7b164f66849fa760e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/010cafafab4697f733fbd03496379876efc4141dacb0c4f0dd288556cfd57ca8/WorldFrameCapture.cpp",
+      "sha256": "010cafafab4697f733fbd03496379876efc4141dacb0c4f0dd288556cfd57ca8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040/NativeSensorPreviewShaders.h",
+      "sha256": "01b89abb75ae80ae88501ce4036112f3d023cdadc85c4b7b62a85e47d3b7c040"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1/NativeSensor31657CircleShaders.h",
+      "sha256": "01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0254a82ef6d83524e65b5321d6b14a5fa46839207c50cfab638e1fe3a4349756/Metal4TerrainSourceGPU.mm",
+      "sha256": "0254a82ef6d83524e65b5321d6b14a5fa46839207c50cfab638e1fe3a4349756"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/029d346f61e5048fbafcfc7b9323fdf3305178567762a404b75f5cd7cfafa276/Metal4ScreenNative.h",
+      "sha256": "029d346f61e5048fbafcfc7b9323fdf3305178567762a404b75f5cd7cfafa276"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007/Metal4Bloom.mm",
+      "sha256": "0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/03a10df3df6921e98c2b63f9d947d2e8cfa5b4001ea168c0b1e65e47a1f59ddb/3DOTextureHandler.cpp",
+      "sha256": "03a10df3df6921e98c2b63f9d947d2e8cfa5b4001ea168c0b1e65e47a1f59ddb"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/059f58ab7fe01f43b7a8ce9d49e702669fe6c2bf4cbd672dfc6e10460fc5aa6e/Metal4SensorPreviewNative.mm",
+      "sha256": "059f58ab7fe01f43b7a8ce9d49e702669fe6c2bf4cbd672dfc6e10460fc5aa6e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/06d2d7bad957330c122cc7375153fe557a3244d87578c84de61c75c78fef0c86/Metal4ScreenNative.mm",
+      "sha256": "06d2d7bad957330c122cc7375153fe557a3244d87578c84de61c75c78fef0c86"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/07c5e0ef78ad2c8a9c042cef6fa574b7d74f543879ef974c2776e9e4493cf738/Metal4DeferredLights.mm",
+      "sha256": "07c5e0ef78ad2c8a9c042cef6fa574b7d74f543879ef974c2776e9e4493cf738"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0824f42e3141fa263fac6c48751f93d159ef21070cb3ec20a335a8c7c3da98ef/Metal4Sensor31657CircleNative.h",
+      "sha256": "0824f42e3141fa263fac6c48751f93d159ef21070cb3ec20a335a8c7c3da98ef"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0830b4547bc9fdd44519b7b6c5fe38a10ca04b18edc82967422baeae7528e74d/GuiHandler.h",
+      "sha256": "0830b4547bc9fdd44519b7b6c5fe38a10ca04b18edc82967422baeae7528e74d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/083e1a46d421b55a8f6ee5bc4eaebaa6b65df5b3b6144c6206607b88ff52c724/Metal4GroundDecal.mm",
+      "sha256": "083e1a46d421b55a8f6ee5bc4eaebaa6b65df5b3b6144c6206607b88ff52c724"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0a54d0efe1417ebc8c08f474154c1478787fc2e6a27bd8c0517622f996d37925/NativeUIRecorder.cpp",
+      "sha256": "0a54d0efe1417ebc8c08f474154c1478787fc2e6a27bd8c0517622f996d37925"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0e4525f0fbcb8047807e4f5065b06acf8ef438027cc5ab3a0d91af399248c279/Metal4SensorLOSNative.mm",
+      "sha256": "0e4525f0fbcb8047807e4f5065b06acf8ef438027cc5ab3a0d91af399248c279"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/0e89953b9a2fe01583fb59d83da3c8b503da67c1ca327061ce126f759d924a0d/NativeWorldDrawData.h",
+      "sha256": "0e89953b9a2fe01583fb59d83da3c8b503da67c1ca327061ce126f759d924a0d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236/NativeWeaponRangeShaders.h",
+      "sha256": "103751c6cfcd72ff877ad27e3018bf94893b5f502e77b7f77549bdc021869236"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1/SpanMerged.h",
+      "sha256": "10ff9423f572a2cf87358529dc520d2af1029b3ce74a707a539ce479d7e651b1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/12153f02477e36850edc4db95196c47f07932efa7c1f53ced914d8c6daf996e1/LuaVFS.cpp",
+      "sha256": "12153f02477e36850edc4db95196c47f07932efa7c1f53ced914d8c6daf996e1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32/Metal4WeaponRangeNative.mm",
+      "sha256": "12cdff87c9575baff59179db774eb74fbeb4e7476f1d5a981379a93bd9540d32"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159/PiPSupportProbe81.inc",
+      "sha256": "1477ae8d4405fe0909246a37cb7d397fd80be913b9fc5ae0aa08cde18b08f159"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/151dba91ff6535233a87b6dc7778e66e7dbcda184823559536d001ecb12078bf/Metal4WeaponRangeNative.h",
+      "sha256": "151dba91ff6535233a87b6dc7778e66e7dbcda184823559536d001ecb12078bf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6/glExtra.cpp",
+      "sha256": "153d527031a1b47d41068b9f9547c46b587672ad2812f150ead0a8695fed13d6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/1691608b25aa1a89d2eadbffdcbe008509b9e19f26ef04eb10b5ddb9b18632ec/Metal4RuntimeNative.mm",
+      "sha256": "1691608b25aa1a89d2eadbffdcbe008509b9e19f26ef04eb10b5ddb9b18632ec"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05/Metal4PiPNative.mm",
+      "sha256": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341/NativeDistortionShaders.h",
+      "sha256": "1ba63bd6442c413cf393e926ec082a2b8080783ed6d3666ece07b8283abe9341"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573/TextureRenderAtlas.cpp",
+      "sha256": "1c27bfc0859b6a64459c078c8b4278a452dc7e3005bab542ad599d033ac76573"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/1feb16754cbb00b98cb615f7bee7557f02a1e547beb98643151e4619360da986/NativePiPShaders.h",
+      "sha256": "1feb16754cbb00b98cb615f7bee7557f02a1e547beb98643151e4619360da986"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/20592c07c5b1d7428fa4f90771ac928411b3f1fac80d6cbc7838dac333ea4242/IModelParser.cpp",
+      "sha256": "20592c07c5b1d7428fa4f90771ac928411b3f1fac80d6cbc7838dac333ea4242"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2082342cf30ed274ba9cd913d0e16d4e12e6135b93f146cd3f0cce165904096c/Metal4WeaponRangeNative.mm",
+      "sha256": "2082342cf30ed274ba9cd913d0e16d4e12e6135b93f146cd3f0cce165904096c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71/Metal4WorldRenderer.h",
+      "sha256": "213e3e28044ff1eef6fa4f61b1eeed4ffd8c3001eee04a6477a76001bd578e71"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/222167c70d6a275eb145845704150c78a2edec458a9c5ecf48f9713deef27816/Metal4WorldParticles.mm",
+      "sha256": "222167c70d6a275eb145845704150c78a2edec458a9c5ecf48f9713deef27816"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9/BasicMergedSpan.h",
+      "sha256": "2453a1f72999b3bc5e833b919c175565f9afdd8a45e542e4615bc7bbde36eda9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/25466ef21fcc46c555cac6831c567b16a41f3963884d32d3db2d954ee585e689/GroundDecalHandler.cpp",
+      "sha256": "25466ef21fcc46c555cac6831c567b16a41f3963884d32d3db2d954ee585e689"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/256034034c88454349ca4956362d49f86db31c685532c2546349a590ce4ea811/Metal4WorldRenderer.h",
+      "sha256": "256034034c88454349ca4956362d49f86db31c685532c2546349a590ce4ea811"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/27221fcf8bce211c34d9aa992f8b30905327df6d78fc3991501b04d7ac42a3ad/Metal4DeferredStoragePool.inc",
+      "sha256": "27221fcf8bce211c34d9aa992f8b30905327df6d78fc3991501b04d7ac42a3ad"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/27812835bba57828123a9919e745617334a944e955276d4ef3cf26b7deaf9d79/SpringApp.cpp",
+      "sha256": "27812835bba57828123a9919e745617334a944e955276d4ef3cf26b7deaf9d79"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc/NativeWeaponRangeAA1024Gate.h",
+      "sha256": "2798dee31d4dd89e178e3a8ae57b4687e0b8322ea3ab164dac51936be690bdfc"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167/Metal4WorldParticles.h",
+      "sha256": "2b0845cec9170f4c1d5ec0d4ab0cf4169cb4eb28a3cad251851c4e33f1494167"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755/NativeExactWorldLine.h",
+      "sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2edb5b6d5446021bdf34400808a84c95352bff8701269e99f68ad892288d21fb/IModelParser.cpp",
+      "sha256": "2edb5b6d5446021bdf34400808a84c95352bff8701269e99f68ad892288d21fb"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/2f359edd414c98225fe6b6b8b10d00e01f03a075c2dedbb06298adb546ed4495/NativeShadowTextureSource.h",
+      "sha256": "2f359edd414c98225fe6b6b8b10d00e01f03a075c2dedbb06298adb546ed4495"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41/LuaNativeMiniMap.cpp",
+      "sha256": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880/NativeWorldDrawData.h",
+      "sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/31dc3b2bd3e8154f857f55231afaf102adb84a1624f2b86ced7b42bb2d36b620/GlobalRendering.cpp",
+      "sha256": "31dc3b2bd3e8154f857f55231afaf102adb84a1624f2b86ced7b42bb2d36b620"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3281be1e1820e5fbfab68ea51ae776f34c40a52a302887b62b04b804df84a732/TextureAtlas.cpp",
+      "sha256": "3281be1e1820e5fbfab68ea51ae776f34c40a52a302887b62b04b804df84a732"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/33f93530855266cbed3f8b7481c45818db4a298a8079e3152d903588357aa1ef/Metal4WeaponRangeNative.h",
+      "sha256": "33f93530855266cbed3f8b7481c45818db4a298a8079e3152d903588357aa1ef"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/364a85ec441367bf72817d4507fc6dfff327210b60b418cae679d7a95c2dc532/Metal4WeaponRangeNative.mm",
+      "sha256": "364a85ec441367bf72817d4507fc6dfff327210b60b418cae679d7a95c2dc532"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/36833461208a8c1bda8ce9bbc5814ad8ebc09051fe3e3024246ed0817eba03ed/Metal4WorldRenderer.mm",
+      "sha256": "36833461208a8c1bda8ce9bbc5814ad8ebc09051fe3e3024246ed0817eba03ed"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3a9c13d7c1e7d02b8e1bd71c7ded19ec992bca1f7681c35554a3121700b41bf3/gflags_completions.h",
+      "sha256": "3a9c13d7c1e7d02b8e1bd71c7ded19ec992bca1f7681c35554a3121700b41bf3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3cc88063046fb47d86c35d88bba953d5b4a60010c87c43d98f6a8c2afdcc5d8d/Metal4DeferredLights.h",
+      "sha256": "3cc88063046fb47d86c35d88bba953d5b4a60010c87c43d98f6a8c2afdcc5d8d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6/NativeWeaponRangeData.cpp",
+      "sha256": "3e7c0fb1a90d091f26ddd7231fe40d898299227b07612752d11224beef5e6ab6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a/Metal4DeferredLights.h",
+      "sha256": "3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff/Metal4SensorLOSNative.h",
+      "sha256": "3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2/Metal4ResourceSpots.h",
+      "sha256": "406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/41cb4206dec17fdeebe931c91f8d825506541389d8b9d8fb2540f6d611139b37/Metal4Sensor31657CircleNative.h",
+      "sha256": "41cb4206dec17fdeebe931c91f8d825506541389d8b9d8fb2540f6d611139b37"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92/NativeWidgetAdapters.h",
+      "sha256": "42484e582bd6ff9f156f550983051154a7dfe6306d1da40b19d16cac8edd3c92"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/44d0725e9afdc302e10dcefb3f6ba08f0d318ee0cc9789aab6bd33379fccb238/NativeSensor31657CircleShaders.h",
+      "sha256": "44d0725e9afdc302e10dcefb3f6ba08f0d318ee0cc9789aab6bd33379fccb238"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/4b156cfec820f68e09e15fa9586d3d04af8bf8f6309c95b862dacadeb9553ce9/TextureRenderAtlas.cpp",
+      "sha256": "4b156cfec820f68e09e15fa9586d3d04af8bf8f6309c95b862dacadeb9553ce9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/4b28bc71b1dbbca4193e006e2d5863c1de268992fea15e085eee5f7ef8a3daca/Metal4ScreenNative.mm",
+      "sha256": "4b28bc71b1dbbca4193e006e2d5863c1de268992fea15e085eee5f7ef8a3daca"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8/Metal4WorldOverlayRenderer.mm",
+      "sha256": "4ee3bb431faf932a0466d300693ce596d518ba2b3ee46fb7a9d19ec96dac6eb8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/50366a8f81599a6a014faba06cbeb70529c6e02658a6a630b39f4fe5d41dbb40/Metal4ShadowTextureNative.mm",
+      "sha256": "50366a8f81599a6a014faba06cbeb70529c6e02658a6a630b39f4fe5d41dbb40"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5273cc270ab9da53edbf203d3162983d63c2598e20bc7898cfbd4c952fceb6f6/Metal4Distortion.mm",
+      "sha256": "5273cc270ab9da53edbf203d3162983d63c2598e20bc7898cfbd4c952fceb6f6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73/GuiHandler.h",
+      "sha256": "5387fe35b8cb4ae57cd57e6af0d57862597c8755c31a7a2d34a669f9b9799f73"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/53f6ec8175a5efc2b01c639d3a18e891c10f534036e72900a4273b49b67a2893/Metal4Bloom.h",
+      "sha256": "53f6ec8175a5efc2b01c639d3a18e891c10f534036e72900a4273b49b67a2893"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/547618849440e24524cfc7ade64183ae2829c7c9f44a78e0a1a602fad2987693/GuiHandler.cpp",
+      "sha256": "547618849440e24524cfc7ade64183ae2829c7c9f44a78e0a1a602fad2987693"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/55458ad6240b514f086b90f3a552eb8d2d1eead845b4b50f2e6a52e4416851e1/Metal4WorldParticles.h",
+      "sha256": "55458ad6240b514f086b90f3a552eb8d2d1eead845b4b50f2e6a52e4416851e1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42/glExtra.h",
+      "sha256": "555354d6a68acade7a0ae82e6fe74260eb4a420c7c9241a237f963346d4aff42"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e/Metal4AttackMaskPreencode81.h",
+      "sha256": "55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13/Metal4ScreenNative.h",
+      "sha256": "5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90/NativeShadowTextureSource.h",
+      "sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5e5a1a78487639ae06cd9095b61a0430555a634736190d5838808c0cab195a69/PiPSupportProbe81.inc",
+      "sha256": "5e5a1a78487639ae06cd9095b61a0430555a634736190d5838808c0cab195a69"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/5fe752a8b92943fa00815c0853e42a7215a9af735517c514e3090c8ad131211d/Metal4RuntimeNative.h",
+      "sha256": "5fe752a8b92943fa00815c0853e42a7215a9af735517c514e3090c8ad131211d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7/WorldInnerFast.h",
+      "sha256": "61d84bc85471fe7c360ad76e585cb11e2df27b132f58e43b404187f3b09c97d7"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/648d52eb945241e306a1aa6173c72edcd43f04509ad570385a410560cd836ebd/Metal4WorldRenderer.mm",
+      "sha256": "648d52eb945241e306a1aa6173c72edcd43f04509ad570385a410560cd836ebd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/65c5b3edfa97142e32694b88f6e8c71523ac3c894e876833b97d456cd769b21f/NativeWidgetAdapters.h",
+      "sha256": "65c5b3edfa97142e32694b88f6e8c71523ac3c894e876833b97d456cd769b21f"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6615bcac08a7f2d2f5fdb9bb4a915d00782d03e03dc481d3daa95c7aeda6bec6/Metal4SensorPreviewNative.mm",
+      "sha256": "6615bcac08a7f2d2f5fdb9bb4a915d00782d03e03dc481d3daa95c7aeda6bec6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/67f83146c083c1fab5ff49716f192588ac37ebf71f8dcbefd69257a7c1913bb9/Metal4WeaponRangeNative.mm",
+      "sha256": "67f83146c083c1fab5ff49716f192588ac37ebf71f8dcbefd69257a7c1913bb9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/68b943a16759bf45123f1ed879a15c30103787a3a8e4ab5e37a26bf88238754a/Metal4PiPNative.mm",
+      "sha256": "68b943a16759bf45123f1ed879a15c30103787a3a8e4ab5e37a26bf88238754a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205/NativeBasicAAMinimapShadersV10.h",
+      "sha256": "69fcbe2c32a67a56498638378c9c5467d829cf0f654822b311ed82bbdcefd205"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9/Metal4ScreenNative.mm",
+      "sha256": "6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9/NativeBasicMinimapSupportShaders81.h",
+      "sha256": "6d000c2c693d38da8626b4db3d357137675b29b0328584716f07ceaaa482b8e9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83/Metal4GroundDecal.mm",
+      "sha256": "6d0c812db5621bad59ed00893e2b7831bd72e4a058406fb4551e91f333997f83"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6d98f5071806c77beb734c72ff5f34c675c8dd421437b907dc7779a247fc7ea8/MacSDL3WindowGeometry.mm",
+      "sha256": "6d98f5071806c77beb734c72ff5f34c675c8dd421437b907dc7779a247fc7ea8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6e49819c96c300aeeb046e4674cae7d510fd446c60f04e5cd883e64b9e92ed59/Metal4RuntimeNative.h",
+      "sha256": "6e49819c96c300aeeb046e4674cae7d510fd446c60f04e5cd883e64b9e92ed59"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/6ef7ac84cc400d38bbec41655b4f1ae5bfd0caf2867ab7a96c2850a53b849040/Metal4WorldRenderer.mm",
+      "sha256": "6ef7ac84cc400d38bbec41655b4f1ae5bfd0caf2867ab7a96c2850a53b849040"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/73aadcbb1d6aeb34055081eac73b22fffb4ab525df72f903ce7c220282d0e150/Metal4SceneBridge.cpp",
+      "sha256": "73aadcbb1d6aeb34055081eac73b22fffb4ab525df72f903ce7c220282d0e150"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/73e5f510e15ecc1987043786d480b366357afd35f8b7298e6605536ecaad8b24/Metal4RuntimeNative.mm",
+      "sha256": "73e5f510e15ecc1987043786d480b366357afd35f8b7298e6605536ecaad8b24"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/77240daca25b966cdd18d16899a65770096956fcbba1eed207e2d6c5beb32b00/Metal4WorldParticles.mm",
+      "sha256": "77240daca25b966cdd18d16899a65770096956fcbba1eed207e2d6c5beb32b00"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64/NativeSelectedSonarGroupQA.h",
+      "sha256": "77be7c03caf1996efc82d3315ba73dbef97bd6d178487e14e947a4c374042b64"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/77f8cc1d05bb05bd98e5351d659d0fec52c43ee5984facae42887cb04095a0cf/Metal4RuntimeNative.mm",
+      "sha256": "77f8cc1d05bb05bd98e5351d659d0fec52c43ee5984facae42887cb04095a0cf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/78e98e9795d977aa891921c7a578f88189344f57a70daa80b1de264783c463af/GlobalRendering.cpp",
+      "sha256": "78e98e9795d977aa891921c7a578f88189344f57a70daa80b1de264783c463af"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7922a545c17af30292423481b9ef1d46337b1fc056967a4b2d1109ca9215b886/Metal4CUSDeferred.mm",
+      "sha256": "7922a545c17af30292423481b9ef1d46337b1fc056967a4b2d1109ca9215b886"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7ded14370932dc21f9f625972b2466aad7cffea805c210d977a0b1722a3f5ef5/Game.cpp",
+      "sha256": "7ded14370932dc21f9f625972b2466aad7cffea805c210d977a0b1722a3f5ef5"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7ea0dac0417b32629f067872ddc44b9c5b4a17b483b81173994ed8b51b722137/NativeWeaponRangeShaders.h",
+      "sha256": "7ea0dac0417b32629f067872ddc44b9c5b4a17b483b81173994ed8b51b722137"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7f268be5299a7864d4d008c47876b22c16723293c7d62dfc2a7d9d791ff8bf36/NativeWorldInfoCapture.cpp",
+      "sha256": "7f268be5299a7864d4d008c47876b22c16723293c7d62dfc2a7d9d791ff8bf36"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7f812546dc69d25f699a8c28ba377dd4b2f303585704f69d4e1a648b8f69a4de/Metal4FrameResources.h",
+      "sha256": "7f812546dc69d25f699a8c28ba377dd4b2f303585704f69d4e1a648b8f69a4de"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7f9b072fc9bacc8d30cde2ac72198151a038cddd2711c6e44a5b30c21177db36/Metal4SensorPreviewNative.mm",
+      "sha256": "7f9b072fc9bacc8d30cde2ac72198151a038cddd2711c6e44a5b30c21177db36"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7f9bfa9cc68a67e7193eab76607cf77a7ec5e4824d4fd97c35796c52a0f73914/gflags.h",
+      "sha256": "7f9bfa9cc68a67e7193eab76607cf77a7ec5e4824d4fd97c35796c52a0f73914"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10/SpanFour.h",
+      "sha256": "7ffee0e861fd41021af55b021bf8bb9f1bfa8beffe3de72414e36666e89e2a10"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/82cd0309d1904a1e47f9d0765349c8eb4a7478a1ce8424437760ea317081be15/NativeSensorPreviewShaders.h",
+      "sha256": "82cd0309d1904a1e47f9d0765349c8eb4a7478a1ce8424437760ea317081be15"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665/3DOTextureHandler.cpp",
+      "sha256": "84beda10ac407f7a4530843d8fd6404d3a8c22f83a705d7b81a6842885d72665"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/86191df0fa9fafc03fc7fb3a484799b2c6140a991ace0fc6e533d5e51abdbd09/Game.cpp",
+      "sha256": "86191df0fa9fafc03fc7fb3a484799b2c6140a991ace0fc6e533d5e51abdbd09"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8786102d056f9e6bf118656c6451f6cabc430d35618e80afc28ccaf6642f1e31/Metal4WorldRenderer.mm",
+      "sha256": "8786102d056f9e6bf118656c6451f6cabc430d35618e80afc28ccaf6642f1e31"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/88edf358f71991e43c066516a6c45527384768f3f57a11ea656e33cad24850fa/NativePiPRangeSupportShaders81.h",
+      "sha256": "88edf358f71991e43c066516a6c45527384768f3f57a11ea656e33cad24850fa"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/896c5a35dd7f74d295a573fa5b1a5e803072086062e5fbfbe9bca3fe8b692f48/IconHandler.cpp",
+      "sha256": "896c5a35dd7f74d295a573fa5b1a5e803072086062e5fbfbe9bca3fe8b692f48"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8b6ff4b07cd2b40c6c5e8aa2f13ec581f19be1caf0ef5f0eb67865f527125aaa/Metal4WorldOverlayRenderer.mm",
+      "sha256": "8b6ff4b07cd2b40c6c5e8aa2f13ec581f19be1caf0ef5f0eb67865f527125aaa"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8b93b0c8994f9f4df80d5b7de56fb472479ff4921f1d90c19b7bc29c1908540f/NativeWeaponRangeEarlyMask.h",
+      "sha256": "8b93b0c8994f9f4df80d5b7de56fb472479ff4921f1d90c19b7bc29c1908540f"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8c890f0d6b6e82ed7e4ed125d826e55a283aee09cae94561154444aa56c92438/Metal4ShieldNative.mm",
+      "sha256": "8c890f0d6b6e82ed7e4ed125d826e55a283aee09cae94561154444aa56c92438"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8d87487939cead05b4b3da1462f27cbe93371fd0f2eac3dcb15ed5bf2c2ba561/LuaNativeMiniMap.cpp",
+      "sha256": "8d87487939cead05b4b3da1462f27cbe93371fd0f2eac3dcb15ed5bf2c2ba561"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8e765bdc104147f4c562b748861caf292592c01f750cef1763608861eb641dc2/Metal4TerrainSourceGPU.mm",
+      "sha256": "8e765bdc104147f4c562b748861caf292592c01f750cef1763608861eb641dc2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10/NativeMiniMapCommandRangeGeometry.h",
+      "sha256": "8f16e87d5257cb9f330c67e310e1601c14d76693e34c0d4b853e7305e3884a10"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9022b7918e066c20415089754f3259720a6a48c966533028ff183a627a1c36cf/Metal4ShadowTextureNative.mm",
+      "sha256": "9022b7918e066c20415089754f3259720a6a48c966533028ff183a627a1c36cf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2/GuiHandler.cpp",
+      "sha256": "910b361ac395c89934f0d2a5f76d7cb5ab9c5ab33f74f049cdce6228c948cee2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29/GroundDecalHandler.cpp",
+      "sha256": "929220c70c676992b1ee723e0c622615caee5ac8246d794f50ae91afe9c9ad29"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/95ab3a2d3d1857ee3d4790f100d37cddf38fabdd3e2aa6b6e25d5f5e104559fd/Metal4Sensor31657CircleNative.mm",
+      "sha256": "95ab3a2d3d1857ee3d4790f100d37cddf38fabdd3e2aa6b6e25d5f5e104559fd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/96cad8ada69118984b8330c383078e63c003a686ce79506cf8fcd7f9500963bd/Metal4SensorLOSNative.h",
+      "sha256": "96cad8ada69118984b8330c383078e63c003a686ce79506cf8fcd7f9500963bd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4/NativeWeaponRangeEarlyMask.h",
+      "sha256": "97afa6caa54a26a6626484bc6452a5e9546d6a8873b54e37ce3f50359f7a9af4"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089/ShadowHandler.cpp",
+      "sha256": "98cc4765098a263a38624c361d5a62abff30be0c1e35ae000d45f2ee7f7ae089"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9a18d61243249fccb1e27d8ade133efb84e2d1030810bc7d50648934c71d52b1/JammerSeed87.h",
+      "sha256": "9a18d61243249fccb1e27d8ade133efb84e2d1030810bc7d50648934c71d52b1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9ab923bc32c18cfb396d88663424fc0e09cf5f88f961b96afbd869eeac635d48/Metal4WorldOverlayRenderer.mm",
+      "sha256": "9ab923bc32c18cfb396d88663424fc0e09cf5f88f961b96afbd869eeac635d48"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2/Metal4ModelDepthNative.h",
+      "sha256": "9c6df30d087ab27851f989f2da52647a7a7edd818fc18c2500f2fc15d345e6f2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9cbd02f5703a93fc8a1e47719bffb877cce2bbe14dab24668b0fa81d467366f0/Metal4ModelDepthNative.mm",
+      "sha256": "9cbd02f5703a93fc8a1e47719bffb877cce2bbe14dab24668b0fa81d467366f0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9ddf5142dd151bee48950ac4b49fc8af351ad5cf46780d6c05ffd0b07571affc/Metal4ScreenNative.h",
+      "sha256": "9ddf5142dd151bee48950ac4b49fc8af351ad5cf46780d6c05ffd0b07571affc"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/9ea44245d0761d36eed679d1eccd6d74ecada87c41f6dd0f121579e612fbd03c/Metal4ResourceSpots.mm",
+      "sha256": "9ea44245d0761d36eed679d1eccd6d74ecada87c41f6dd0f121579e612fbd03c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a0fb7f743f29226761e0706656d0daef65cce91a1d9f3ce7e48307276cad75b2/NativeDeferredLightShaders.h",
+      "sha256": "a0fb7f743f29226761e0706656d0daef65cce91a1d9f3ce7e48307276cad75b2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a11a42ef4cb96b7a371b94e2b4646e21632b8f65445d060d18ec5180a4d5eb89/Metal4Grass.mm",
+      "sha256": "a11a42ef4cb96b7a371b94e2b4646e21632b8f65445d060d18ec5180a4d5eb89"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c/NativeGroundDecalData.h",
+      "sha256": "a161a4468441010827dcf592d84d4ab04d95ffe291c87f18486f3b4ce493460c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a397f8c91b8bab354104960da8d130009ee1d3f8d071c932e47ad0fe66e1a384/defines.h",
+      "sha256": "a397f8c91b8bab354104960da8d130009ee1d3f8d071c932e47ad0fe66e1a384"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a545088d53996b52f8b0f3fe8d33fe5eefafcd377f35a219868e961dabbebacc/Metal4SceneBridge.cpp",
+      "sha256": "a545088d53996b52f8b0f3fe8d33fe5eefafcd377f35a219868e961dabbebacc"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5/Metal4ShadowTextureNative.mm",
+      "sha256": "a73347b4b932ca8d4cbd9de2f2a84d61579d8e5c30bade56dd464d28fb8911c5"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e/NativePiPShaders.h",
+      "sha256": "a81311c7cd1984cd6e8d27ec644ebfdbba11fa3fe2ac0a3be80f81b7e92f532e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/aa3158764435c5ca1754a9b46205d6ddcdd7f5efc75c549d98da980af94c9410/Metal4WorldRenderer.mm",
+      "sha256": "aa3158764435c5ca1754a9b46205d6ddcdd7f5efc75c549d98da980af94c9410"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d/TextureAtlas.cpp",
+      "sha256": "aa68fa4e991aaeaaf1214b5762396dd0f4cf1463a4becf641d8967587c2e799d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/aa89f88d06a7e3300bab72a7072c868850e554fee81212db91f47b3425f7fa52/Metal4Bloom.mm",
+      "sha256": "aa89f88d06a7e3300bab72a7072c868850e554fee81212db91f47b3425f7fa52"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/abc21ee49b50632fbe723bb5fdfba8d77afbc2ec31b3d9c5dc0f7e67263ad82b/NativeWeaponRangeData.cpp",
+      "sha256": "abc21ee49b50632fbe723bb5fdfba8d77afbc2ec31b3d9c5dc0f7e67263ad82b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1/MacSDL3WindowGeometry.mm",
+      "sha256": "abcbf7bb9bc86c184172422ce1f65c541a9817d3923f061c213a27fe4a9b37c1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/acafb1e48232598edda12130d4907175c32a89d47bdf69d5e850762bb0527654/Metal4Sensor31657CircleNative.mm",
+      "sha256": "acafb1e48232598edda12130d4907175c32a89d47bdf69d5e850762bb0527654"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b0f4a66108323fb2ab5bc1fa3bf8a9ff7908b73c9f92086651090c9b98025c8b/Metal4GroundDecal.mm",
+      "sha256": "b0f4a66108323fb2ab5bc1fa3bf8a9ff7908b73c9f92086651090c9b98025c8b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b3d8e05bd53802ecbafdc1753d92aa000ba8942b49d4ea2d6315df659a5d505a/MacSDL3WindowGeometry.mm",
+      "sha256": "b3d8e05bd53802ecbafdc1753d92aa000ba8942b49d4ea2d6315df659a5d505a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b40b560cb5c1e9ba5744ec77b1cfff4ce41ccbb7ab30f3d704f2936cd5371118/NativeGroundDecalData.h",
+      "sha256": "b40b560cb5c1e9ba5744ec77b1cfff4ce41ccbb7ab30f3d704f2936cd5371118"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b5e58f52d3f80038dffc28aa95d67e5799b9eb0a9cc0e3872b2b7e0b8488c193/Metal4WorldRenderer.mm",
+      "sha256": "b5e58f52d3f80038dffc28aa95d67e5799b9eb0a9cc0e3872b2b7e0b8488c193"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73/NativeUIRecorder.cpp",
+      "sha256": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b79c242f0b458994468184db0ea6171e23e316b9ec040e31e8077567902279de/Metal4RuntimeNative.mm",
+      "sha256": "b79c242f0b458994468184db0ea6171e23e316b9ec040e31e8077567902279de"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701/NativeWeaponRangeInnerStrip.h",
+      "sha256": "b7d69b69b2c24f62815736eea5076458aa824c2dec84c2aa47f6cc23f388b701"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bb40a6501804e37d26d6dd29787e6c6c95f70b70aba5cde8d917c4e787d5a1b7/NativeDefenseAAEarlyMaskV12.h",
+      "sha256": "bb40a6501804e37d26d6dd29787e6c6c95f70b70aba5cde8d917c4e787d5a1b7"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bb4d3555d296f859e217d98233d4693e5a5ba272c8a6687357d94c11e39d2df0/Metal4WeaponRangeNative.mm",
+      "sha256": "bb4d3555d296f859e217d98233d4693e5a5ba272c8a6687357d94c11e39d2df0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bcc67be2126d774f7ec4937bcbff0a1201a54493d2f8d5c98f33be70facb2fff/Metal4DeferredLights.mm",
+      "sha256": "bcc67be2126d774f7ec4937bcbff0a1201a54493d2f8d5c98f33be70facb2fff"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c/BasicSpan.h",
+      "sha256": "bdd571b3ce4b63a90f4e0ce71ef1b9237e1948ca4ac32b49dd18087750aa878c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc/Metal4WorldOverlayRenderer.h",
+      "sha256": "bdf2195345d09262de0b6413a10fc8ef210139ea8e06a9ed1894024e4133dacc"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bef0741181494f2d24396cbb500fa8fc181f93338bbdb6b1901e37ec0b3bcf19/SpringApp.cpp",
+      "sha256": "bef0741181494f2d24396cbb500fa8fc181f93338bbdb6b1901e37ec0b3bcf19"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/bf08eb2afa2de935a7111973f8f52f84cb5bb7b8b9ffd2cf668cdab06ad161e2/Metal4WeaponRangeNative.mm",
+      "sha256": "bf08eb2afa2de935a7111973f8f52f84cb5bb7b8b9ffd2cf668cdab06ad161e2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18/NativeWorldDrawRecorder.h",
+      "sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c1dc98ac152c0c98ba2658fa3c7bb5b7cad6310f918680de1276d99c649c2fdd/Metal4RuntimeNative.mm",
+      "sha256": "c1dc98ac152c0c98ba2658fa3c7bb5b7cad6310f918680de1276d99c649c2fdd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79/Metal4WorldOverlayRenderer.h",
+      "sha256": "c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c46ef07d5b3ef2695a102cbfa310b36b888bae9cee5a257e438dc7bfa00b5984/Metal4Sensor31657CircleNative.mm",
+      "sha256": "c46ef07d5b3ef2695a102cbfa310b36b888bae9cee5a257e438dc7bfa00b5984"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c550642dedc105478b1dc4e17610709b0b9e60ac1e3decb6421cdd50a01fe373/Game.cpp",
+      "sha256": "c550642dedc105478b1dc4e17610709b0b9e60ac1e3decb6421cdd50a01fe373"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c61be755a0bcc5fc00a82465250b04177b09a7a5836051790ae167c67bd8b2a2/NativeWeaponRangeAA1024Gate.h",
+      "sha256": "c61be755a0bcc5fc00a82465250b04177b09a7a5836051790ae167c67bd8b2a2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0/NativeDeferredLightShaders.h",
+      "sha256": "c66c3c92e5df846cc3e909196f594b3bca227410a958a3cdd37545a2d51d9be0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521/SpanMerged.h",
+      "sha256": "c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/c8ec6487fead44e9c9ad4630263a816c65fb7aded997eaae1d915d7a5854d1b8/NativeGroundDecalCapture.cpp",
+      "sha256": "c8ec6487fead44e9c9ad4630263a816c65fb7aded997eaae1d915d7a5854d1b8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ca80096f6d7ab5b5e126a42657355b388f4dbe9e99a1eeda7cc6b2d2ca7b5831/NativeDistortionShaders.h",
+      "sha256": "ca80096f6d7ab5b5e126a42657355b388f4dbe9e99a1eeda7cc6b2d2ca7b5831"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/cd1f09ada7061d1ae452f51db3d4b7136d2c647d5ba49608773d36a284b2e860/NativeJammerPreviewShaders.h",
+      "sha256": "cd1f09ada7061d1ae452f51db3d4b7136d2c647d5ba49608773d36a284b2e860"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ce89a428052cf2b97b1ac14480960626abba2d1afd66db3a5fa2584748b07ea7/Metal4ResourceSpots.h",
+      "sha256": "ce89a428052cf2b97b1ac14480960626abba2d1afd66db3a5fa2584748b07ea7"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d03fcbd7ebf97aa4f42442ce7800c086c1ddc71bb6157f61ffeb5dc32c912581/Metal4WorldRenderer.mm",
+      "sha256": "d03fcbd7ebf97aa4f42442ce7800c086c1ddc71bb6157f61ffeb5dc32c912581"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d279036a4d1e9c7498f7ff985a47a10c744d30721c8d0153e2c0185149b9843a/Metal4ModelDepthNative.mm",
+      "sha256": "d279036a4d1e9c7498f7ff985a47a10c744d30721c8d0153e2c0185149b9843a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747/Span.h",
+      "sha256": "d3ac47b89b928f60cb894d3908f3647e66692b7bd8c2a61fffe0826464dcb747"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d/NativeJammerPreviewShaders.h",
+      "sha256": "d446973e51e98af0b2e8120da03efabcf95219057133d59e9ed4e3929ad1587d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d4dba3f287f62b5c7a261638641c628b55e37b8c7233321b2a5cb96667ad5710/NativeGroundDecalData.cpp",
+      "sha256": "d4dba3f287f62b5c7a261638641c628b55e37b8c7233321b2a5cb96667ad5710"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d75a65934ca8aa7a2b00aa53a1fb4a90b9515c20295c54ef85d86dd7283164bb/NativeExactWorldLine.h",
+      "sha256": "d75a65934ca8aa7a2b00aa53a1fb4a90b9515c20295c54ef85d86dd7283164bb"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/d9702d9ec3ef43d25c094bee9798c37fb6dfc0809308c4a7b9c3b981be2b2e1b/GroundDecalHandler.cpp",
+      "sha256": "d9702d9ec3ef43d25c094bee9798c37fb6dfc0809308c4a7b9c3b981be2b2e1b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/da89c19915c61cc6dc34525b31755900e07604dc83c597a3f2de5f04aa950470/Metal4RuntimeNative.h",
+      "sha256": "da89c19915c61cc6dc34525b31755900e07604dc83c597a3f2de5f04aa950470"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/dbe9808b7b4c3329a6a48cb42726dc417c46f305c51938c1d582760ad764a862/PackedWorldSensorAsync.h",
+      "sha256": "dbe9808b7b4c3329a6a48cb42726dc417c46f305c51938c1d582760ad764a862"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9/Metal4Bloom.h",
+      "sha256": "dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/dedb6fef3380d00e35b76de373e96ab6ba775a4bd68131073960cbd953d28921/Metal4FrameResources.h",
+      "sha256": "dedb6fef3380d00e35b76de373e96ab6ba775a4bd68131073960cbd953d28921"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/df711fea210623c16cbb78a364ca774732dbebaf610455c7f576899a1c774c2d/NativeSensor31657CircleShaders.h",
+      "sha256": "df711fea210623c16cbb78a364ca774732dbebaf610455c7f576899a1c774c2d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e03488778624b93ac8b566f90d9b238638972e7af013ebd1028c5291eebec9ef/Metal4ShieldNative.mm",
+      "sha256": "e03488778624b93ac8b566f90d9b238638972e7af013ebd1028c5291eebec9ef"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96/IconHandler.cpp",
+      "sha256": "e053540eeaae1184fc3a373117369ddc179f3ee7055712b0adb01db36a0dbb96"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e1c7fca51841b587211e308d4f3ee8a8e5f69fee825b4279004b98889ccd4e5a/Metal4WeaponRangeNative.mm",
+      "sha256": "e1c7fca51841b587211e308d4f3ee8a8e5f69fee825b4279004b98889ccd4e5a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e24cdac6b9c732a1a0592d6eb15ca9a9a9cbf872da32fdc2ad761783b21566d2/LuaNativeMiniMap.cpp",
+      "sha256": "e24cdac6b9c732a1a0592d6eb15ca9a9a9cbf872da32fdc2ad761783b21566d2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e2fcb1437cfa6a95cfa6194c582af09c482aa04faeeaf9bb9f10bc774869956b/Metal4TerrainSourceGPU.mm",
+      "sha256": "e2fcb1437cfa6a95cfa6194c582af09c482aa04faeeaf9bb9f10bc774869956b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e4b958eb713d587f05decc197eb5efd1f6104dd92d637bf7bb01a25421db91cf/NativeWorldDrawRecorder.h",
+      "sha256": "e4b958eb713d587f05decc197eb5efd1f6104dd92d637bf7bb01a25421db91cf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e583d31c90b1e7d01d0d528a559510f0db87caa037453642d74b2d87bc745908/Metal4Grass.mm",
+      "sha256": "e583d31c90b1e7d01d0d528a559510f0db87caa037453642d74b2d87bc745908"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e5acbbc9f9dd9dd57846ea3c172bc95e52cd1d41082b1a775042f2779b0111b0/Metal4WeaponRangeNative.mm",
+      "sha256": "e5acbbc9f9dd9dd57846ea3c172bc95e52cd1d41082b1a775042f2779b0111b0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0/Metal4DeferredLights.mm",
+      "sha256": "e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e5b38bbcb34b4e7ba4f12872a34ec5fec5e777c511a7743ce843366da2147e48/NativePiPRangeSupportShaders81.h",
+      "sha256": "e5b38bbcb34b4e7ba4f12872a34ec5fec5e777c511a7743ce843366da2147e48"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e63663b5bd4107b1b47a41057afdfed7819aa9c7dbef9b3886bd970187efe456/glExtra.cpp",
+      "sha256": "e63663b5bd4107b1b47a41057afdfed7819aa9c7dbef9b3886bd970187efe456"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e6dec4b101f6aee5b2bd7523f8e863aa9326b7e0103609343629b351bfde94f6/Metal4WeaponRangeNative.h",
+      "sha256": "e6dec4b101f6aee5b2bd7523f8e863aa9326b7e0103609343629b351bfde94f6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e6e863f28ea0729a8333dea0da59e61f1946c2a59d75230e2121df28f0e3d474/NativeWeaponRangeShaders.h",
+      "sha256": "e6e863f28ea0729a8333dea0da59e61f1946c2a59d75230e2121df28f0e3d474"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/e6f051fcb4823b1a39eb8b0e96ffdd973286fe874ac7aaf8e6ac45fe51d41725/Metal4SensorLOSNative.mm",
+      "sha256": "e6f051fcb4823b1a39eb8b0e96ffdd973286fe874ac7aaf8e6ac45fe51d41725"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ea3fb57d111245d2ca705a487cde6949ee939f240aef9ec81e2c8fb433d8df43/Metal4WorldRenderer.mm",
+      "sha256": "ea3fb57d111245d2ca705a487cde6949ee939f240aef9ec81e2c8fb433d8df43"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9/NativeDefenseAAEarlyMaskV12.h",
+      "sha256": "ed24bb0c26d46d46f55d40d98931c887a63ba47ae9d3ead3af968d1d8e24b2d9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/edec3839345a2f85c67204e034fe076810d729f96ad80e1a73040bfa5ccf9777/VersionGenerated.h",
+      "sha256": "edec3839345a2f85c67204e034fe076810d729f96ad80e1a73040bfa5ccf9777"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13/PiPStencilOriginal81.h",
+      "sha256": "edfb55c0595d74b0d190f57b3f048f0f1a655eca93933101ec104a2883c8ee13"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ef6a553a684dadff8a41571a1ac5ade2dc91172ce0c944f1cfd6e9a3f6252e1d/Metal4WeaponRangeNative.mm",
+      "sha256": "ef6a553a684dadff8a41571a1ac5ade2dc91172ce0c944f1cfd6e9a3f6252e1d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c/Metal4Sensor31657CircleNative.mm",
+      "sha256": "ef739727cc7833e9bfef2376eb04088519b4106095ddde8ba3e973d1ce5a7a5c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f0f70076928b65cae1485a469afb81e0ddbad97d7bde8e21dd2403efd1155e54/glExtra.h",
+      "sha256": "f0f70076928b65cae1485a469afb81e0ddbad97d7bde8e21dd2403efd1155e54"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f3817203c2a754dd81c01bc294ea2fbb40825aa1769477b62527b1d2b5feffd5/Metal4SensorLOSNative.mm",
+      "sha256": "f3817203c2a754dd81c01bc294ea2fbb40825aa1769477b62527b1d2b5feffd5"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f7c30a36cd664eb18e92b09d132268efb1a0f242d7baeeb01cb4f3a95a895e6b/Metal4GroundDecal.mm",
+      "sha256": "f7c30a36cd664eb18e92b09d132268efb1a0f242d7baeeb01cb4f3a95a895e6b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f921f74b54ac7ed8685629611ace76df60af1a876a3527269af76d8c5618a8b8/ShadowHandler.cpp",
+      "sha256": "f921f74b54ac7ed8685629611ace76df60af1a876a3527269af76d8c5618a8b8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f92d02b647e58c1a3c6d040be2fdadbc311dbe2bc4d074e486e54900d092b677/Metal4FrameOverlapProbe.inc",
+      "sha256": "f92d02b647e58c1a3c6d040be2fdadbc311dbe2bc4d074e486e54900d092b677"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3/Metal4FrameOverlapProbe.inc",
+      "sha256": "f9a8c442dd7dc532046303b16a5a67af8783f201ca551b42409ff9c2272941b3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f9cfe19bcf625a820aa358194ed7634db4b350ad7c0b85f0c718583df1d58ca8/Metal4ResourceSpots.mm",
+      "sha256": "f9cfe19bcf625a820aa358194ed7634db4b350ad7c0b85f0c718583df1d58ca8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/f9f47b57d1f9b0a5119080fba6b0d11a4e874bf2e6dbd9092196958b46388f6d/Metal4SceneBridge.cpp",
+      "sha256": "f9f47b57d1f9b0a5119080fba6b0d11a4e874bf2e6dbd9092196958b46388f6d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/fab7927ca01a204a2d08d009fa3156c45e674d644858da0791da0dc68d518d82/Metal4RuntimeNative.mm",
+      "sha256": "fab7927ca01a204a2d08d009fa3156c45e674d644858da0791da0dc68d518d82"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/fb204d7a63b05e9303167dd673a7938c4bd6079e175e98324725eb7a8b29612f/Metal4WorldRenderer.mm",
+      "sha256": "fb204d7a63b05e9303167dd673a7938c4bd6079e175e98324725eb7a8b29612f"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/fc10284e656e67ea46b3d6a4924b74350e77952097494f9c5c51a8ef826ba5e7/Metal4ModelDepthNative.h",
+      "sha256": "fc10284e656e67ea46b3d6a4924b74350e77952097494f9c5c51a8ef826ba5e7"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/fc3f553af25bf9b7f99fb8b487f3e9b4abdb846020bd84e003d7caab06e1f92a/gflags_declare.h",
+      "sha256": "fc3f553af25bf9b7f99fb8b487f3e9b4abdb846020bd84e003d7caab06e1f92a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/files/fc65ba10c06a967e1cd90b6a08ca2e9c20232bc94d01523caa0f5de77d8990a2/WorldFrameCapture.cpp",
+      "sha256": "fc65ba10c06a967e1cd90b6a08ca2e9c20232bc94d01523caa0f5de77d8990a2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/13b65ebd35680a2cebe8116676e4ade406d58fdef165ebdfa3e708b76ef29968/TerrainTransportOnce89.h",
+      "sha256": "778d150383ed6fc77afc2b791a16fbf484c0c401b512f5cc42cddf6f610718f3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/215d4e4e12b90f22efe30730a7e24b3fe03cadfb5f60206a3af65c3ae311c59d/LOSPrepoint89.h",
+      "sha256": "a0a6e3789b78e9cfd7644e05abac164a146f1cfbcecd4701a4be36dc821c3bfb"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/251f815c89e5aa789057d668d942371996ab0c3fb18f34a06135459d1dbc5e41/Metal4WeaponRangeNative.h",
+      "sha256": "0010a1140c01bdcf2befef903e8f2d3bfd23846dd0dd52d201d715dbbda72fe9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/251f815c89e5aa789057d668d942371996ab0c3fb18f34a06135459d1dbc5e41/WorldLineSupport87.h",
+      "sha256": "d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/4b39ce580c4c672c952e7d21e48f238b7c1b5e58fdf0bb4018234a44ab754d6e/Metal4WorldOverlayRenderer.h",
+      "sha256": "c4038dc3211302651ca6eb9d398cd6adb9ff57f5f7fabf91c695b31116e7ee79"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/4b39ce580c4c672c952e7d21e48f238b7c1b5e58fdf0bb4018234a44ab754d6e/NativeEMPAdjacentBatch87.h",
+      "sha256": "6ee5a301aa044eca024463fc2939e01964798b74905213b66004b445c7aaa59c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/5bb89b02ca3d63c62ed20c9848b6124e4efe1af660cf0424cee368d88a97d2f8/JammerSeed87.h",
+      "sha256": "9a18d61243249fccb1e27d8ade133efb84e2d1030810bc7d50648934c71d52b1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/634f45a1535a519dc720eb416cef4f7a15e6d4c55aeaffc8fc144212b93c1144/DecalCapacityChecked89.h",
+      "sha256": "93317f871524eef7305ae7043819b46c792182933069df665cad2f869259bb7c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/645159fbfac06d603d5604aa8e63c67a726ef4d5f1390b1ae62cee084a59413c/DriverExactType89.h",
+      "sha256": "56d3c9dcac5902b1356d4e0cf3a0c5901768cb4ac9261679a04db648e7e74660"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/645159fbfac06d603d5604aa8e63c67a726ef4d5f1390b1ae62cee084a59413c/DriverTypeCore89.h",
+      "sha256": "fcae916712820ab2955a5df05a587ad2f8e509b515c711582b49a142c8c5cd19"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/722dfde25d36b0cca9763cfbdb2f8d71264fb6646c4f1ec49af5934dbd3eea09/TerrainRetiredCommonGroup89.h",
+      "sha256": "a522ffced24cdda228cc69a913391dabc93cc877b6908c02211417a95a550528"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/722dfde25d36b0cca9763cfbdb2f8d71264fb6646c4f1ec49af5934dbd3eea09/TerrainTransportOnce89.h",
+      "sha256": "778d150383ed6fc77afc2b791a16fbf484c0c401b512f5cc42cddf6f610718f3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/76edaff53a812758aa43062afddaafa04a88458fddbaa14f07c8e381dbf5ef10/API89.h",
+      "sha256": "a4ff04bbdcc34130b77cb66c1d4eabf79c6016cdb51d2e8ebdaa3be3f50763c6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/76edaff53a812758aa43062afddaafa04a88458fddbaa14f07c8e381dbf5ef10/ShadowExtra89.inc",
+      "sha256": "0dff4ba278a1eb858b49f2322109cc92029b5b63b4a2739dfcef89210ffdfe6c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/76edaff53a812758aa43062afddaafa04a88458fddbaa14f07c8e381dbf5ef10/ShadowExtraPolicy89.h",
+      "sha256": "bfef8a88352e57f944ed808eaec5b2b66e46614ec17ca34293b3b535e2c0fb3d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/76edaff53a812758aa43062afddaafa04a88458fddbaa14f07c8e381dbf5ef10/TerrainTransportOnce89.h",
+      "sha256": "778d150383ed6fc77afc2b791a16fbf484c0c401b512f5cc42cddf6f610718f3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/8e5314ebc9508b65957b3eb23482d44ff6ec73cbdd35e27868edff94c388edb5/MRTExtra89.inc",
+      "sha256": "23d7faf6c58ab3d647ac9eecd011f7a11372b15f0b94f03dc8cef66ec2919730"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/8e5314ebc9508b65957b3eb23482d44ff6ec73cbdd35e27868edff94c388edb5/MRTExtraPolicy89.h",
+      "sha256": "09924bc4ab38e99f3429acdfccadbbc553015174eabe37171c5d9e7b5881a09a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/8e5314ebc9508b65957b3eb23482d44ff6ec73cbdd35e27868edff94c388edb5/Metal4DeferredStoragePool.inc",
+      "sha256": "27221fcf8bce211c34d9aa992f8b30905327df6d78fc3991501b04d7ac42a3ad"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4AttackMaskPreencode81.h",
+      "sha256": "55832fd74733a7bd2e5fddec6cdf3eea112e13683e728be515e1f045a1b9802e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4Bloom.h",
+      "sha256": "dbfc8215cb88dfd04e9366df42f1d8d38b2c856510453c02da3693703f9efdf9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4DeferredLights.h",
+      "sha256": "3e91d17bda6a0f72124ae2a079a5c56d8f1aac5f7ec40f1f28ae741e153f1b0a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4ResourceSpots.h",
+      "sha256": "406276494a27bff42718a26e4dad9c90e17bf833c5998eb49c2d9645d42e81a2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4ScreenNative.h",
+      "sha256": "5593949543821228f4ee37f33d5c6d7296e1af8bfa2ac63e5ae6e3613e7bfc13"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4SensorLOSNative.h",
+      "sha256": "3ed4a93005eb52ca6ae30af4ce8603e83ca3085a1a660acb41f0c0b99901f1ff"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/9271c8fa08add487aa92c584fe3988bf08b857bc9bce8df8a4099000ea522cec/Metal4WeaponRangeNative.h",
+      "sha256": "e6dec4b101f6aee5b2bd7523f8e863aa9326b7e0103609343629b351bfde94f6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/a781c33b08a8e7f957eacda1e6313f40e02fadec3149cab0c43ffa66de343158/PiPAAInnerMerged87.h",
+      "sha256": "c2e03ecc71e66822f6fd49cff5262a072a2288ea519365dd402acdb511189e1a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/a781c33b08a8e7f957eacda1e6313f40e02fadec3149cab0c43ffa66de343158/PiPLrpcWideShort87.h",
+      "sha256": "d163d3bcc8031238bc965b58c5a2f0e7b7841f4f5a1bbeb94dc256dc1c35db20"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/a781c33b08a8e7f957eacda1e6313f40e02fadec3149cab0c43ffa66de343158/SpanMerged.h",
+      "sha256": "c8a8e5417ea29d571061d91d181efd7ec0d3c41c0c7956a057f80e847a8f8521"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/bd9a7bd7eaa25362a0b38d6f7ea369b58c86bd1f8c4d2d13f229013f3580353f/OriginalTypeSource89.h",
+      "sha256": "819d4a4fbe68d2d8a6b282d5674cb2c1d97d3be1ffe9b95a1ee9adf6ad1b952a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/cb0454e34160da0beaca71448c191895f32c5ab91d4bbe13d2a0a4a9323bedda/API89.h",
+      "sha256": "a4ff04bbdcc34130b77cb66c1d4eabf79c6016cdb51d2e8ebdaa3be3f50763c6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/cb0454e34160da0beaca71448c191895f32c5ab91d4bbe13d2a0a4a9323bedda/ShadowExtra89.inc",
+      "sha256": "0dff4ba278a1eb858b49f2322109cc92029b5b63b4a2739dfcef89210ffdfe6c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/cb0454e34160da0beaca71448c191895f32c5ab91d4bbe13d2a0a4a9323bedda/ShadowExtraPolicy89.h",
+      "sha256": "bfef8a88352e57f944ed808eaec5b2b66e46614ec17ca34293b3b535e2c0fb3d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/cfbe2a95bc0af2a527058844e7dd889df5e58224d0dd253f660f770cfd76b577/DecalDriver89.h",
+      "sha256": "710648db1be7134684a66c131e1af2c78310685b1ddf47a4a6421b59df21c7cf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/cfbe2a95bc0af2a527058844e7dd889df5e58224d0dd253f660f770cfd76b577/DriverMake89.inc",
+      "sha256": "7ba244561f2b771cf7447a3bd56bec84d3de5d0b973e991e72e66ccdec2efded"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/include/f1a06121aceeb9a88a224c4ebca2d0ef5a146d8349fb28eb90eb7ca8dedcd019/DriverBank89.h",
+      "sha256": "54f2ceaefaa3b3a6ed6c9cd2e2785becf577c574c3e53eba9a84ebb0c719b798"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/link-recipe.json",
+      "sha256": "0f244a802a49a9813103c3791be17c4ec2237eae2583f5940dc962dd550edde7"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/reconstruct.py",
+      "sha256": "98458fb9ae14e57303e2d7558c4f762d3e05b57f9d2fd6875c6cf9620f056289"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.89/stock-source.json",
+      "sha256": "4d2fcc59cf456762a86037f7161542bdaf366d2465d7fe5f3db29dac01f6d064"
     },
     {
       "path": "distribution/selection-audio-delta/MANIFEST.json",
