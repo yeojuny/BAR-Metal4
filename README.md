@@ -4,7 +4,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.88](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
+[Download BAR Metal4 1.12.89](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -29,7 +29,22 @@ The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use P
 
 ## Performance in the tested scenes
 
-The twelve new optional rendering switches are enabled by default only on the tested M1 Ultra Mac Studio hardware and macOS driver build (Mac13,2, build 26D5036g). Other hardware or OS builds leave these optional paths off. Set `BAR_METAL4_VERIFIED_PROFILE=off` to disable them on the tested configuration too. No telemetry is used for this check.
+**1.12.89 is the validated C11 cumulative renderer baseline.** The tested optional paths are enabled automatically only on M1 Ultra Mac Studio hardware and macOS driver build (Mac13,2, build 26D5036l). Other hardware/OS builds and `BAR_METAL4_VERIFIED_PROFILE=off` use the conservative profile with the ordinary LOS correctness repair retained. No telemetry is used for the check. Other hardware has not been performance-certified.
+
+The new primary measurements are actual OS per-layer on-glass drawable update intervals, cross-checked against native presented callbacks. Tested fullscreen 1920×1080, physical 60 Hz, VSync off, 3/1/5 complete interior 1-second bins (unselected/selected still/selected moving). Cells show **actual drawable updates/s / observed maximum interval (ms)**, not complete physical scanout FPS or whole-phase maxima.
+
+| Scene | Native Metal4 | Ben Breen bundled app | MoltenVK 3 bundled app |
+|---|---:|---:|---:|
+| Far 200 unselected | 174.78 / 11.89 | 203.37 / 31.73 | 160.02 / 25.47 |
+| Far 200 selected | 166.66 / 10.01 | 190.74 / 12.85 | 153.35 / 21.36 |
+| Far 200 moving | 162.88 / 13.26 | 182.29 / 27.22 | 157.44 / 24.68 |
+| Mixed 2,000 unselected | 137.51 / 14.69 | 133.12 / 14.44 | 132.79 / 24.06 |
+| Mixed 2,000 selected | 128.23 / 11.93 | 125.58 / 13.91 | 136.90 / 24.26 |
+| Mixed 2,000 moving | 123.57 / 17.50 | 119.18 / 21.72 | 137.19 / 20.23 |
+
+Ben has the higher mean rate in the far 200 fixture; MVK has the higher rate in the 2,000-unit selected/moving fixture. Native's observed maximum interval is lower in most sampled cells. These are whole-app measurements, with older Ben synchronization/late movement and effective particle implementation caveats; not an isolated driver benchmark. See the [1.12.89 notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89) and [exact corresponding source](https://github.com/yeojuny/BAR-Metal4/tree/v1.12.89/distribution/renderer-source-1.12.89). The packaged extracted .89 actual outer content-preparation entry and native Basic/PiP smoke both passed with ordinary LOS; the Electron Start-button flow was not exercised.
+
+### Historical 1.12.88 observations (render-loop interval FPS, not OS display updates)
 
 M1 Ultra Mac Studio, actual fullscreen 1920×1080. Compared with the fixed **local 086 baseline**, the combined radar/jammer build measured +23.8–26.6% moving FPS in PiP and +23.53–27.21% in Basic in a controlled 200-unit scene with both overlays active. Stationary results were mixed; the checked graphics output was identical. This is not a general FPS guarantee or a comparison against released 1.12.86.
 
@@ -46,6 +61,7 @@ Whole applications differ in engine/sync version and long-movement trajectory; t
 
 ## Test releases and source
 
+- [v1.12.89 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89): cumulative C11 renderer, actual display-update measurement and precise corresponding source.
 - [v1.12.88 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88): combined radar and jammer preview optimization and benchmark conditions.
 - [v1.12.87 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.87).
 
