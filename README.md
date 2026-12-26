@@ -1,5 +1,7 @@
 # BAR Metal4
 
+**BAR RAE** — Recoil Apple-silicon Edition
+
 An independent, experimental Apple Silicon port of Beyond All Reason with a native Metal 4 renderer. Requires Apple Silicon and macOS 27.2 or later. Intended for single-player testing; official multiplayer and cross-version replay compatibility are not certified.
 
 ## Install the current downloadable build
