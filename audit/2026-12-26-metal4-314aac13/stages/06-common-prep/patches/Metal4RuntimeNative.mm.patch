@@ -1,0 +1,47 @@
+--- a/Metal4RuntimeNative.mm
++++ b/Metal4RuntimeNative.mm
+@@ -2,6 +2,7 @@
+ #include "Metal4PublishedRequestCache.h"
+ /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+ #include "Metal4RuntimeNative.h"
++#include "CommonPrepDepth89.h"
+ #include "Metal4PersistentResidencyIntervention.h"
+ #include "Metal4TransientUpload177.h"
+ #include "Metal4FrameResources.h"
+@@ -975,10 +976,35 @@
+ 	owners.push_back(owner);return true;
+ }
+ 
++namespace {
++ bool TerrainDepthReuseEnabled89() noexcept{static const bool enabled=[] {const char* p=std::getenv("BAR_LOCAL_TERRAIN_DEPTH_LEXICAL89");return p&&p[0]=='1'&&p[1]=='\0';}();return enabled;}
++ // Invalidate any earlier lexical receipt on every actual stock acquisition.
++ thread_local uint64_t terrainDepthEpoch89=1;
++ thread_local bool terrainDepthEpochExhausted89=false;
++ void AdvanceTerrainDepthEpoch89() noexcept{if(terrainDepthEpoch89==UINT64_MAX)terrainDepthEpochExhausted89=true;else ++terrainDepthEpoch89;}
++}
++commonprep89::DepthHint*& commonprep89::ActiveDepthHint89() noexcept
++{static thread_local DepthHint* active=nullptr;return active;}
+ id<MTLDepthStencilState> RuntimeLease::CachedDepthState(MTLDepthStencilDescriptor* descriptor)
+ {
++ // Exact original guard executes for every call, including every reuse.
+  Require(!frame->recording&&!frame->pending&&!runtime.poisoned&&!frame->residencyCommit.Active(),"Cannot prepare depth state during Metal4 execution");
+- auto state=frame->slot->depthStates.Acquire(Device(),descriptor);Retain(state);return state;
++ const bool enabled89=TerrainDepthReuseEnabled89();
++ commonprep89::DepthHint* hint89=nullptr;
++ if(enabled89){auto& active=commonprep89::ActiveDepthHint89();hint89=active;active=nullptr;}
++ auto* memo89=hint89?hint89->memo:nullptr;
++ if(memo89&&hint89->match&&!terrainDepthEpochExhausted89&&memo89->token==terrainDepthEpoch89&&memo89->token&&
++    memo89->lease==this&&memo89->context==ContextIdentity()&&memo89->submit==SourceSubmission()&&memo89->descriptor==descriptor&&memo89->stencil==hint89->stencil&&memo89->state&&memo89->state.device==Device()){
++  // The exact first successful stock Retain already owns this state in this
++  // lease. The original Retain guards (non-null, recording/pending/residency)
++  // are included in the original guard and the state predicate above.
++  memo89->reused=true;return memo89->state;
++ }
++ // Invalidate BEFORE a potentially throwing stock acquisition/retain.
++ if(enabled89)AdvanceTerrainDepthEpoch89();
++ auto state=frame->slot->depthStates.Acquire(Device(),descriptor);Retain(state);
++ if(memo89){memo89->lease=this;memo89->context=ContextIdentity();memo89->submit=SourceSubmission();memo89->descriptor=descriptor;memo89->stencil=hint89->stencil;memo89->state=state;memo89->token=terrainDepthEpochExhausted89?0:terrainDepthEpoch89;}
++ return state;
+ }
+ 
+ namespace { std::atomic<unsigned> residencyCensusSamples{0}; }

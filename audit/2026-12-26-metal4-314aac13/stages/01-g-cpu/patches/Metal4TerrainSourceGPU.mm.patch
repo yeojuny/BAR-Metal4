@@ -1,0 +1,442 @@
+--- a/Metal4TerrainSourceGPU.mm
++++ b/Metal4TerrainSourceGPU.mm
+@@ -5,7 +5,11 @@
+ /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+ #include "Metal4TerrainSourceGPU.h"
+ #include "TerrainTransportOnce89.h"
+-#include "TerrainRetiredCommonGroup89.h"
++#include "TerrainGroupCPUCommon89.h"
++#include "TerrainGroupCPUClean89.h"
++#include <deque>
++#include <set>
++#include <bit>
+ #include "Metal4TerrainOwnerRoster.h"
+ #include "Metal4InterventionMath.h"
+ #include "Metal4RetiredArguments.h"
+@@ -652,6 +656,128 @@
+ 	if(draw.world.inheritedClipPlane){result.flags.y|=8u;result.inheritedClip=Vec(*draw.world.inheritedClipPlane);}
+ 	return result;
+ }
++// C11 Ground only. The source frame already owns every published immutable
++// draw and its slot values; the projection never owns a second source/texture.
++struct TerrainCPUProjection89 {
++ using Slot=NativeTerrainUniformSlot;
++ static constexpr size_t Slots=size_t(Slot::Count);
++ static_assert(Slots<=64);
++ const NativeTerrainSquareDraw* first=nullptr;
++ uint64_t mask=0,unitsSeen=0;
++ std::array<const NativeTerrainUniformValue*,Slots> values{};
++ std::array<int32_t,Slots> units{};
++ Uniform base{};
++ static constexpr uint64_t Bit(Slot slot){return uint64_t(1)<<size_t(slot);}
++ static uint64_t Mask(const Profile& p){
++  uint64_t m=Bit(Slot::specularTexGen)|Bit(Slot::heightMapTex);
++  auto add=[&](Slot slot){m|=Bit(slot);};
++  for(const auto& abi:p.fragment)add(abi.slot);
++  if(p.Has("SMF_ADV_SHADING")){
++   add(Slot::normalTexGen);
++   if(!p.Has("SMF_SPECULAR_LIGHTING")){add(Slot::groundSpecularColor);if(!p.deferred)add(Slot::groundSpecularExponent);}
++   if((!p.deferred&&p.Has("SMF_SKY_REFLECTIONS"))||p.Has("SMF_PARALLAX_MAPPING"))add(Slot::cameraPos);
++   if(!p.deferred){add(Slot::lightDir);add(Slot::groundAmbientColor);add(Slot::groundDiffuseColor);}
++  }
++  if(!p.deferred&&p.Has("HAVE_INFOTEX")){add(Slot::infoTexGen);add(Slot::infoTexIntensityMul);}
++  if(!p.deferred&&p.Has("HAVE_SHADOWS")){add(Slot::shadowMat);add(Slot::groundShadowDensity);}
++  if(!p.deferred&&p.Has("SMF_WATER_ABSORPTION")){add(Slot::mapHeights);add(Slot::waterMinColor);add(Slot::waterBaseColor);add(Slot::waterAbsorbColor);}
++  if(p.Has("SMF_DETAIL_NORMAL_TEXTURE_SPLATTING")||p.Has("SMF_DETAIL_TEXTURE_SPLATTING")){add(Slot::splatTexScales);add(Slot::splatTexMults);}
++  return m&~Bit(Slot::texSquare);
++ }
++ template<size_t N> static bool Exact(const std::array<float,N>& a,const std::array<float,N>& b)noexcept{
++  return std::memcmp(a.data(),b.data(),sizeof(float)*N)==0;
++ }
++ static bool ExactSource(const NativeTerrainSquareDraw& a,const NativeTerrainSquareDraw& b)noexcept{
++  if(!terraintransport89::Owner(a.program.definition,b.program.definition)||
++   a.deferred!=b.deferred||!Exact(a.modelView,b.modelView)||!Exact(a.projection,b.projection)||
++   a.surface.alphaTest.enabled!=b.surface.alphaTest.enabled||a.surface.alphaTest.compare!=b.surface.alphaTest.compare||
++   std::memcmp(&a.surface.alphaTest.reference,&b.surface.alphaTest.reference,sizeof(float))||
++   a.clipEnabled!=b.clipEnabled||bool(a.world.inheritedClipPlane)!=bool(b.world.inheritedClipPlane))return false;
++  if(!a.deferred&&(!Exact(a.fogColor,b.fogColor)||!Exact(a.fogParameters,b.fogParameters)))return false;
++  for(size_t i=0;i<a.clipEnabled.size();++i)if(a.clipEnabled[i]&&!Exact(a.clipEyeEquations[i],b.clipEyeEquations[i]))return false;
++  return !a.world.inheritedClipPlane||Exact(*a.world.inheritedClipPlane,*b.world.inheritedClipPlane);
++ }
++ bool Matches(const NativeTerrainSquareDraw& draw)const{
++  if(!first||!draw.program.uniforms||!draw.program.uniforms->HasTexSquareOverride()||!ExactSource(*first,draw))return false;
++  const auto& current=*draw.program.uniforms;
++  if(current.contextGeneration!=draw.program.Identity().contextGeneration||current.originalProgramGeneration!=draw.program.Identity().originalProgramGeneration||!current.revision)return false;
++  for(uint64_t bits=mask;bits;bits&=bits-1){const auto i=std::countr_zero(bits);if(current.Find(Slot(i))!=values[i]||!values[i])return false;}
++  return true;
++ }
++ void Reset() noexcept {first=nullptr;mask=unitsSeen=0;}
++ void Establish(const NativeTerrainSquareDraw& draw,const Profile& p,const Uniform& original){
++  Reset();const auto m=Mask(p);const auto& current=*draw.program.uniforms;
++  for(uint64_t bits=m;bits;bits&=bits-1){const auto i=std::countr_zero(bits);values[i]=current.Find(Slot(i));if(!values[i])return;}
++  mask=m;base=original;first=&draw;
++ }
++ Uniform Project(const NativeTerrainSquareDraw& draw)const{
++  Uniform result=base;result.texSquare=Int(*draw.program.uniforms,Slot::texSquare,2);return result;
++ }
++ static bool UnitsDisjoint(const NativeTerrainUniformSnapshot& source,const Profile& p)noexcept{
++  std::array<bool,NativeCUSTextureHistory::Units> seen{};
++  const auto add=[&](Slot slot){
++   const auto* ints=source.PackedInt(slot,1);
++   if(!ints||(*ints)[0]<0||unsigned((*ints)[0])>=seen.size()||seen[unsigned((*ints)[0])])return false;
++   seen[unsigned((*ints)[0])]=true;return true;
++  };
++  if(!add(Slot::heightMapTex))return false;
++  for(const auto& abi:p.fragment)if(!add(abi.slot))return false;
++  return true;
++ }
++ int32_t Unit(const NativeTerrainUniformSnapshot& source,Slot slot,bool matched) {
++  if(matched&&(unitsSeen&Bit(slot)))return units[size_t(slot)];
++  const int32_t unit=Int(source,slot,1).x;
++  if(first){units[size_t(slot)]=unit;unitsSeen|=Bit(slot);}return unit;
++ }
++};
++// Keep the exact original RuntimeLease::CachedDepthState call per leaf (it
++// checks runtime.poisoned in addition to writable lease guards).
++struct TerrainCPUDepth89 {
++ const NativeWorldDrawState* prior=nullptr;
++ __strong MTLDepthStencilDescriptor* descriptor=nil;
++ static bool Match(const NativeWorldDrawState& a,const NativeWorldDrawState& b)noexcept{
++  return a.depthTest==b.depthTest&&a.depthWrite==b.depthWrite&&a.depthCompare==b.depthCompare&&a.stencilTest==b.stencilTest&&
++   a.frontStencil==b.frontStencil&&a.backStencil==b.backStencil;
++ }
++ id<MTLDepthStencilState> Resolve(RuntimeLease& lease,const NativeWorldDrawState& state,MTLPixelFormat stencilFormat,bool& hit){
++  hit=prior&&descriptor&&Match(*prior,state);
++  if(!hit){
++   const bool stencilEnabled=state.stencilTest&&stencilFormat!=MTLPixelFormatInvalid;
++   if(stencilEnabled)Require(stencilFormat==MTLPixelFormatStencil8||stencilFormat==MTLPixelFormatDepth32Float_Stencil8,"Original effect stencil needs a real paired attachment");
++   auto next=[MTLDepthStencilDescriptor new];next.depthCompareFunction=state.depthTest?effectstate::Compare(state.depthCompare):MTLCompareFunctionAlways;next.depthWriteEnabled=state.depthTest&&state.depthWrite;
++   if(stencilEnabled)for(bool front:{true,false}){const auto& source=front?state.frontStencil:state.backStencil;auto face=[MTLStencilDescriptor new];face.stencilCompareFunction=effectstate::Compare(source.compare);face.stencilFailureOperation=effectstate::Operation(source.fail);face.depthFailureOperation=effectstate::Operation(source.depthFail);face.depthStencilPassOperation=effectstate::Operation(source.pass);face.readMask=source.readMask;face.writeMask=source.writeMask;if(front)next.frontFaceStencil=face;else next.backFaceStencil=face;}
++   descriptor=next;prior=&state;
++  }
++  auto result=lease.CachedDepthState(descriptor);Require(result!=nil,"Cannot initialize original effect depth/stencil");return result;
++ }
++ void Reset()noexcept{prior=nullptr;descriptor=nil;}
++};
++
++// One actual prepared source owns all distinct records, stable logical indices
++// and only the B matched compact leaf roster. No pointer into a movable vector.
++struct TerrainCPUImages89 {
++ static constexpr size_t Limit=17,NoIndex=std::numeric_limits<size_t>::max();
++ struct List {
++  bool active=false;size_t count=0;
++  std::array<size_t,Limit> ids{};
++  void Add(size_t i){Require(count<ids.size(),"Original compact terrain image roster exceeded actual ABI");ids[count++]=i;}
++ };
++ std::deque<CUSSourceImage> storage;
++ std::vector<List> rows;
++ explicit TerrainCPUImages89(size_t n):rows(n){}
++ size_t Add(CUSSourceImage&& image){const size_t index=storage.size();storage.push_back(std::move(image));return index;}
++ size_t Add(const CUSSourceImage& image){const size_t index=storage.size();storage.push_back(image);return index;}
++ const CUSSourceImage& At(size_t index)const{Require(index<storage.size(),"Original terrain compact image identity is missing");return storage[index];}
++};
++struct TerrainCPUImageView89 {
++ const std::vector<CUSSourceImage>& original;
++ const TerrainCPUImages89* arena=nullptr;
++ const TerrainCPUImages89::List* row=nullptr;
++ bool Compact()const noexcept{return row&&row->active;}
++ size_t size()const noexcept{return Compact()?row->count:original.size();}
++ const CUSSourceImage& operator[](size_t i)const{if(!Compact())return original[i];Require(i<row->count&&arena,"Original compact terrain image slot is missing");return arena->At(row->ids[i]);}
++ const CUSSourceImage& front()const{return (*this)[0];}
++};
+ MTLSamplerAddressMode Wrap(unsigned value)
+ {
+ 	switch(value){case 0x2901:return MTLSamplerAddressModeRepeat;case 0x8370:return MTLSamplerAddressModeMirrorRepeat;
+@@ -771,6 +897,11 @@
+  uint64_t generation=0;
+  ImageUniform parameters{};
+  CUSSourceImage image;
++ size_t arenaIndex=TerrainCPUImages89::NoIndex;
++ const CUSSourceImage& Actual(const TerrainCPUImages89* arena)const{
++  if(arenaIndex==TerrainCPUImages89::NoIndex)return image;
++  Require(arena,"Certified terrain image lost its actual prepared arena");return arena->At(arenaIndex);
++ }
+  bool Match(const std::shared_ptr<const NativeCUSTextureHistory::TargetState>& r,const NativeCUSTextureBinding& b,unsigned u,
+   NativeTerrainUniformSlot sl,NativeCUSTextureTarget t,ImageKind k,bool v,uint64_t g) const noexcept {
+   return generation==g&&g&&unit==u&&slot==sl&&target==t&&kind==k&&vertex==v&&
+@@ -804,6 +935,11 @@
+ 	};
+ 	std::shared_ptr<const NativeWaterGroundSourceFrame> source;
+ 	std::vector<Draw> draws;
++ std::unique_ptr<TerrainCPUImages89> arena89;
++ terraincpu89::Receipt clean89;
++ TerrainCPUImageView89 Images(size_t i)const{
++  return {draws[i].images,arena89.get(),arena89?&arena89->rows[i]:nullptr};
++ }
+  TerrainOwnerRoster firstOwners; // Sealed after the final draw/image append.
+ 	bool dependencyAttempted=false,dependencies=false,finished=false,completed=false;
+ 	size_t encoded=0;
+@@ -822,8 +958,8 @@
+ 	Require(command&&!impl->dependencyAttempted&&!impl->completed,"Original terrain dependencies are missing or repeated");
+ 	impl->dependencyAttempted=true; // A failed encode may not be retried on a new command.
+  for(const auto& [drawIndex,imageIndex]:impl->firstOwners){
+-  const auto& image=impl->draws[drawIndex].images[imageIndex];
+-  if(image.encodeDependencies)image.encodeDependencies(command);
++  const auto& image=impl->Images(drawIndex)[imageIndex];
++  if(image.encodeDependencies){image.encodeDependencies(command);if(impl->clean89.observe)++impl->clean89.row.depCallbacks;}
+  }
+ 	impl->dependencies=true;
+ }
+@@ -833,7 +969,11 @@
+ 		"Original terrain ordered draw is repeated/skipped or lacks its same-submission dependencies");
+ 	const auto& draw=impl->draws[index];
+ 	if(draw.raster&&(!draw.world.cullEnabled||draw.world.cull!=NativeWorldCull::FrontAndBack)) {
+-		for(const auto& image:draw.images)if(image.requireReadable)image.requireReadable();
++		if(!impl->arena89||!impl->arena89->rows[index].active){
++   for(const auto& image:draw.images)if(image.requireReadable){image.requireReadable();if(impl->clean89.observe)++impl->clean89.row.readCallbacks;}
++  }else{
++   const auto view=impl->Images(index);for(size_t i=0;i<view.size();++i){const auto& image=view[i];if(image.requireReadable){image.requireReadable();if(impl->clean89.observe)++impl->clean89.row.readCallbacks;}}
++  }
+ 		effectstate::RasterState(encoder,draw.world,*draw.raster);
+ 		[encoder setDepthClipMode:draw.world.depthClamp?MTLDepthClipModeClamp:MTLDepthClipModeClip];
+ 		[encoder setCullMode:!draw.world.cullEnabled||draw.world.cull==NativeWorldCull::None?MTLCullModeNone:draw.world.cull==NativeWorldCull::Front?MTLCullModeFront:MTLCullModeBack];
+@@ -849,6 +989,7 @@
+ 			[encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:draw.count instanceCount:1];
+ 		++impl->encodedDraws;
+   if(draw.retiredGroupStamp89)draw.retiredGroupStamp89->Issued();
++  if(impl->clean89.observe&&impl->arena89&&impl->arena89->rows[index].active)++impl->clean89.row.candidateIssued;
+ 	}
+ 	++impl->encoded;
+ }
+@@ -860,11 +1001,12 @@
+ {
+ 	Require(impl->finished&&!impl->completed,"Original terrain retirement preceded its successful real submission");
+  for(const auto& [drawIndex,imageIndex]:impl->firstOwners){
+-  const auto& image=impl->draws[drawIndex].images[imageIndex];
+-  if(image.didComplete)image.didComplete();
++  const auto& image=impl->Images(drawIndex)[imageIndex];
++  if(image.didComplete){image.didComplete();if(impl->clean89.observe)++impl->clean89.row.completeCallbacks;}
+  }
+ 	impl->completed=true;
+  for(const auto& draw:impl->draws)if(draw.retiredGroupStamp89)draw.retiredGroupStamp89->Complete();
++ impl->clean89.Retire(impl->encoded,impl->encodedDraws);
+ }
+ struct TerrainSourceGPU::Impl {
+  unsigned startupVariantRequests=0;
+@@ -926,7 +1068,8 @@
+ 	std::shared_ptr<const NativeWaterGroundSourceFrame> source,
+ 	const CUSSourceTarget& target,const TerrainSourceImageProvider& provider,bool validation,double& milliseconds)
+ {
+-	Require(source&&source->contextGeneration&&provider,"Original terrain source frame/provider is missing");
++	const bool requested89=terraincpu89::Enabled();
++ Require(source&&source->contextGeneration&&provider,"Original terrain source frame/provider is missing");
+ 	Require(source->stage==NativeWorldDrawStage::Ground||source->stage==NativeWorldDrawStage::TerrainReflection||
+ 		source->stage==NativeWorldDrawStage::WaterReflection||source->stage==NativeWorldDrawStage::WaterRefraction,
+ 		"Original terrain source belongs to another actual ground draw stage");
+@@ -949,6 +1092,19 @@
+  if(transport89)transportMemo89.emplace();
+ 
+ 	const auto uniformCount=std::count_if(out.source->squares.begin(),out.source->squares.end(),[&](const auto& draw){return draw.deferred==deferred;});
++ auto& clean89=out.clean89;
++ // Exact same original product admission, only the diagnostic observer is
++ // absent. Stock/unsupported scopes do not register a receipt.
++ if(requested89&&transport89&&out.source->stage==NativeWorldDrawStage::Ground){
++  clean89.Init(out.source->sourceDrawFrame,lease.SourceSubmission(),lease.ContextIdentity(),out.source.get(),out.source->contextGeneration,prepared.get(),deferred,target.width,target.height,target.samples,uniformCount);
++  if(!clean89.Known())clean89.Fallback("unknown");
++  else{
++   try{out.arena89=std::make_unique<TerrainCPUImages89>(size_t(uniformCount));}
++   catch(const std::bad_alloc&){clean89.Fallback("alloc");}
++   catch(const std::length_error&){clean89.Fallback("length");}
++  }
++ }
++ TerrainCPUProjection89 projection89;TerrainCPUDepth89 depth89;
+ 	const bool reuse=InterventionPoolsEnabled();const bool reuseArguments=reuse||AdaptiveRetiredArguments::Enabled();
+  const bool retiredCommon89=terrainretired89::Enabled()&&transport89&&out.source->stage==NativeWorldDrawStage::Ground;
+  terrainretired89::LexicalGroups retiredGroups89;
+@@ -999,9 +1155,36 @@
+ 			Require(viewport.width<=uint32_t(INT32_MAX)&&viewport.height<=uint32_t(INT32_MAX),"Original terrain viewport exceeds source GLsizei");
+ 			camera.viewport={viewport.x,viewport.y,int32_t(viewport.width),int32_t(viewport.height)};}
+ 		ready.raster=effectstate::Viewport(camera,target.width,target.height,target.logicalWidth,target.logicalHeight,draw.surface.scissor);
+-		ready.depth=effectstate::Depth(lease,draw.world,target.stencil);
+-		Uniform uniforms=DrawUniform(draw,original->profile,target,inverseMemo);
+-		const auto& uniformSource=*draw.program.uniforms;
++		const auto selection89=draw.program.Identity().selection;
++  const bool possible89=out.arena89&&!draw.border&&!draw.composite&&draw.program.uniforms&&draw.program.uniforms->HasTexSquareOverride()&&
++   draw.program.uniforms->PackedInt(NativeTerrainUniformSlot::texSquare,2)&&
++   (selection89==NativeTerrainProgramSelection::ForwardStandard||selection89==NativeTerrainProgramSelection::ForwardAdvanced||selection89==NativeTerrainProgramSelection::DeferredAdvanced)&&
++   !original->profile.fragment.empty()&&original->profile.fragment.size()<TerrainCPUImages89::Limit;
++  const bool numericHit89=possible89&&projection89.Matches(draw);
++  const bool compact89=possible89&&(numericHit89||TerrainCPUProjection89::UnitsDisjoint(*draw.program.uniforms,original->profile));
++  if(out.arena89)Require(out.draws.size()<out.arena89->rows.size(),"Original terrain compact row exceeds actual source count");
++  TerrainCPUImages89::List* row89=out.arena89?&out.arena89->rows[out.draws.size()]:nullptr;
++  if(row89)row89->active=compact89;
++  if(clean89.observe&&compact89){++clean89.row.candidateDraws;++clean89.row.arenaDraws;}
++  bool depthHit89=false;
++  if(compact89){
++   ready.depth=depth89.Resolve(lease,draw.world,target.stencil,depthHit89);
++   if(clean89.observe){if(depthHit89)++clean89.row.depthHits;else ++clean89.row.depthFirst;}
++  }else{depth89.Reset();ready.depth=effectstate::Depth(lease,draw.world,target.stencil);if(clean89.observe)++clean89.row.depthStock;}
++  Uniform uniforms=numericHit89?projection89.Project(draw):DrawUniform(draw,original->profile,target,inverseMemo);
++  if(clean89.observe){if(numericHit89)++clean89.row.numericHits;else{++clean89.row.numericStockBuilds;if(compact89)++clean89.row.numericGroupFirst;}}
++  if(!compact89)projection89.Reset();else if(!numericHit89)projection89.Establish(draw,original->profile,uniforms);
++  const auto& uniformSource=*draw.program.uniforms;
++  TerrainCPUImageView89 images89{ready.images,out.arena89.get(),row89};
++  auto append89=[&](CUSSourceImage&& image){
++   if(compact89){row89->Add(out.arena89->Add(std::move(image)));if(clean89.observe)++clean89.row.arenaUnique;}
++   else{ready.images.push_back(std::move(image));if(clean89.observe)++clean89.row.stockImages;}
++  };
++  auto shared89=[&](size_t i,bool fresh){
++   Require(compact89&&row89&&out.arena89,"Certified terrain image left its actual compact source");
++   row89->Add(i);if(clean89.observe){if(fresh)++clean89.row.arenaUnique;else ++clean89.row.arenaShares;}
++  };
++
+ 		std::array<std::optional<ImageKind>,NativeCUSTextureHistory::Units> activeUnitTypes{};
+ 		bool boundedSplatInputs=original->normalSplat&&TerrainSplatSkipRequested();
+ 		if(boundedSplatInputs){
+@@ -1014,8 +1197,9 @@
+    bool retiredAlias89=false;
+ 		auto resolve=[&](NativeTerrainUniformSlot slot,ImageKind kind,ImageUniform& parameters,bool vertex){
+ 			const char* name=NativeTerrainUniformNames[size_t(slot)];
+-			const int32_t unit=Int(uniformSource,slot,1).x;
+-			RequireNamedTerrainInput(unit>=0&&uint32_t(unit)<NativeCUSTextureHistory::Units,"Original terrain sampler unit is outside observed source history: ",name);
++			const int32_t unit=compact89?projection89.Unit(uniformSource,slot,numericHit89):Int(uniformSource,slot,1).x;
++   if(clean89.observe)++clean89.row.imageResolveCalls;
++   RequireNamedTerrainInput(unit>=0&&uint32_t(unit)<NativeCUSTextureHistory::Units,"Original terrain sampler unit is outside observed source history: ",name);
+ 			auto& unitType=activeUnitTypes[unsigned(unit)];
+     if(retiredCerts89&&unitType)retiredAlias89=true; // No same-unit alias may reuse earlier lexical cert.
+ 			Require(!unitType||*unitType==kind,"Original terrain active samplers of different GL types alias one source unit");
+@@ -1048,8 +1232,8 @@
+ 					impl->incompleteSplatReported|=bit;
+ 					LOG_L(L_INFO,"[NativeTerrain] %s (unit %d): observed incomplete default DNTS returns RGBA 0,0,0,1",name,unit);
+ 				}
+-				ready.images.push_back(std::move(image));
+-				return;
++				append89(std::move(image));
++    return;
+ 			}
+ 			RequireNamedTerrainInput(observed.knowledge==NativeCUSBindingKnowledge::BoundObject&&observed.object,
+ 				"Original terrain sampler lacks supported observed source storage: ",name);
+@@ -1079,6 +1263,7 @@
+    };
+    // Product-OFF/unscoped calls stay on the full current C5 path.
+    CUSSourceImage image;
++   size_t sharedIndex89=TerrainCPUImages89::NoIndex;bool sharedFresh89=false;
+    if(!transport89){
+     image=stock89(parameters,boundedSplatInputs);
+    }else{
+@@ -1086,16 +1271,24 @@
+     const uint64_t gen=transport89->generation[unsigned(unit)];
+     if(entry&&entry->Match(observedRow,observed,unsigned(unit),slot,sourceTarget,kind,vertex,gen)) {
+      lease.ValidatePreparationMutation();
+-     parameters=entry->parameters;image=entry->image;
++     parameters=entry->parameters;
++     if(clean89.observe)++clean89.row.c6Hits;
++     const auto& actual89=entry->Actual(out.arena89.get());
++     if(compact89){
++      if(entry->arenaIndex==TerrainCPUImages89::NoIndex){
++       entry->arenaIndex=out.arena89->Add(actual89);sharedFresh89=true;
++      }
++      sharedIndex89=entry->arenaIndex;
++     }else image=actual89;
+      // Keep the actual per-draw conditional: false never becomes true.
+-     const bool priorBounded89=boundedSplatInputs;
+      if(boundedSplatInputs&&splatNormal)
+-      boundedSplatInputs=BoundedTerrainSplatSample(image.texture.pixelFormat,image.depthImage,observed.object->sampling);
++      boundedSplatInputs=BoundedTerrainSplatSample(actual89.texture.pixelFormat,actual89.depthImage,observed.object->sampling);
+     }else{
+      // Only this unit's current lexical original authority can establish a
+      // new entry. Never preserve a candidate across a real different use.
+      entry.reset();
+      const bool advance=transport89->Next(unsigned(unit));
++     if(clean89.observe)++clean89.row.c6Misses;
+      image=stock89(parameters,boundedSplatInputs);
+      // Strict no-op gate: a real MipView allocation, dynamic/non-C5 provider
+      // or uncertified callback never qualifies, even if its samples match.
+@@ -1104,21 +1297,28 @@
+       transport89->Certified(lease,observed,unsigned(unit),image);
+      if(certified){
+       lease.ValidatePreparationMutation();
+-      try{
++      if(compact89){
++       // Actual resolved immutable result moves once to this source's arena.
++       // No extra provider call, and no reference into a movable container.
++       sharedIndex89=out.arena89->Add(std::move(image));sharedFresh89=true;
+        entry.emplace(TerrainTransportEntry89{observedRow,observed.object,unsigned(unit),slot,sourceTarget,kind,vertex,
++        transport89->generation[unsigned(unit)],parameters,CUSSourceImage{},sharedIndex89});
++      }else try{
++       entry.emplace(TerrainTransportEntry89{observedRow,observed.object,unsigned(unit),slot,sourceTarget,kind,vertex,
+         transport89->generation[unsigned(unit)],parameters,image
+        });
+       }catch(const std::bad_alloc&){entry.reset();}
+      }
+     }
+     if(retiredCerts89&&!vertex&&slot!=NativeTerrainUniformSlot::diffuseTex&&entry){
+-     const auto i=ready.images.size()-1;
++     const auto i=images89.size()-1;
+      if(i<retiredCerts89->size()&&entry->generation)(*retiredCerts89)[i]={entry->generation,unsigned(unit)};
+      else retiredAlias89=true;
+     }
+    }
+-			ready.images.push_back(std::move(image));
+-		};
++   if(sharedIndex89!=TerrainCPUImages89::NoIndex)shared89(sharedIndex89,sharedFresh89);
++   else append89(std::move(image));
++  };
+ 		const size_t fragmentOffset=original->profile.composite?0:1;
+ 		if(fragmentOffset)resolve(NativeTerrainUniformSlot::heightMapTex,ImageKind::Color2D,uniforms.heightImage,true);
+ 		SMFSamplerSelection211 sampling211(original->samplerSourceSupported211,original->normalSlot211,
+@@ -1132,28 +1332,33 @@
+ 		}
+ 		// Select the shader ABI from the same resolved images used below for
+ 		// argument bindings. Unselected color/depth resources are not declared.
+-		uint32_t imageDepthMask=fragmentOffset&&ready.images.front().depthImage?1u:0u;
++		if(clean89.observe)clean89.row.logicalImages+=images89.size();
++  Require(images89.size()==fragmentOffset+original->profile.fragment.size(),"Original compact terrain logical image count differs");
++  uint32_t imageDepthMask=fragmentOffset&&images89.front().depthImage?1u:0u;
+ 		for(size_t slot=0;slot<original->profile.fragment.size();++slot)
+-			if(original->profile.fragment[slot].kind==ImageKind::Color2D&&ready.images[slot+fragmentOffset].depthImage)
++			if(original->profile.fragment[slot].kind==ImageKind::Color2D&&images89[slot+fragmentOffset].depthImage)
+ 				imageDepthMask|=uint32_t(1)<<(slot+1);
+ 		ready.pipeline=original->Pipeline(lease,target,draw.surface,imageDepthMask,validation,milliseconds,draw.world.combinedColorWrite,sampling211.Select(),boundedSplatInputs);
+ 		const auto uniformSlice=uniformBatch.Upload(&uniforms,sizeof(uniforms));
+ 		ready.uniforms=uniformSlice.buffer;
+-		const NSUInteger fragmentTextures=original->profile.fragment.size()*2,fragmentSamplers=original->profile.fragment.size();
++  const NSUInteger fragmentTextures=original->profile.fragment.size()*2,fragmentSamplers=original->profile.fragment.size();
+    if(retiredPacket89){
+     terrainretired89::CurrentGroup* group=nullptr;bool groupFresh=false;
+     // The exact C6 transport unit generation + actual profile/active
+     // mask/ordered fragment ABI determines the current lexical signature.
+-    if(retiredCerts89&&!retiredAlias89)group=retiredGroups89.Find(original.get(),unsigned(original->profile.fragment.size()),imageDepthMask>>1,
+-      *retiredCerts89,ready.images,fragmentOffset,groupFresh);
+-    auto identity=retiredIdentity89;identity.seq=draw.sequence;
+-    ready.fragment=impl->argumentPool.Fragment(lease,unsigned(original->profile.fragment.size()),imageDepthMask>>1,
+-     ready.uniforms.gpuAddress+uniformSlice.offset,ready.images,fragmentOffset,group,out.argumentOwners,ready.retiredGroupStamp89,identity,nullptr);
++    auto setup89=[&](const auto& logicalImages){
++     if(retiredCerts89&&!retiredAlias89)group=retiredGroups89.Find(original.get(),unsigned(original->profile.fragment.size()),imageDepthMask>>1,
++       *retiredCerts89,logicalImages,fragmentOffset,groupFresh);
++     auto identity=retiredIdentity89;identity.seq=draw.sequence;
++     return impl->argumentPool.Fragment(lease,unsigned(original->profile.fragment.size()),imageDepthMask>>1,
++      ready.uniforms.gpuAddress+uniformSlice.offset,logicalImages,fragmentOffset,group,out.argumentOwners,ready.retiredGroupStamp89,identity,nullptr);
++    };
++    ready.fragment=compact89?setup89(images89):setup89(ready.images);
+     Require(ready.fragment!=nil,"Cannot create compact original terrain fragment argument table");
+    }else{
+ 		ready.fragment=reuseArguments?impl->argumentPool.AcquireShape(lease,2,fragmentTextures,fragmentSamplers,out.argumentOwners,nullptr,uint64_t(1)<<1):lazyDescriptorWitness::Direct(lease.Device(),2,fragmentTextures,fragmentSamplers,"terrain");Require(ready.fragment!=nil,"Cannot create compact original terrain fragment argument table");
+ 		lease.Retain(ready.fragment);[ready.fragment setAddress:ready.uniforms.gpuAddress+uniformSlice.offset atIndex:1];
+-		for(size_t slot=0;slot<original->profile.fragment.size();++slot){const auto& image=ready.images[slot+fragmentOffset];const auto kind=original->profile.fragment[slot].kind;
++		for(size_t slot=0;slot<original->profile.fragment.size();++slot){const auto& image=images89[slot+fragmentOffset];const auto kind=original->profile.fragment[slot].kind;
+ 			const auto textureSlot=slot*2+(kind==ImageKind::Color2D&&image.depthImage?1:0);
+ 			[ready.fragment setTexture:image.texture.gpuResourceID atIndex:textureSlot];[ready.fragment setSamplerState:image.sampler.gpuResourceID atIndex:slot];}
+    }
+@@ -1174,12 +1379,18 @@
+ 		ready.vertex=reuseArguments?impl->argumentPool.AcquireShape(lease,vertexBuffers,vertexTextures,vertexSamplers,out.argumentOwners,nullptr,draw.border?7u:3u):lazyDescriptorWitness::Direct(lease.Device(),vertexBuffers,vertexTextures,vertexSamplers,"terrain");Require(ready.vertex!=nil,"Cannot create original terrain vertex argument table");lease.Retain(ready.vertex);
+ 		[ready.vertex setAddress:ready.positions.gpuAddress atIndex:0];[ready.vertex setAddress:ready.uniforms.gpuAddress+uniformSlice.offset atIndex:1];
+ 		if(draw.border)[ready.vertex setAddress:ready.colors.gpuAddress atIndex:2];
+-		if(fragmentOffset){const auto& height=ready.images.front();[ready.vertex setTexture:height.texture.gpuResourceID atIndex:height.depthImage?1:0];[ready.vertex setSamplerState:height.sampler.gpuResourceID atIndex:0];}
++		if(fragmentOffset){const auto& height=images89.front();[ready.vertex setTexture:height.texture.gpuResourceID atIndex:height.depthImage?1:0];[ready.vertex setSamplerState:height.sampler.gpuResourceID atIndex:0];}
+ 		out.draws.push_back(std::move(ready));
+ 	}
+  // All image vectors are now final. Census allocation failure aborts Prepare;
+  // neither GPU phase can observe a partially built first-owner roster.
+- out.firstOwners=BuildTerrainOwnerRoster(out.draws);
+-	return prepared;
++ if(!out.arena89)out.firstOwners=BuildTerrainOwnerRoster(out.draws);
++ else{
++  std::set<const void*> seen;
++  for(size_t draw=0;draw<out.draws.size();++draw){const auto view=out.Images(draw);for(size_t image=0;image<view.size();++image)
++   if(seen.insert(view[image].owner.get()).second)out.firstOwners.emplace_back(draw,image);}
++ }
++ clean89.Prepared(out.draws.size(),out.firstOwners.size(),out.arena89?out.arena89->storage.size():0);
++ return prepared;
+ }
+ } // namespace rendering::metal4

@@ -1,0 +1,50 @@
+--- a/Metal4TerrainGeometryCache.inc
++++ b/Metal4TerrainGeometryCache.inc
+@@ -3,8 +3,12 @@
+ #include <tuple>
+ #include <cstring>
+ #include <cmath>
++#include <cstdlib>
+ namespace rendering::metal4 { namespace {
+ struct TerrainGeometryBuffers {__strong id<MTLBuffer> positions=nil,colors=nil,indices=nil;};
++inline bool TerrainByteRetention89() noexcept {
++ static const bool enabled=[] {const char* p=std::getenv("BAR_LOCAL_TERRAIN_GEOMETRY_BYTE_RETENTION89");return p&&p[0]=='1'&&p[1]=='\0';}();return enabled;
++}
+ class TerrainGeometryCache {
+ public:
+  static constexpr size_t MaxEntries=128;
+@@ -13,7 +17,7 @@
+  template<class T>static bool Equal(const std::vector<T>& a,const std::vector<T>& b){return a.size()==b.size()&&(a.empty()||std::memcmp(a.data(),b.data(),a.size()*sizeof(T))==0);}
+  TerrainGeometryBuffers Acquire(RuntimeLease& lease,const Key& key,const NativeTerrainMeshGeometry& mesh,const std::shared_ptr<const NativeTerrainMeshSnapshot>& snapshot={}){
+   Require(!snapshot||&mesh==&snapshot->Geometry(),"Terrain snapshot and geometry must have the same immutable owner");
+-  if(context!=lease.ContextIdentity()||device!=lease.Device()){entries.clear();bytes=0;context=lease.ContextIdentity();device=lease.Device();}
++  if(context!=lease.ContextIdentity()||device!=lease.Device()){entries.clear();bytes=0;byteBudgetKnown89=true;context=lease.ContextIdentity();device=lease.Device();}
+   if(auto it=entries.find(key);it!=entries.end()){
+    if(snapshot&&it->second.snapshot==snapshot)return it->second.buffers;
+    const auto& old=it->second.snapshot?it->second.snapshot->Geometry():it->second.source;
+@@ -42,9 +46,16 @@
+   const uint64_t cpu=mesh.positions.size()*sizeof(mesh.positions.front())+mesh.colors.size()*sizeof(mesh.colors.front())+mesh.indices.size()*sizeof(uint32_t);
+   uint64_t cost=cpu;bool fits=cost<=MaxBytes;
+   for(auto buffer:{result.positions,result.colors,result.indices}){const auto n=uint64_t(buffer.allocatedSize);if(n>MaxBytes||cost>MaxBytes-n){fits=false;break;}cost+=n;}
++  // Exact original 96MiB accounting remains authoritative. Only the redundant
++  // count limit is optional, and only when every actual retained allocation
++  // in this context has a positive physical extent covering its own logical bytes.
++  if(TerrainByteRetention89())for(auto buffer:{result.positions,result.colors,result.indices})
++   if(buffer&&(!buffer.allocatedSize||buffer.allocatedSize<buffer.length))byteBudgetKnown89=false;
++  const bool byteOnly89=TerrainByteRetention89()&&byteBudgetKnown89;
+   if(auto it=entries.find(key);it!=entries.end()){bytes-=it->second.bytes;entries.erase(it);}
++  if(TerrainByteRetention89()&&!byteBudgetKnown89)while(entries.size()>MaxEntries){auto it=entries.begin();bytes-=it->second.bytes;entries.erase(it);}
+   if(fits){
+-   while(!entries.empty()&&(entries.size()>=MaxEntries||bytes>MaxBytes-cost)){auto it=entries.begin();bytes-=it->second.bytes;entries.erase(it);}
++   while(!entries.empty()&&((!byteOnly89&&entries.size()>=MaxEntries)||bytes>MaxBytes-cost)){auto it=entries.begin();bytes-=it->second.bytes;entries.erase(it);}
+    entries.emplace(key,Entry{snapshot?NativeTerrainMeshGeometry{}:mesh,snapshot,result,cost});bytes+=cost;
+   }
+   return result;
+@@ -53,6 +64,6 @@
+ private:
+  struct Entry {NativeTerrainMeshGeometry source;std::shared_ptr<const NativeTerrainMeshSnapshot> snapshot;TerrainGeometryBuffers buffers;uint64_t bytes;};
+  const Runtime* context=nullptr;__strong id<MTLDevice> device=nil;
+- std::map<Key,Entry> entries;uint64_t bytes=0;
++ std::map<Key,Entry> entries;uint64_t bytes=0;bool byteBudgetKnown89=true;
+ };
+ } }

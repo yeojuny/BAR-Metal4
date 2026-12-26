@@ -1,0 +1,38 @@
+--- a/Metal4TerrainSquareSource.mm
++++ b/Metal4TerrainSquareSource.mm
+@@ -1,5 +1,6 @@
+ /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+ #include "Metal4TerrainSquareSource.h"
++#include "CommonPrepProbe89.h"
+ #include "Rendering/Backend/NativeTerrainSourceData.h"
+ #include "Rendering/Backend/NativeSMFTextureData.h"
+ #include <algorithm>
+@@ -14,8 +15,9 @@
+ id<MTLTexture> CachedTerrainSquareView(TerrainSquareViewCache& cache,id<MTLTexture> array,
+ 	id<MTLDevice> device,NSUInteger mip,NSUInteger count,NSUInteger layer)
+ {
++	const auto* active89=commonprep89::current;auto* probe89=active89&&active89->view?commonprep89::current:nullptr;const auto time89=commonprep89::Now(probe89!=nullptr);
+ 	const std::array<NSUInteger,3> key{layer,mip,count};
+-	const auto found=cache.find(key);
++	const auto found=cache.find(key);const bool hit89=found!=cache.end();const bool evict89=!hit89&&cache.size()>=256;
+ 	id<MTLTexture> view=found!=cache.end()?found->second:
+ 		[array newTextureViewWithPixelFormat:MTLPixelFormatBC1_RGBA textureType:MTLTextureType2D
+ 			levels:NSMakeRange(mip,count) slices:NSMakeRange(layer,1)];
+@@ -29,6 +31,7 @@
+ 		if(cache.size()>=256)cache.erase(cache.begin());
+ 		cache.emplace(key,view);
+ 	}
++	if(probe89)probe89->View({reinterpret_cast<uintptr_t>((__bridge void*)array),layer,mip,count},hit89,evict89,commonprep89::NS(time89));
+ 	return view;
+ }
+ } // namespace
+@@ -68,7 +71,9 @@
+ 	// MTLTextureUsagePixelFormatView is not needed for this unchanged format.
+ 	id<MTLTexture> view=CachedTerrainSquareView(views,array,lease.Device(),mip,count,layer);
+ 	lease.AddAllocation(array);lease.AddAllocation(view);lease.Retain(sampler);
++	auto* ownerProbe89=commonprep89::current;const auto ownerStart89=commonprep89::Now(ownerProbe89&&ownerProbe89->view);
+ 	auto owner=std::make_shared<SquareImageOwner>();owner->object=object;owner->tiles=std::move(cachedOwner);owner->array=array;owner->view=view;
++	if(ownerProbe89&&ownerProbe89->view){++ownerProbe89->owners;ownerProbe89->ownerNS+=commonprep89::NS(ownerStart89);}
+ 	CUSSourceImage out;out.texture=view;out.sampler=sampler;out.owner=std::move(owner);
+ 	out.flipV=false;out.depthImage=false;out.clampDepthCompare=false;
+ 	// The real cache uploader synchronously filled all four Shared mip levels

@@ -1,0 +1,342 @@
+{
+  "schema": 1,
+  "sourceFiles": [
+    {
+      "stage": "01-g-cpu",
+      "path": "stages/01-g-cpu/source/Metal4TerrainSourceGPU.mm",
+      "role": "translation-unit",
+      "sha256": "c24cf95e5c0862ba132873694a4f220351bb55f98bfee9d095d27f121954032c",
+      "bytes": 95255
+    },
+    {
+      "stage": "01-g-cpu",
+      "path": "stages/01-g-cpu/source/TerrainGroupCPUClean89.h",
+      "role": "overlay-include",
+      "sha256": "12f4fe3d79549e710b2144056f79834c068811aabe6b37e60caf7a3db61327d0",
+      "bytes": 4675
+    },
+    {
+      "stage": "01-g-cpu",
+      "path": "stages/01-g-cpu/source/TerrainGroupCPUCommon89.h",
+      "role": "overlay-include",
+      "sha256": "3799baa9ffb2b5fd57d2aa9eba47149814a93bdce51eac3f24e251b086eb66b9",
+      "bytes": 19411
+    },
+    {
+      "stage": "02-r-early-line",
+      "path": "stages/02-r-early-line/source/Metal4Sensor31657CircleNative.mm",
+      "role": "translation-unit",
+      "sha256": "970e3d89e89bdd5801a37949aa0cff37962bf2480343c9f858840276a5b1cd66",
+      "bytes": 25687
+    },
+    {
+      "stage": "02-r-early-line",
+      "path": "stages/02-r-early-line/source/SharedStringBuilder.inc",
+      "role": "review-reference",
+      "sha256": "f5a104a3babfefd2fd9c077a8a32cfd3c51e5cab617f73ee8a301f74dd3a3f57",
+      "bytes": 1176
+    },
+    {
+      "stage": "03-major-slab",
+      "path": "stages/03-major-slab/source/Metal4Sensor31657CircleNative.mm",
+      "role": "translation-unit",
+      "sha256": "a78f0dfe6e368b2e2547fb65a819658230afbb2c6693472abb2358e4ff0d5391",
+      "bytes": 28167
+    },
+    {
+      "stage": "03-major-slab",
+      "path": "stages/03-major-slab/source/ExactMajorSlabBranch.msl",
+      "role": "review-reference",
+      "sha256": "ec977600af49c9dbfb59fc1dfb345582eae971038b719fe2c9bb30d2184227a5",
+      "bytes": 298
+    },
+    {
+      "stage": "03-major-slab",
+      "path": "stages/03-major-slab/source/ExactMajorSlabBuilder.inc",
+      "role": "review-reference",
+      "sha256": "b5ade326dd9a5eb8cd3cea921045ac887cde3a111e8bc01986a30df78dbbdd45",
+      "bytes": 2181
+    },
+    {
+      "stage": "04-finite-zero",
+      "path": "stages/04-finite-zero/source/Metal4Sensor31657CircleNative.mm",
+      "role": "translation-unit",
+      "sha256": "008c1ff975acba7fab9d34f492ba6cd7521cb034f2f046c07401f42c0febad92",
+      "bytes": 34036
+    },
+    {
+      "stage": "04-finite-zero",
+      "path": "stages/04-finite-zero/source/FiniteZeroSuffixBranch.msl",
+      "role": "review-reference",
+      "sha256": "d7cbe4f391f005c86b3a27c52984cdb36720971ef4b44ceca27a86a4baaaabbd",
+      "bytes": 725
+    },
+    {
+      "stage": "04-finite-zero",
+      "path": "stages/04-finite-zero/source/FiniteZeroSuffixBuilder.inc",
+      "role": "review-reference",
+      "sha256": "0179a0443b88329715bbd507835e048453df1a5660b698b2544a86cecb42a1e2",
+      "bytes": 5591
+    },
+    {
+      "stage": "05-terrain-byte",
+      "path": "stages/05-terrain-byte/source/Metal4TerrainSourceGPU.mm",
+      "role": "translation-unit",
+      "sha256": "c24cf95e5c0862ba132873694a4f220351bb55f98bfee9d095d27f121954032c",
+      "bytes": 95255
+    },
+    {
+      "stage": "05-terrain-byte",
+      "path": "stages/05-terrain-byte/source/Metal4TerrainGeometryCache.inc",
+      "role": "overlay-include",
+      "sha256": "16165fbfa6ef7fe8fbea8387de7b99b5fd3b46ed7180bd41e487df89e8182245",
+      "bytes": 5127
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/Metal4TerrainSourceGPU.mm",
+      "role": "translation-unit",
+      "sha256": "b7e4be2f0e30837e32fed822396820767d98972dfd8d1f9d078eac60b3dcaa21",
+      "bytes": 101532
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/Metal4TerrainSquareSource.mm",
+      "role": "translation-unit",
+      "sha256": "0af19c4879c776c3a9f4b5f272efa6a7e438a820584342e34eb64c21471e247e",
+      "bytes": 5835
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/Metal4WorldRenderer.mm",
+      "role": "translation-unit",
+      "sha256": "a8d3b9ad6bb48490946debc4126899e6a4bd1c78d05894176636ac03f90501f6",
+      "bytes": 539635
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/Metal4RuntimeNative.mm",
+      "role": "translation-unit",
+      "sha256": "fd6268466fde431060ac22ad4c37543c42c8ff665d7e419567db9dc94cb18c60",
+      "bytes": 91700
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/Metal4SceneBridge.cpp",
+      "role": "translation-unit",
+      "sha256": "50b6644aae993ebda032cf2690abd5c7b2b1337973f7ca7b38bad688a2464142",
+      "bytes": 167997
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/CommonPrepDepth89.h",
+      "role": "overlay-include",
+      "sha256": "62be932e319e2de2d60f3aa9a5ce4246ccdfd87bd9b8353045f0a16a8433fd53",
+      "bytes": 1295
+    },
+    {
+      "stage": "06-common-prep",
+      "path": "stages/06-common-prep/source/CommonPrepProbe89.h",
+      "role": "overlay-include",
+      "sha256": "dab5cda1a4d15fe206ab9e7641ec32166376ff2e1e51f5ce9b4323139690d7f4",
+      "bytes": 6103
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/a522ffced24cdda228cc69a913391dabc93cc877b6908c02211417a95a550528/TerrainRetiredCommonGroup89.h",
+      "role": "exact overlay dependency",
+      "sha256": "a522ffced24cdda228cc69a913391dabc93cc877b6908c02211417a95a550528",
+      "bytes": 19415
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/778d150383ed6fc77afc2b791a16fbf484c0c401b512f5cc42cddf6f610718f3/TerrainTransportOnce89.h",
+      "role": "exact overlay dependency",
+      "sha256": "778d150383ed6fc77afc2b791a16fbf484c0c401b512f5cc42cddf6f610718f3",
+      "bytes": 3581
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/a0a6e3789b78e9cfd7644e05abac164a146f1cfbcecd4701a4be36dc821c3bfb/LOSPrepoint89.h",
+      "role": "exact overlay dependency",
+      "sha256": "a0a6e3789b78e9cfd7644e05abac164a146f1cfbcecd4701a4be36dc821c3bfb",
+      "bytes": 15623
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/a4ff04bbdcc34130b77cb66c1d4eabf79c6016cdb51d2e8ebdaa3be3f50763c6/API89.h",
+      "role": "exact overlay dependency",
+      "sha256": "a4ff04bbdcc34130b77cb66c1d4eabf79c6016cdb51d2e8ebdaa3be3f50763c6",
+      "bytes": 586
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/0dff4ba278a1eb858b49f2322109cc92029b5b63b4a2739dfcef89210ffdfe6c/ShadowExtra89.inc",
+      "role": "exact overlay dependency",
+      "sha256": "0dff4ba278a1eb858b49f2322109cc92029b5b63b4a2739dfcef89210ffdfe6c",
+      "bytes": 9566
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/bfef8a88352e57f944ed808eaec5b2b66e46614ec17ca34293b3b535e2c0fb3d/ShadowExtraPolicy89.h",
+      "role": "exact overlay dependency",
+      "sha256": "bfef8a88352e57f944ed808eaec5b2b66e46614ec17ca34293b3b535e2c0fb3d",
+      "bytes": 972
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/710648db1be7134684a66c131e1af2c78310685b1ddf47a4a6421b59df21c7cf/DecalDriver89.h",
+      "role": "exact overlay dependency",
+      "sha256": "710648db1be7134684a66c131e1af2c78310685b1ddf47a4a6421b59df21c7cf",
+      "bytes": 3279
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/7ba244561f2b771cf7447a3bd56bec84d3de5d0b973e991e72e66ccdec2efded/DriverMake89.inc",
+      "role": "exact overlay dependency",
+      "sha256": "7ba244561f2b771cf7447a3bd56bec84d3de5d0b973e991e72e66ccdec2efded",
+      "bytes": 795
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/93317f871524eef7305ae7043819b46c792182933069df665cad2f869259bb7c/DecalCapacityChecked89.h",
+      "role": "exact overlay dependency",
+      "sha256": "93317f871524eef7305ae7043819b46c792182933069df665cad2f869259bb7c",
+      "bytes": 1023
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1/WorldLineSupport87.h",
+      "role": "exact overlay dependency",
+      "sha256": "d6388cf1b37c40c76e446bd2b19fb1ebb3d0906610a046598002be4bff88dca1",
+      "bytes": 5058
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/23d7faf6c58ab3d647ac9eecd011f7a11372b15f0b94f03dc8cef66ec2919730/MRTExtra89.inc",
+      "role": "exact overlay dependency",
+      "sha256": "23d7faf6c58ab3d647ac9eecd011f7a11372b15f0b94f03dc8cef66ec2919730",
+      "bytes": 2915
+    },
+    {
+      "stage": "dependency",
+      "path": "dependencies/09924bc4ab38e99f3429acdfccadbbc553015174eabe37171c5d9e7b5881a09a/MRTExtraPolicy89.h",
+      "role": "exact overlay dependency",
+      "sha256": "09924bc4ab38e99f3429acdfccadbbc553015174eabe37171c5d9e7b5881a09a",
+      "bytes": 1155
+    }
+  ],
+  "canonicalPatches": [
+    {
+      "stage": "01-g-cpu",
+      "file": "Metal4TerrainSourceGPU.mm",
+      "path": "stages/01-g-cpu/patches/Metal4TerrainSourceGPU.mm.patch",
+      "beforeSHA256": "8e765bdc104147f4c562b748861caf292592c01f750cef1763608861eb641dc2",
+      "afterSHA256": "c24cf95e5c0862ba132873694a4f220351bb55f98bfee9d095d27f121954032c",
+      "patchSHA256": "1225803b735833f3e252ddff5a292fef7686240d6d0056bc82d3494cacedc255",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "02-r-early-line",
+      "file": "Metal4Sensor31657CircleNative.mm",
+      "path": "stages/02-r-early-line/patches/Metal4Sensor31657CircleNative.mm.patch",
+      "beforeSHA256": "c46ef07d5b3ef2695a102cbfa310b36b888bae9cee5a257e438dc7bfa00b5984",
+      "afterSHA256": "970e3d89e89bdd5801a37949aa0cff37962bf2480343c9f858840276a5b1cd66",
+      "patchSHA256": "c97e515eedba5cf4099fad6d1c767cfdf914087cd015ac7f449c30b5253e8576",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "03-major-slab",
+      "file": "Metal4Sensor31657CircleNative.mm",
+      "path": "stages/03-major-slab/patches/Metal4Sensor31657CircleNative.mm.patch",
+      "beforeSHA256": "970e3d89e89bdd5801a37949aa0cff37962bf2480343c9f858840276a5b1cd66",
+      "afterSHA256": "a78f0dfe6e368b2e2547fb65a819658230afbb2c6693472abb2358e4ff0d5391",
+      "patchSHA256": "a2cced32103a9aed3e5519f86f5b1141623eb4346bb5456b3b9301aedf3af428",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "04-finite-zero",
+      "file": "Metal4Sensor31657CircleNative.mm",
+      "path": "stages/04-finite-zero/patches/Metal4Sensor31657CircleNative.mm.patch",
+      "beforeSHA256": "a78f0dfe6e368b2e2547fb65a819658230afbb2c6693472abb2358e4ff0d5391",
+      "afterSHA256": "008c1ff975acba7fab9d34f492ba6cd7521cb034f2f046c07401f42c0febad92",
+      "patchSHA256": "211c2939b97a392864a4f6c84191ee1e32f848960097bf130f06abf3bf5a2868",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "05-terrain-byte",
+      "file": "Metal4TerrainGeometryCache.inc",
+      "path": "stages/05-terrain-byte/patches/Metal4TerrainGeometryCache.inc.patch",
+      "beforeSHA256": "fb7a2aa2121192d88951a04fe6f22f28461a2a41e5932b684abfaf01fb7fef11",
+      "afterSHA256": "16165fbfa6ef7fe8fbea8387de7b99b5fd3b46ed7180bd41e487df89e8182245",
+      "patchSHA256": "af9d4dd962f8de1fbce2425af1c130a231aee85ae4617b0a10a6d0ede4c5aa37",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "06-common-prep",
+      "file": "Metal4TerrainSourceGPU.mm",
+      "path": "stages/06-common-prep/patches/Metal4TerrainSourceGPU.mm.patch",
+      "beforeSHA256": "c24cf95e5c0862ba132873694a4f220351bb55f98bfee9d095d27f121954032c",
+      "afterSHA256": "b7e4be2f0e30837e32fed822396820767d98972dfd8d1f9d078eac60b3dcaa21",
+      "patchSHA256": "4f6e880a264544c1a1b36494e26aa62df0d687d20dc6eb3091bbb6f402739226",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "06-common-prep",
+      "file": "Metal4TerrainSquareSource.mm",
+      "path": "stages/06-common-prep/patches/Metal4TerrainSquareSource.mm.patch",
+      "beforeSHA256": "4fce72ef6f8e54f61d42a3e622a3e3884d79b5764f66f58cc3995e418a0c16ef",
+      "afterSHA256": "0af19c4879c776c3a9f4b5f272efa6a7e438a820584342e34eb64c21471e247e",
+      "patchSHA256": "66ea9697a848a541568fd3206c6869ae403e9bc5586db743cd73e7734cc17ac2",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "06-common-prep",
+      "file": "Metal4WorldRenderer.mm",
+      "path": "stages/06-common-prep/patches/Metal4WorldRenderer.mm.patch",
+      "beforeSHA256": "ea3fb57d111245d2ca705a487cde6949ee939f240aef9ec81e2c8fb433d8df43",
+      "afterSHA256": "a8d3b9ad6bb48490946debc4126899e6a4bd1c78d05894176636ac03f90501f6",
+      "patchSHA256": "69939838db2c411631a50e70d8f9421f74935ca62879763f012e388767e6fef9",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "06-common-prep",
+      "file": "Metal4RuntimeNative.mm",
+      "path": "stages/06-common-prep/patches/Metal4RuntimeNative.mm.patch",
+      "beforeSHA256": "77f8cc1d05bb05bd98e5351d659d0fec52c43ee5984facae42887cb04095a0cf",
+      "afterSHA256": "fd6268466fde431060ac22ad4c37543c42c8ff665d7e419567db9dc94cb18c60",
+      "patchSHA256": "458217375200166fc24223579bffda1a0d2957b472d3d3bd976365395abf17d3",
+      "byteExactApplyVerified": true
+    },
+    {
+      "stage": "06-common-prep",
+      "file": "Metal4SceneBridge.cpp",
+      "path": "stages/06-common-prep/patches/Metal4SceneBridge.cpp.patch",
+      "beforeSHA256": "004cab8664435d4354af13e488522ac925b6513f72927de7b164f66849fa760e",
+      "afterSHA256": "50b6644aae993ebda032cf2690abd5c7b2b1337973f7ca7b38bad688a2464142",
+      "patchSHA256": "fa20cdeffead7bf60bdd05b4c3f87c24b8f5d1ba6010e3fcc956505ff7aff26e",
+      "byteExactApplyVerified": true
+    }
+  ],
+  "note": "Each patch is regenerated from pinned exact before/after source bytes with portable paths and applied in isolation to verify exact output. New headers and review references are supplied as exact bytes. TerrainByte recompiles unchanged G TU using the new include; do not confuse source SHA with engine SHA.",
+  "notPublishedReferenceOnly": [
+    {
+      "stage": "02-r-early-line",
+      "name": "ReferenceCandidateMSL.h",
+      "sha256": "8f817e57f588c59493f80df2a4fa9857d01c403ffd65994721cca4ae0c00d330",
+      "reason": "Non-linked review reference carrying upstream contact metadata; omitted from this source-only audit. Effective linked TU present unchanged."
+    },
+    {
+      "stage": "03-major-slab",
+      "name": "ReferenceCandidateMSL.h",
+      "sha256": "94e8e70690186424a5efa6625ddffacc40dd0ddada8aab093befda68001c26ea",
+      "reason": "Non-linked review reference carrying upstream contact metadata; omitted from this source-only audit. Effective linked TU present unchanged."
+    },
+    {
+      "stage": "04-finite-zero",
+      "name": "ReferenceCandidateMSL.h",
+      "sha256": "5f049512bb86b8bf0ecd536cdf3be2e9796539a6f2f9571d52fa546147d0a858",
+      "reason": "Non-linked review reference carrying upstream contact metadata; omitted from this source-only audit. Effective linked TU present unchanged."
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+--- a/Metal4TerrainSourceGPU.mm
++++ b/Metal4TerrainSourceGPU.mm
+@@ -7,6 +7,9 @@
+ #include "TerrainTransportOnce89.h"
+ #include "TerrainGroupCPUCommon89.h"
+ #include "TerrainGroupCPUClean89.h"
++#include "CommonPrepProbe89.h"
++#include "CommonPrepDepth89.h"
++#include <unordered_set>
+ #include <deque>
+ #include <set>
+ #include <bit>
+@@ -323,6 +326,20 @@
+ }
+ using TerrainPipelineKeyType=decltype(TerrainPipelineKey(MTLMathModeSafe,std::declval<const CUSSourceTarget&>(),0,
+ 	std::declval<const ScreenDrawState&>(),0,false,std::declval<const std::array<bool,4>&>()));
++// Same successful original key/owner/lease, lexical only, never cross Prepare.
++struct TerrainPSOLexical89 {
++ std::optional<TerrainPipelineKeyType> key;
++ const void* program=nullptr;const RuntimeLease* lease=nullptr;const Runtime* context=nullptr;uint64_t submit=0;
++ __strong id<MTLLibrary> library=nil;__strong id<MTLRenderPipelineState> state=nil;
++ const void* observedLibrary=nullptr;unsigned samples=0;bool matched=false,reused=false;
++ bool Match(const void* p,RuntimeLease& l,const TerrainPipelineKeyType& k,id<MTLLibrary> lib,unsigned count)const noexcept{
++  return key&&*key==k&&program==p&&lease==&l&&context==l.ContextIdentity()&&submit==l.SourceSubmission()&&observedLibrary==(__bridge void*)lib&&samples==count;
++ }
++ void Save(const void* p,RuntimeLease& l,const TerrainPipelineKeyType& k,id<MTLLibrary> lib,id<MTLRenderPipelineState> v,unsigned count,bool enable){
++  key=k;program=p;lease=&l;context=l.ContextIdentity();submit=l.SourceSubmission();observedLibrary=(__bridge void*)lib;samples=count;
++  if(enable){library=lib;state=v;}
++ }
++};
+ 
+ class OriginalProgram final:public NativeTerrainProgramConsumer {
+ private:
+@@ -482,7 +499,7 @@
+ 	id<MTLRenderPipelineState> Pipeline(RuntimeLease& lease,const CUSSourceTarget& target,
+ 		const ScreenDrawState& surface,uint32_t imageDepthMask,bool validation,double& milliseconds,
+ 		const std::array<bool,4>& combinedMask={true,true,true,true},
+-		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,bool boundedSplatInputs=false)const {
++		SMFSamplerPolicy211 sampling211=SMFSamplerPolicy211::Generic,bool boundedSplatInputs=false,TerrainPSOLexical89* lexical89=nullptr)const {
+ 		Require(RequireTarget(target)==profile.MRT()&&(!profile.combined||target.combinedColor==MTLPixelFormatRGBA8Unorm),"Original terrain program output family differs from the actual render target");
+ 		Require([lease.Device() supportsTextureSampleCount:target.samples],"Original terrain target count is unsupported by its actual device");
+ 		Require(library!=nil&&library.device==lease.Device(),"Original terrain PSO requested before its genuine same-device library");
+@@ -494,7 +511,15 @@
+ 			if(profile.MRT()&&TerrainSplatMaskRequested())splatMode|=TerrainSplatWriteMask;
+ 		}
+ 		const auto key=TerrainPipelineKey(mathMode195,target,lease.SampleShadingKey(target.samples),surface,imageDepthMask,validation,combinedMask,sampling211,splatMode);
+-		if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(selectedLibrary);lease.Retain(found->second);return found->second;}
++		if(lexical89){
++   lexical89->matched=lexical89->Match(this,lease,key,selectedLibrary,target.samples);lexical89->reused=false;
++   if(commonprep89::PSOReuse()&&lexical89->matched&&lexical89->library&&lexical89->library==selectedLibrary&&lexical89->state&&lexical89->state.device==lease.Device()){
++    lease.ValidatePreparationMutation();
++    lexical89->reused=true;return lexical89->state;
++   }
++  }
++  if(auto found=pipelines.find(key);found!=pipelines.end()){lease.Retain(selectedLibrary);lease.Retain(found->second);
++   if(lexical89)lexical89->Save(this,lease,key,selectedLibrary,found->second,target.samples,commonprep89::PSOReuse());return found->second;}
+ 		// On cache hits, no specialized-library lookup or additional lease retain.
+ 		// Each prepared Draw owns this OriginalProgram; its imageLibraries map
+ 		// strongly owns the fragment library through completion/quarantine.
+@@ -526,7 +551,7 @@
+ 		auto options=[MTL4PipelineOptions new];options.shaderValidation=ShaderValidationMode(validation);descriptor.options=options;
+ 		auto pipeline=lease.NewRenderPipeline(descriptor,&error);
+ 		Require(pipeline!=nil,"Cannot compile original SMF terrain pipeline: "+Error(error));
+-		pipelines.emplace(key,pipeline);lease.Retain(pipeline);lease.Retain(selectedLibrary);milliseconds+=Milliseconds(start);return pipeline;
++		pipelines.emplace(key,pipeline);lease.Retain(pipeline);lease.Retain(selectedLibrary);milliseconds+=Milliseconds(start);if(lexical89)lexical89->Save(this,lease,key,selectedLibrary,pipeline,target.samples,commonprep89::PSOReuse());return pipeline;
+ 	}
+ };
+ struct alignas(16) ImageUniform {simd_uint4 flags,swizzle;simd_float4 parameters;};
+@@ -730,8 +755,8 @@
+   if(first){units[size_t(slot)]=unit;unitsSeen|=Bit(slot);}return unit;
+  }
+ };
+-// Keep the exact original RuntimeLease::CachedDepthState call per leaf (it
+-// checks runtime.poisoned in addition to writable lease guards).
++// The existing RuntimeLease::CachedDepthState contains all original guards.
++using TerrainDepthLexical89=commonprep89::DepthMemo;
+ struct TerrainCPUDepth89 {
+  const NativeWorldDrawState* prior=nullptr;
+  __strong MTLDepthStencilDescriptor* descriptor=nil;
+@@ -739,7 +764,7 @@
+   return a.depthTest==b.depthTest&&a.depthWrite==b.depthWrite&&a.depthCompare==b.depthCompare&&a.stencilTest==b.stencilTest&&
+    a.frontStencil==b.frontStencil&&a.backStencil==b.backStencil;
+  }
+- id<MTLDepthStencilState> Resolve(RuntimeLease& lease,const NativeWorldDrawState& state,MTLPixelFormat stencilFormat,bool& hit){
++ id<MTLDepthStencilState> Resolve(RuntimeLease& lease,const NativeWorldDrawState& state,MTLPixelFormat stencilFormat,bool& hit,TerrainDepthLexical89* lexical89=nullptr){
+   hit=prior&&descriptor&&Match(*prior,state);
+   if(!hit){
+    const bool stencilEnabled=state.stencilTest&&stencilFormat!=MTLPixelFormatInvalid;
+@@ -748,7 +773,9 @@
+    if(stencilEnabled)for(bool front:{true,false}){const auto& source=front?state.frontStencil:state.backStencil;auto face=[MTLStencilDescriptor new];face.stencilCompareFunction=effectstate::Compare(source.compare);face.stencilFailureOperation=effectstate::Operation(source.fail);face.depthFailureOperation=effectstate::Operation(source.depthFail);face.depthStencilPassOperation=effectstate::Operation(source.pass);face.readMask=source.readMask;face.writeMask=source.writeMask;if(front)next.frontFaceStencil=face;else next.backFaceStencil=face;}
+    descriptor=next;prior=&state;
+   }
+-  auto result=lease.CachedDepthState(descriptor);Require(result!=nil,"Cannot initialize original effect depth/stencil");return result;
++  commonprep89::DepthCall hint89(lexical89,hit,stencilFormat);
++  auto result=lease.CachedDepthState(descriptor);Require(result!=nil,"Cannot initialize original effect depth/stencil");
++  return result;
+  }
+  void Reset()noexcept{prior=nullptr;descriptor=nil;}
+ };
+@@ -1008,6 +1035,12 @@
+  for(const auto& draw:impl->draws)if(draw.retiredGroupStamp89)draw.retiredGroupStamp89->Complete();
+  impl->clean89.Retire(impl->encoded,impl->encodedDraws);
+ }
++// Same actual sampler state value and one preparation lease, independent of image owner.
++struct TerrainSamplerLexical89 {
++ std::optional<NativeTextureSampling> key;const void* impl=nullptr;const RuntimeLease* lease=nullptr;const Runtime* context=nullptr;uint64_t submit=0;bool shadow=false,matched=false,reused=false;__strong id<MTLSamplerState> state=nil;
++ bool Match(const void* p,RuntimeLease& l,const NativeTextureSampling& k,bool sh)const noexcept{return key&&*key==k&&impl==p&&lease==&l&&context==l.ContextIdentity()&&submit==l.SourceSubmission()&&shadow==sh;}
++ void Save(const void* p,RuntimeLease& l,const NativeTextureSampling& k,bool sh,id<MTLSamplerState> v,bool enable){key=k;impl=p;lease=&l;context=l.ContextIdentity();submit=l.SourceSubmission();shadow=sh;if(enable)state=v;}
++};
+ struct TerrainSourceGPU::Impl {
+  unsigned startupVariantRequests=0;
+  OriginalProgram::SiblingSources siblingSources;
+@@ -1032,12 +1065,16 @@
+ 		lease.AddAllocation(incompleteSplatImage);
+ 		return incompleteSplatImage;
+ 	}
+-	id<MTLSamplerState> Sampler(RuntimeLease& lease,const NativeTextureSampling& state,bool shadow) {
++	id<MTLSamplerState> Sampler(RuntimeLease& lease,const NativeTextureSampling& state,bool shadow,TerrainSamplerLexical89* memo89=nullptr) {
+ 		// compareMode distinguishes shadow/nonshadow entries; reject a type
+ 		// mismatch before lookup so a cached sampler cannot bypass this check.
+ 		Require(state.compareMode==(shadow?0x884eu:0u),"Original terrain sampler type and source compare mode disagree");
+-		for(const auto& cached:samplers)if(cached.first==state){lease.Retain(cached.second);return cached.second;}
+-		auto sampler=NewSampler(lease,state,shadow);samplers.emplace_back(state,sampler);lease.Retain(sampler);return sampler;
++		if(memo89){memo89->matched=memo89->Match(this,lease,state,shadow);memo89->reused=false;
++   if(commonprep89::SamplerReuse()&&memo89->matched&&memo89->state&&memo89->state.device==lease.Device()){
++    lease.ValidatePreparationMutation();memo89->reused=true;return memo89->state;
++   }}
++  for(const auto& cached:samplers)if(cached.first==state){lease.Retain(cached.second);if(memo89)memo89->Save(this,lease,state,shadow,cached.second,commonprep89::SamplerReuse());return cached.second;}
++		auto sampler=NewSampler(lease,state,shadow);samplers.emplace_back(state,sampler);lease.Retain(sampler);if(memo89)memo89->Save(this,lease,state,shadow,sampler,commonprep89::SamplerReuse());return sampler;
+ 	}
+ };
+ TerrainSourceGPU::TerrainSourceGPU():impl(std::make_unique<Impl>()){}
+@@ -1093,6 +1130,14 @@
+ 
+ 	const auto uniformCount=std::count_if(out.source->squares.begin(),out.source->squares.end(),[&](const auto& draw){return draw.deferred==deferred;});
+  auto& clean89=out.clean89;
++ auto commonProbe89=commonprep89::Probe::Open(out.source->sourceDrawFrame,lease.SourceSubmission(),unsigned(out.source->stage),UINT32_MAX,reinterpret_cast<uintptr_t>(out.source.get()),out.source->contextGeneration,out.source->stage==NativeWorldDrawStage::TerrainReflection,deferred,target.width,target.height,uniformCount);
++ commonprep89::Scope commonScope89(commonProbe89.get());
++ std::optional<TerrainPSOLexical89> psoLexical89;
++ if(commonprep89::PSOReuse()||(commonProbe89&&commonProbe89->state))psoLexical89.emplace();
++ std::optional<TerrainDepthLexical89> depthLexical89;if(commonprep89::DepthReuse())depthLexical89.emplace();
++ std::optional<TerrainSamplerLexical89> samplerLexical89;if(commonprep89::SamplerReuse()||(commonProbe89&&commonProbe89->sampler))samplerLexical89.emplace();
++ const auto resolveSampler89=[&](const NativeTextureSampling& key,bool shadow){const auto start=commonprep89::Now(commonProbe89&&commonProbe89->sampler);auto result=impl->Sampler(lease,key,shadow,samplerLexical89?&*samplerLexical89:nullptr);
++  if(commonProbe89&&commonProbe89->sampler){++commonProbe89->samplerCalls;commonProbe89->samplerMatch+=samplerLexical89&&samplerLexical89->matched;commonProbe89->samplerReuse+=samplerLexical89&&samplerLexical89->reused;commonProbe89->samplerNS+=commonprep89::NS(start);}return result;};
+  // Exact same original product admission, only the diagnostic observer is
+  // absent. Stock/unsupported scopes do not register a receipt.
+  if(requested89&&transport89&&out.source->stage==NativeWorldDrawStage::Ground){
+@@ -1166,11 +1211,13 @@
+   TerrainCPUImages89::List* row89=out.arena89?&out.arena89->rows[out.draws.size()]:nullptr;
+   if(row89)row89->active=compact89;
+   if(clean89.observe&&compact89){++clean89.row.candidateDraws;++clean89.row.arenaDraws;}
++  const auto depthTime89=commonprep89::Now(commonProbe89&&commonProbe89->state);bool depthMatched89=false;
+   bool depthHit89=false;
+   if(compact89){
+-   ready.depth=depth89.Resolve(lease,draw.world,target.stencil,depthHit89);
++   ready.depth=depth89.Resolve(lease,draw.world,target.stencil,depthHit89,depthLexical89?&*depthLexical89:nullptr);depthMatched89=depthHit89;
+    if(clean89.observe){if(depthHit89)++clean89.row.depthHits;else ++clean89.row.depthFirst;}
+-  }else{depth89.Reset();ready.depth=effectstate::Depth(lease,draw.world,target.stencil);if(clean89.observe)++clean89.row.depthStock;}
++  }else{depth89.Reset();if(depthLexical89)depthLexical89->Reset();ready.depth=effectstate::Depth(lease,draw.world,target.stencil);if(clean89.observe)++clean89.row.depthStock;}
++  if(commonProbe89&&commonProbe89->state){++commonProbe89->depthCalls;commonProbe89->depthMatch+=depthMatched89;commonProbe89->depthReuse+=depthLexical89&&depthLexical89->reused;commonProbe89->depthNS+=commonprep89::NS(depthTime89);}
+   Uniform uniforms=numericHit89?projection89.Project(draw):DrawUniform(draw,original->profile,target,inverseMemo);
+   if(clean89.observe){if(numericHit89)++clean89.row.numericHits;else{++clean89.row.numericStockBuilds;if(compact89)++clean89.row.numericGroupFirst;}}
+   if(!compact89)projection89.Reset();else if(!numericHit89)projection89.Establish(draw,original->profile,uniforms);
+@@ -1222,7 +1269,7 @@
+ 				constantSampling.wrapS=constantSampling.wrapT=constantSampling.wrapR=0x812F; // CLAMP_TO_EDGE
+ 				CUSSourceImage image{
+ 					.texture=impl->IncompleteSplatImage(lease),
+-					.sampler=impl->Sampler(lease,constantSampling,false),
++					.sampler=resolveSampler89(constantSampling,false),
+ 					.owner=impl->factory,
+ 				};
+ 				ImageParameters(parameters,constantSampling,image,vertex);
+@@ -1241,7 +1288,7 @@
+    const auto stock89=[&](ImageUniform& actualParameters,bool& actualBounded)->CUSSourceImage {
+ 			const auto& binding=RequireNativeTerrainImage(draw.images,unsigned(unit),sourceTarget);
+ 			const auto& sampling=binding.object->sampling;
+-			auto sampler=impl->Sampler(lease,sampling,kind==ImageKind::Shadow);
++			auto sampler=resolveSampler89(sampling,kind==ImageKind::Shadow);
+ 			auto image=provider(lease,binding,unsigned(unit),sampler);
+     raw89=image.texture;
+ 			RequireNamedTerrainInput(image.texture&&image.sampler==sampler&&image.owner,
+@@ -1338,7 +1385,9 @@
+ 		for(size_t slot=0;slot<original->profile.fragment.size();++slot)
+ 			if(original->profile.fragment[slot].kind==ImageKind::Color2D&&images89[slot+fragmentOffset].depthImage)
+ 				imageDepthMask|=uint32_t(1)<<(slot+1);
+-		ready.pipeline=original->Pipeline(lease,target,draw.surface,imageDepthMask,validation,milliseconds,draw.world.combinedColorWrite,sampling211.Select(),boundedSplatInputs);
++		const auto psoTime89=commonprep89::Now(commonProbe89&&commonProbe89->state);
++  ready.pipeline=original->Pipeline(lease,target,draw.surface,imageDepthMask,validation,milliseconds,draw.world.combinedColorWrite,sampling211.Select(),boundedSplatInputs,psoLexical89?&*psoLexical89:nullptr);
++  if(commonProbe89&&commonProbe89->state){++commonProbe89->psoCalls;commonProbe89->psoMatch+=psoLexical89&&psoLexical89->matched;commonProbe89->psoReuse+=psoLexical89&&psoLexical89->reused;commonProbe89->psoNS+=commonprep89::NS(psoTime89);}
+ 		const auto uniformSlice=uniformBatch.Upload(&uniforms,sizeof(uniforms));
+ 		ready.uniforms=uniformSlice.buffer;
+   const NSUInteger fragmentTextures=original->profile.fragment.size()*2,fragmentSamplers=original->profile.fragment.size();
+@@ -1384,13 +1433,26 @@
+ 	}
+  // All image vectors are now final. Census allocation failure aborts Prepare;
+  // neither GPU phase can observe a partially built first-owner roster.
++ const auto firstTime89=commonprep89::Now(commonProbe89&&commonProbe89->owner);
++ bool firstHash89=false;
+  if(!out.arena89)out.firstOwners=BuildTerrainOwnerRoster(out.draws);
+- else{
++ else if(commonprep89::OwnerHash()){
++  try {
++   std::unordered_set<const void*> seen;
++   for(size_t draw=0;draw<out.draws.size();++draw){const auto view=out.Images(draw);for(size_t image=0;image<view.size();++image)
++    if(seen.insert(view[image].owner.get()).second)out.firstOwners.emplace_back(draw,image);}
++   firstHash89=true;
++  } catch(const std::bad_alloc&){out.firstOwners.clear();}
++    catch(const std::length_error&){out.firstOwners.clear();}
++ }
++ if(out.arena89&&!firstHash89){
+   std::set<const void*> seen;
+   for(size_t draw=0;draw<out.draws.size();++draw){const auto view=out.Images(draw);for(size_t image=0;image<view.size();++image)
+    if(seen.insert(view[image].owner.get()).second)out.firstOwners.emplace_back(draw,image);}
+  }
++ if(commonProbe89&&commonProbe89->owner){commonProbe89->firstNS=commonprep89::NS(firstTime89);commonProbe89->firstMode=out.arena89?(firstHash89?1:(commonprep89::OwnerHash()?2:0)):3;commonProbe89->firstOwners=out.firstOwners.size();for(size_t n=0;n<out.draws.size();++n)commonProbe89->firstImages+=out.Images(n).size();}
+  clean89.Prepared(out.draws.size(),out.firstOwners.size(),out.arena89?out.arena89->storage.size():0);
++ if(commonProbe89)commonProbe89->Report(out.draws.size());
+  return prepared;
+ }
+ } // namespace rendering::metal4

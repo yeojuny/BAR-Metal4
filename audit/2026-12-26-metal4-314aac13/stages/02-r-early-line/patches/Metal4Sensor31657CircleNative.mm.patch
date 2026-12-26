@@ -1,0 +1,36 @@
+--- a/Metal4Sensor31657CircleNative.mm
++++ b/Metal4Sensor31657CircleNative.mm
+@@ -46,6 +46,19 @@
+ 	return uint64_t(blend.enabled)|uint64_t(blend.sourceColor)<<1|uint64_t(blend.destinationColor)<<5|
+ 		uint64_t(blend.sourceAlpha)<<9|uint64_t(blend.destinationAlpha)<<13|uint64_t(mask[0])<<17|uint64_t(mask[1])<<18|
+ 		uint64_t(mask[2])<<19|uint64_t(mask[3])<<20|uint64_t(blend.colorEquation)<<21|uint64_t(blend.alphaEquation)<<24;
++}
++// Only the original AA0 HeightSkip entry. The other entry points and the untreated library are never rewritten.
++static bool Sensor31657CoverageFirstBody89(std::string_view stock,std::string& result) {
++ constexpr std::string_view entry="fragment Sensor31657Fragment OriginalSensor31657CircleFragment(";
++ constexpr std::string_view msaa="fragment Sensor31657Fragment OriginalSensor31657CircleFragmentMSAA(";
++ constexpr std::string_view marker="\tconst float phasePerPixel=length(float2(dfdx(phase),dfdy(phase)));\n\tconst bool heightMasked=";
++ constexpr std::string_view line="\tif(!viewportCovered||!lineCovered){discard_fragment();return {float4(0.0f),0.0f};}\n";
++ const size_t a=stock.find(entry),b=stock.find(msaa);
++ if(a==std::string_view::npos||b==std::string_view::npos||a>=b||
++    stock.find(entry,a+entry.size())!=std::string_view::npos||stock.find(msaa,b+msaa.size())!=std::string_view::npos)return false;
++ auto original=stock.substr(a,b-a);const size_t i=original.find(marker);
++ if(i==std::string_view::npos||original.find(marker,i+marker.size())!=std::string_view::npos)return false;
++ result.assign(stock);result.insert(a+i+marker.find('\n')+1,line);return true;
+ }
+ MTL4LibraryDescriptor* LibraryDescriptor88(bool packed){
+ 	auto descriptor=[MTL4LibraryDescriptor new];descriptor.name=@"Original31657 Radar/Sonar EXACT_CIRCLES";
+@@ -78,7 +91,12 @@
+ 			}
+ 			source+="#define RECOIL_SENSOR31657_INVARIANTS 1\n";
+ 		}
+-		descriptor.source=String(source+NativeSensor31657CircleShaderSource);
++		static const bool coverageFirst89=EnablesSensor84("BAR_LOCAL_SENSOR_CIRCLE_EARLY_LINE89");
++		std::string variant89;
++		const bool applied89=coverageFirst89&&heightSkipEnabled&&Sensor31657CoverageFirstBody89(NativeSensor31657CircleShaderSource,variant89);
++		if(applied89)descriptor.source=String(source+variant89);
++		else descriptor.source=String(source+NativeSensor31657CircleShaderSource);
++		if(EnablesSensor84("BAR_QA_SENSOR_CIRCLE_EARLY_LINE89"))LOG("[CircleEarlyLine89Library] enabled=%d applied=%d packed=%d heightSkip=%d AA0Only=1",int(coverageFirst89),int(applied89),int(packed),int(heightSkipEnabled));
+ 		auto options=[MTLCompileOptions new];
+ 		if(!descriptor||!options){
+ 			return nil;

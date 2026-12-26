@@ -1,0 +1,12 @@
+# Independent audit guide
+
+First verify public base + exact source delta. Review all candidates independently, marking interactions, overwritten source and flags. The six stages are effective overlays, not a flattened source tree. Unchanged inputs use public C11. Ordinary visual renderer only; no simulation, real visibility, quality or cadence changes.
+
+1. Review compile-overlay.json + source-delta.json, per-TU effective source selection, private include order, VFS, old/new hashes, archive member replacements. Historical build provenance is not independent rebuild certification. Compare the functional GL or Ben equivalent, distinguish original Recoil from port-specific path; unknown MVK driver behavior is not evidence.
+2. TerrainByte: same byte charge, actual count-only repeated-owner misses, physical extent/fallback, original vertex/index bytes/ordering/validation, device, resize/cancel, strong lease, completed retirement and first reveal. Below-cap ordinary scenes negative control, not universal win.
+3. CommonPrep flags independently: full exact PSO/depth/sampler/owner identity and lexical scope, original output alias, ownership/retirement, fallback and first reveal. DEPTH n2 not adopted; PSO main optics only, IBL unproven; SAMPLER/OWNER HOLD.
+4. P0: prove actual active source/caller cost and ownership before adjusting size class, count or byte policy. Candidate priorities source Draw repeated image capture/submit, material count repeat, screen upload byte/shape fallback, completed backing reuse without stale visibility. Host-only and lifetime counts are not FPS. Actual A1/A2/B/live C/D/S exact with positive omission control before clean score.
+5. P1: current captures showed Composited but physical/capture-free evidence absent. Passive public hierarchy, actual properties/focus and exact SDL/Ben lifecycle first; preserve format/alpha/gamma, screenshot, loading, resize/AA/PiP, actual final consumers. No blind framebuffer toggle or private hook.
+6. Each candidate independent exact same-binary OFF baseline plus actual source/witness. Same camera/viewport/roster/phase and progression separately qualified. Report displayed FPS/peak ms and skips, game progression, CPU/GPU relevant work, pressure; internal timings diagnostic. Keep failed/aborted arms, no posthoc exclusions; explain deviations via positive active-path evidence. Do not infer cheating from performance differences.
+
+Only vetted source and sanitized historical summaries are included. No private raw logs, screenshots, binaries, assets, or altered releases.

@@ -1,0 +1,11 @@
+#if defined(RECOIL_SENSOR31657_HEIGHT_SKIP) && defined(RECOIL_SENSOR31657_INVARIANTS)
+ // Qualified packed single-sample original zero. All ordered scan work and derivative expressions are already complete.
+ if(u.parameters.w==1.0f&&(u.options.w&512u)==0u&&validFootprint&&outside==0.0f&&color.a==0.0f&&
+    isfinite(t)&&isfinite(reciprocalW)&&reciprocalW!=0.0f&&abs(phase)<=0x1p20f&&
+    phasePerPixel>=0x1p-60f&&phasePerPixel<=0x1p60f&&all(abs(sourceFragment)<=float2(0x1p60f))){
+  const float2 finiteZeroCentre89=(mix(in.lineNDC.xy,in.lineNDC.zw,t)*0.5f+0.5f)*u.values.xy;
+  if(all(abs(finiteZeroCentre89)<=float2(0x1p60f))){
+   discard_fragment();return {float4(0.0f),0.0f}; // certified finite-suffix zero
+  }
+ }
+#endif

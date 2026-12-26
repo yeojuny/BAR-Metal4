@@ -1,0 +1,78 @@
+--- a/Metal4WorldRenderer.mm
++++ b/Metal4WorldRenderer.mm
+@@ -1,3 +1,4 @@
++#include "CommonPrepProbe89.h"
+ #include "DecalDriver89.h"
+ #include <dispatch/dispatch.h>
+ #include <chrono>
+@@ -4022,9 +4023,11 @@
+     target.width,target.height,target.logicalWidth,target.logicalHeight,target.colors[0],target.depth,target.stencil,
+     options.shaderValidation,result.shaderCompileMs,true,target.samples,target.combinedColor!=MTLPixelFormatInvalid);
+    separateLineOwners[0]=owners->generic;
++   static std::atomic<unsigned> orderedMapClaims89{0};auto cpMap89=commonprep89::Window::Worker(commonprep89::OrderedDiag(),frame.sourceDrawFrame,sourceSubmission,orderedMapClaims89);
+    const auto add=[&](const auto& family){if(family)for(size_t n=0;n<family->DrawCount();++n)
+     owners->ordered.emplace_back(family->SequenceAt(n),[family,n](id<MTL4RenderCommandEncoder> e){family->EncodeDraw(n,e);});};
+    add(owners->terrain);add(owners->clears);add(owners->generic);
++   const auto packageMap89=commonprep89::NS(cpMap89.start);const auto edgeStart89=commonprep89::Now(cpMap89.on);
+    for(const auto& draw:original->mapEdges){
+     Require(draw&&draw->mapMRT==phase&&draw->sourceDrawFrame==frame.sourceDrawFrame&&span.Contains(draw->sequence)&&
+      original->deferredCallback&&original->deferredCallback->Contains(draw->sequence),
+@@ -4038,11 +4041,14 @@
+     owners->mapEdges.push_back(prepared);
+     owners->ordered.emplace_back(draw->sequence,[prepared](id<MTL4RenderCommandEncoder> e){prepared->Encode(e);});
+    }
++   const auto edgePrep89=commonprep89::NS(edgeStart89);const auto sortMapStart89=commonprep89::Now(cpMap89.on);
+    std::sort(owners->ordered.begin(),owners->ordered.end(),[](const auto& a,const auto& b){return a.first<b.first;});
++   const auto sortMap89=commonprep89::NS(sortMapStart89);const auto validateMap89=commonprep89::Now(cpMap89.on);
+    uint64_t previous=span.begin;for(const auto& event:owners->ordered){Require(event.first>previous&&span.Contains(event.first),
+     "Original map MRT event ordinal is repeated or outside its actual source phase");previous=event.first;}
+    Require(!owners->ordered.empty()&&owners->ordered.front().first==mainGround.mapClearSource.front().sequence,
+     "Original map MRT does not start with its actual source clear");
++   if(cpMap89.on)LOG("[CommonPrep89] stage=map_order draw=%llu sim=%llu job=%llu request=%llu submit=%llu rows=%zu edge=%zu package_ns=%llu edge_prep_ns=%llu sort_ns=%llu validate_ns=%llu",commonprep89::U(cpMap89.draw),commonprep89::U(cpMap89.sim),commonprep89::U(cpMap89.job),commonprep89::U(cpMap89.request),commonprep89::U(cpMap89.submit),owners->ordered.size(),owners->mapEdges.size(),commonprep89::U(packageMap89),commonprep89::U(edgePrep89),commonprep89::U(sortMap89),commonprep89::U(commonprep89::NS(validateMap89)));
+    CUSDeferredOtherDraws other;other.observed=true;other.sourceOrder=true;other.lifetime=owners;
+    for(const auto& event:owners->ordered)other.drawSequences.push_back(event.first);
+    other.dependencies=[owners](id<MTL4CommandBuffer> c){owners->terrain->EncodeDependencies(c);for(const auto& edge:owners->mapEdges)edge->EncodeDependencies(c);};
+@@ -4308,10 +4314,12 @@
+      "Original main/IBL ground lost its same-invocation program/callback owners");
+     Impl::TerrainReadyOnceScope89 readyProvider(*impl,lease,actual,target,terrainMap,sourceSubmission,options.shaderValidation,result.shaderCompileMs,heightObject,normalObject,normalResource,normalEpoch);
+     terraintransport89::Scope transport89(lease,actual,target,readyProvider.active?&readyProvider:nullptr,&Impl::TerrainReadyOnceScope89::TransportCert89);
++    static std::atomic<unsigned> iblClaims89{0};auto cpIBL89=commonprep89::Window::Worker(commonprep89::IBLDiag()&&source.stage==NativeWorldDrawStage::TerrainReflection,frame.sourceDrawFrame,sourceSubmission,iblClaims89);
+     ground.terrain=impl->terrainSourceGPU.Prepare(lease,actual,target,
+      [&](RuntimeLease& l,const NativeCUSTextureBinding& binding,unsigned unit,id<MTLSamplerState> sampler){
+       return readyProvider.Resolve(l,binding,unit,sampler);
+      },options.shaderValidation,result.shaderCompileMs);
++    if(cpIBL89.on)LOG("[CommonPrep89] stage=ibl_caller draw=%llu sim=%llu job=%llu request=%llu submit=%llu face=%u source=%llu generation=%llu w=%u h=%u prepared=%zu prepare_ns=%llu",commonprep89::U(cpIBL89.draw),commonprep89::U(cpIBL89.sim),commonprep89::U(cpIBL89.job),commonprep89::U(cpIBL89.request),commonprep89::U(cpIBL89.submit),source.reflectionFace,commonprep89::U(reinterpret_cast<uintptr_t>(actual.get())),commonprep89::U(actual->contextGeneration),unsigned(target.width),unsigned(target.height),ground.terrain?ground.terrain->DrawCount():0,commonprep89::U(commonprep89::NS(cpIBL89.start)));
+     transport89.Close();
+     readyProvider.Report();
+     auto forwardCUS=actual->deferred?SelectNativeCUSSourceFrame(*source.cus,[&](const auto& draw){return !actual->deferred->Contains(draw.sequence);}):source.cus;
+@@ -4320,9 +4328,11 @@
+     prepareWaterLua(*ground.ordered,source.lua,source.viewCamera,target.width,target.height,target.logicalWidth,target.logicalHeight,
+      target.colors[0],target.stencil,target.samples);
+    }
++   static std::atomic<unsigned> forwardPackageClaims89{0};auto cpForward89=commonprep89::Window::Worker(commonprep89::OrderedDiag(),frame.sourceDrawFrame,sourceSubmission,forwardPackageClaims89);
+    const auto add=[&](const auto& family){if(family)for(size_t i=0;i<family->DrawCount();++i)
+     ground.ordered->draws.emplace_back(family->SequenceAt(i),[family,i](id<MTL4RenderCommandEncoder> encoder){family->EncodeDraw(i,encoder);});};
+    add(ground.terrain);add(ground.cus);add(ground.clears);add(ground.overlays);
++   if(cpForward89.on)LOG("[CommonPrep89] stage=forward_package draw=%llu sim=%llu job=%llu request=%llu submit=%llu role=%u rows=%zu ns=%llu",commonprep89::U(cpForward89.draw),commonprep89::U(cpForward89.sim),commonprep89::U(cpForward89.job),commonprep89::U(cpForward89.request),commonprep89::U(cpForward89.submit),unsigned(source.stage),ground.ordered->draws.size(),commonprep89::U(commonprep89::NS(cpForward89.start)));
+    if(ground.mapMRT){
+     const auto& span=*source.ground->deferred;
+     ground.ordered->commands.emplace_back(span.begin,[phase=ground.mapMRT](id<MTL4CommandBuffer> c){phase->Encode(c);});
+@@ -4966,8 +4976,9 @@
+   Require(!reflectionGround.source->lua||!reflectionGround.source->lua->ssao||reflectionGround.source->lua->ssao->draws.empty(),
+    "Original IBL SSAO callback requires its actual cube-face postprocess target consumer");
+   for(auto& ground:groundScenes) {
+-   auto& ordered=ground.ordered->draws;
++   auto& ordered=ground.ordered->draws;static std::atomic<unsigned> forwardSortClaims89{0};auto cpSort89=commonprep89::Window::Worker(commonprep89::OrderedDiag(),frame.sourceDrawFrame,sourceSubmission,forwardSortClaims89);
+    std::sort(ordered.begin(),ordered.end(),[](const auto& a,const auto& b){return a.first<b.first;});
++   const auto sortForward89=commonprep89::NS(cpSort89.start);const auto validateForward89=commonprep89::Now(cpSort89.on);
+    uint64_t previous=ground.source->ground?ground.source->ground->source.begin:0;
+    for(const auto& draw:ordered){Require(draw.first>previous&&ground.source->ground&&ground.source->ground->source.Contains(draw.first),
+     "Original main/IBL ground ordinal is repeated or outside its actual invocation");previous=draw.first;}
+@@ -4977,6 +4988,7 @@
+     const auto found=std::lower_bound(ordered.begin(),ordered.end(),sequence,[](const auto& draw,uint64_t value){return draw.first<value;});
+     Require(found==ordered.end()||found->first!=sequence,"Original main ground postprocess duplicated an ordinary source ordinal");
+    }
++   if(cpSort89.on)LOG("[CommonPrep89] stage=forward_sort draw=%llu sim=%llu job=%llu request=%llu submit=%llu role=%u rows=%zu sort_ns=%llu validate_ns=%llu",commonprep89::U(cpSort89.draw),commonprep89::U(cpSort89.sim),commonprep89::U(cpSort89.job),commonprep89::U(cpSort89.request),commonprep89::U(cpSort89.submit),unsigned(ground.source->stage),ordered.size(),commonprep89::U(sortForward89),commonprep89::U(commonprep89::NS(validateForward89)));
+   }
+ 		id<MTLDepthStencilState> ssaoAboveDepth=nil,ssaoAllDepth=nil;
+   const auto callbackDepth=[&](const std::shared_ptr<const NativeWaterLuaFrame>& bundle)->id<MTLDepthStencilState>{if(!bundle||!bundle->ssao||bundle->ssao->draws.empty()||!bundle->ssao->exitWorldState)return nil;return effectstate::Depth(lease,*bundle->ssao->exitWorldState,MTLPixelFormatStencil8);};

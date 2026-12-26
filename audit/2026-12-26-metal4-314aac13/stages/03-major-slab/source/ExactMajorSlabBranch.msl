@@ -1,0 +1,4 @@
+ // Strict major-axis separation after the existing finite and quantization guards. Touching slabs keep stock.
+ const int loMajor89=major*256;
+ const int maMajor89=xMajor?a.x:a.y,mbMajor89=xMajor?b.x:b.y;
+ if(max(maMajor89,mbMajor89)<loMajor89||min(maMajor89,mbMajor89)>loMajor89+256)return false;

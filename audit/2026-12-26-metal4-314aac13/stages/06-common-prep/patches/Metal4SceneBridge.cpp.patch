@@ -1,0 +1,43 @@
+--- a/Metal4SceneBridge.cpp
++++ b/Metal4SceneBridge.cpp
+@@ -1,3 +1,4 @@
++#include "CommonPrepProbe89.h"
+ #include <cstdio>
+ #include "DecalDriver89.h"
+ void QuietWaitMark(unsigned) noexcept;
+@@ -1675,6 +1676,7 @@
+  if(!session)return;
+  if(!readMap||!readMap->GetGroundDrawer()||!session->mainInitialClear||session->mainGroundPending)
+   throw std::logic_error("Original main ground source lacks its actual caller/map/clear");
++ static std::atomic<unsigned> prepMainClaims89{0};auto cpMain89=rendering::metal4::commonprep89::Window::Main(rendering::metal4::commonprep89::MainDiag(),globalRendering->drawFrame,prepMainClaims89);uint64_t sourceDraw89=0,callbacks89=0;
+  auto out=std::make_shared<NativeTerrainSceneSourceFrame>();out->sourceDrawFrame=globalRendering->drawFrame;
+  out->stage=NativeWorldDrawStage::Ground;out->viewCamera=CurrentWaterSourceCamera();
+  out->initialClearSequence=*session->mainInitialClear;out->groundInvoked=globalRendering->drawGround;
+@@ -1682,15 +1684,17 @@
+  recorder.BeginWorldStage(out->stage,actual.view,actual.projection,std::to_array(camera->GetBillBoardMatrix().m),false,
+   actual.clipDepth==ClipDepthConvention::ZeroToOne);
+  recorder.SetViewport({actual.viewport[0],actual.viewport[1],uint32_t(actual.viewport[2]),uint32_t(actual.viewport[3])});
++ const auto captureStart89=rendering::metal4::commonprep89::Now(cpMain89.on);
+  try {
+   if(out->groundInvoked)out->lua=CaptureNativeWaterLuaFrame([&]{
+    out->ground=session->waterGroundSource->Capture(globalRendering->drawFrame,out->stage,[&]{
+-    out->cus=session->cusModelSource->Capture(globalRendering->drawFrame,[&]{readMap->GetGroundDrawer()->Draw(DrawPass::Normal);});
+-    session->waterGroundSource->FinishDeferredCallbacks(out->cus);
++    out->cus=session->cusModelSource->Capture(globalRendering->drawFrame,[&]{const auto t89=rendering::metal4::commonprep89::Now(cpMain89.on);readMap->GetGroundDrawer()->Draw(DrawPass::Normal);sourceDraw89=rendering::metal4::commonprep89::NS(t89);});
++    const auto cb89=rendering::metal4::commonprep89::Now(cpMain89.on);session->waterGroundSource->FinishDeferredCallbacks(out->cus);callbacks89=rendering::metal4::commonprep89::NS(cb89);
+    },&actual);
+   });
+   recorder.EndWorldStage();
+  }catch(...){recorder.EndWorldStage();throw;}
++ const auto captureTotal89=rendering::metal4::commonprep89::NS(captureStart89);const auto depthPub89=rendering::metal4::commonprep89::Now(cpMain89.on);
+  auto& context=OriginalNativeTextureContext();const auto& names=context.Geometry(NativeGeometryTextureRole::Map);
+  const auto* ground=readMap->GetGroundDrawer();const auto* buffer=ground->GetGeometryBuffer();
+  NativeMapDepthSelection selection;selection.drawGround=globalRendering->drawGround;selection.onlyVoidWater=readMap->HasOnlyVoidWater();
+@@ -1703,6 +1707,7 @@
+  session->mainGroundPending=out;
+  session->renderer->BeginShieldMapPublication(session->shieldCapture,context,globalRendering->drawFrame,actual,selection);
+  session->mainGroundPending=std::move(out);session->mainInitialClear.reset();
++ if(cpMain89.on)LOG("[CommonPrep89] stage=main_capture draw=%llu sim=%llu request=%llu capture_ns=%llu source_draw_ns=%llu callbacks_ns=%llu depth_publication_ns=%llu total_ns=%llu invoked=%u",rendering::metal4::commonprep89::U(cpMain89.draw),rendering::metal4::commonprep89::U(cpMain89.sim),rendering::metal4::commonprep89::U(cpMain89.request),rendering::metal4::commonprep89::U(captureTotal89),rendering::metal4::commonprep89::U(sourceDraw89),rendering::metal4::commonprep89::U(callbacks89),rendering::metal4::commonprep89::U(rendering::metal4::commonprep89::NS(depthPub89)),rendering::metal4::commonprep89::U(rendering::metal4::commonprep89::NS(cpMain89.start)),unsigned(globalRendering->drawGround));
+ }
+ 
+ void PrepareGroundDecalsBeforePreUnit()
