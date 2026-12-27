@@ -79,3 +79,18 @@ Both distances benefit similarly from disabling the five visual effects (~1.89 m
 - Prior detailed and coarse shadow-provider timing variants remain HOLD: the low-observer paired full Prepare median savings were approximately 0.0058 ms (wall and CPU), below 0.020 ms with adverse bins. Do not merge or rerun without a distinct new premise.
 
 **Evidence boundary:** this record describes measured results and open hypotheses. The official release and accepted local checkpoint are preserved. All proposed product changes require separate actual workload, graphical correctness, lifecycle and clean performance verification.
+
+## 6. Follow-up: matched MVK3 aggregate pair
+
+The same five stock graphical toggles were tested on the stock MVK3 1.0.3 Lobby engine (exact measured executable SHA-256 prefix `7d32a46c`). Both new arms produced actual widget witnesses, matching common actor/camera observations, normal restoration and practical 1× progression. This does not establish cross-engine pixel or private command equivalence.
+
+| Engine / profile | Far FPS / peak ms | Far GPU ms | Ultra FPS / peak ms | Ultra GPU ms | Far − ultra GPU ms |
+|---|---:|---:|---:|---:|---:|
+| Metal4 BASE | 86.39 / 20.11 | 11.486 | 146.33 / 20.83 | 4.495 | 6.991 |
+| MVK3 BASE | 125.14 / 25.60 | 6.346 | 144.14 / 30.94 | 5.072 | 1.274 |
+| Metal4 five OFF | 102.20 / 17.40 | 9.602 | 179.71 / 21.36 | 2.602 | 6.999 |
+| MVK3 five OFF | 144.03 / 28.54 | 5.306 | 183.81 / 22.16 | 2.841 | 2.465 |
+
+With those five effects off, Metal4 far GPU time is still **4.296 ms greater** than MVK3, while Metal4 ultra GPU time is 0.239 ms lower. MVK3's far-minus-ultra gap increased upon disabling the effects; it did not disappear. The five effects therefore do not explain the remaining comparative far gap. The original profiles are intact; this is an attribution experiment only.
+
+Priority is now the exact MVK3 ordinary far rendering path and source provenance. The ultra-far Ben comparison remains a separate CPU-supply problem to pursue after the ordinary far gap. No renderer change is qualified by the aggregate tests.
