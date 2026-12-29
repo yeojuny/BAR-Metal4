@@ -6,7 +6,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.90](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
+[Download BAR Metal4 1.12.91](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.91). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -29,9 +29,9 @@ Allow at least 10 GB of free disk space and a stable internet connection. On fir
 
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
-## 1.12.90 renderer update
+## 1.12.91 renderer update
 
-The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90) adds cumulative terrain, UI, screen and SSAO rendering changes. Additional automatic settings are qualified on M1 Ultra Mac Studio, Mac13,2, OS build 26D5036l. Eligible 5 px UI lines use a private Metal selector with a triangle fallback. See the release notes for image differences and the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.90/distribution/renderer-source-1.12.90/README.md) for build details.
+The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.91) restores single-sample circle rendering optimizations and an R16 screen compositing path. These settings turn on automatically for Mac Studio with M1 Ultra, Mac13,2, OS build 26D5036l. Other configurations keep the conservative profile. The existing 5 px UI line path uses a private Metal selector with a triangle fallback. See the [release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.91) and the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.91/distribution/renderer-source-1.12.91/README.md).
 
 ## Previous 1.12.89 performance observations
 
@@ -67,6 +67,7 @@ Whole applications differ in engine/sync version and long-movement trajectory; t
 
 ## Test releases and source
 
+- [v1.12.91 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.91) cover circle rendering and display compositing.
 - [v1.12.90 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90) cover the cumulative renderer and optional hardware profile.
 - [v1.12.89 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89): cumulative C11 renderer, actual display-update measurement and precise corresponding source.
 - [v1.12.88 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88): combined radar and jammer preview optimization and benchmark conditions.
