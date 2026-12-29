@@ -23,3 +23,7 @@ No whole game, modified map, or four stock Recoil base media archives are republ
 ## 1.12.90
 
 The updated engine renderer sources are under `distribution/renderer-source-1.12.90`, together with the corresponding 1.12.89 base. They retain the engine license and upstream notices. The packaged lobby is derived from the preceding public release. `distribution/normalize-lobby-map.py` replaces a generated temporary prefix in the embedded source text of one JavaScript debugging map and refreshes its integrity metadata. Executable JavaScript, source-map positions and media are unchanged. No game or map is added. The private macOS line width selector used for eligible UI draws is an experimental runtime feature with a triangle fallback.
+
+## 1.12.91
+
+This release updates circle rendering, the graphics pipeline dependency and a display compositing setting. The cumulative renderer sources and build recipe are in `distribution/renderer-source-1.12.91` and use the adjacent 1.12.89 and 1.12.90 sources. They retain the engine license and upstream notices. The lobby, game and map content are unchanged.

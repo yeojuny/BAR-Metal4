@@ -1,5 +1,5 @@
 {
-  "version": "1.12.90",
+  "version": "1.12.91",
   "files": [
     {
       "path": ".gitattributes",
@@ -71,11 +71,11 @@
     },
     {
       "path": "NOTICE.md",
-      "sha256": "8a9c133c2a10b5d5673367ccc6832a4a8e4ada091ec305c866ffc4aadbf9238a"
+      "sha256": "36e6c52e461448a457a7429f13eda4462910a57b4ee2e211d2428c2b17d86ae4"
     },
     {
       "path": "README.md",
-      "sha256": "9fb2ec28f74dd347d3f7acbd0a33b3b37d2bf5d5e5b34992e19067430ca5759b"
+      "sha256": "6a5c1dabc0e3cf3661a999888818d502c6fd54ea3ea36fe552b48d20e422d600"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -138,8 +138,12 @@
       "sha256": "dc55689045c5f13833d0ae53fdc5e73913c95d7f3f7c61adde3871c35f4549fb"
     },
     {
+      "path": "RELEASE-NOTES-1.12.91.md",
+      "sha256": "e7ebb169d5daf326e3caafc4f80e99ad1e78a24b94f8f0b5966ea013fcecd31d"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "9037569341a57b8b60edc21da2c0ffb9be0882a90344702cec89139b952de0a3"
+      "sha256": "f1ba14c92f841805cdb89a35250420ef4adc5b5d7ef994dea7a7ee9c1f314be3"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
@@ -1727,7 +1731,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "5bacd6b363cfae32c0cf0a1d75a665f07ff4aa70607b3b97170d66356824f225"
+      "sha256": "31805c384d91fcef568564b177ce1c0673e1d42f98277ec6ab07d2c7e518dfc7"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1735,7 +1739,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "6d11f11dac0883ee041eea58d96aebbaebdb0cbf4948a12ece43e17f6c11e1d8"
+      "sha256": "342b61d78c2cac2380faeca72773476d56e74617d469806b68df22e32dbcf132"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1836,6 +1840,10 @@
     {
       "path": "distribution/renderer-profile-1.12.90.json",
       "sha256": "30611675fc835faaff9727e4387ef6cf1396899f3bc51b82e084c82184f18171"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.91.json",
+      "sha256": "2f018a53de0bdac6110620549d7254e8910df9f247b6f03131cf745e08d72e63"
     },
     {
       "path": "distribution/renderer-source-1.12.89/README.md",
@@ -3143,6 +3151,50 @@
     },
     {
       "path": "distribution/renderer-source-1.12.90/relink.py",
+      "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/README.md",
+      "sha256": "01f2d7212c6d111135e82d9e91166bcc028177f7497892a2b0eb866a914d09e8"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/compile-recipes.json",
+      "sha256": "9ce2f5605bf77af1c44114966388d49824083f7fe3e97615f5833ca3f3e79761"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/files/42178c1d01da4bffe5771f3063cb6794c81742378e2989fa6f6baf2860b6b771/Metal4WorldRenderer.mm",
+      "sha256": "42178c1d01da4bffe5771f3063cb6794c81742378e2989fa6f6baf2860b6b771"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/files/454c76cee98e9f4792932e724642896de996e13c7ef56588af3d1b335483ec2b/Metal4Sensor31657CircleNative.mm",
+      "sha256": "454c76cee98e9f4792932e724642896de996e13c7ef56588af3d1b335483ec2b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/files/f01484c21357721aeebf0635114d0449f7a617d780397664859e48419d2371a6/NativeSensor31657CircleShaders.h",
+      "sha256": "f01484c21357721aeebf0635114d0449f7a617d780397664859e48419d2371a6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/link-receipt.json",
+      "sha256": "21a8a214d6ace9d9eeb539857eb9bf0abee5cca3f0017dd0d67f010183e5a16b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/normalize.py",
+      "sha256": "7827adca62254e47c4abe44abe6683ccd29478e5ed2e888e5cda1bdb52d37858"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/primary-delta.json",
+      "sha256": "5cb63e3ba6e1389da0fecac6a528524003100148896290da0286d34f8a967f64"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/recompile.py",
+      "sha256": "51124bfa6b0662928e6c47709c0521abd79f3f653b4aff5eaa8f7eba6aee175c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/reconstruct.py",
+      "sha256": "225f541af447e11513b3f705211afe01d7dab6377c7ef87a17f50fd9e18be34d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.91/relink.py",
       "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
     },
     {

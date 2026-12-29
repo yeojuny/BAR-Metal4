@@ -1,27 +1,26 @@
 {
-  "engineSHA256": "f74a0a35fec4f42c150a858a845377bdba7c864e70125bec28f16abb0a0a0760",
-  "engineTextSHA256": "6f0fb76ef6dfd6678c96ef1a625f992662cebdfd3503a1bc97ed09808b39f69d",
+  "engineSHA256": "9e4162fb952ac905c6bdc6d797a1a5a52b7bc1fdd20c02d609fd478b5306a127",
+  "engineTextSHA256": "ac0092d9f9388e5ac2d014e4f13557c3f6b91b32e24b509219045ff1391ebeef",
   "engineTree": "7e28eb498e5aacb0ce4c71ce299273da9c686588",
   "lobbyASARSHA256": "0da0ab4d540e7be64befb7729609c8be43bf107a961b91bcdd4b7c93a5cb6d87",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
-  "version": "1.12.90",
-  "baseTag": "v1.12.89",
-  "baseSourceCommit": "95ff097efcff6ac0873ae65f96e39af4b62f2241",
+  "version": "1.12.91",
+  "baseTag": "v1.12.90",
+  "baseSourceCommit": "21dac53ed050c65ae6465b5b04ddc128414a6a25",
   "engineBinaryChanged": true,
   "lobbyCodeChanged": false,
   "pinnedGameChanged": false,
   "changedBundleMembers": [
     "outer launcher and version metadata",
-    "signed engine",
+    "signed renderer engine",
     "development manifest and profile",
-    "one lobby debug map and archive integrity metadata",
     "nested and outer bundle signatures"
   ],
-  "launcherSHA256": "5bacd6b363cfae32c0cf0a1d75a665f07ff4aa70607b3b97170d66356824f225",
-  "rendererProfileSHA256": "30611675fc835faaff9727e4387ef6cf1396899f3bc51b82e084c82184f18171",
+  "launcherSHA256": "31805c384d91fcef568564b177ce1c0673e1d42f98277ec6ab07d2c7e518dfc7",
+  "rendererProfileSHA256": "2f018a53de0bdac6110620549d7254e8910df9f247b6f03131cf745e08d72e63",
   "lobbyBaseASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "lobbyDebugMapNormalized": true,
-  "recipeSHA256": "0418309ad874b14cab64eb7200d1f13ba385bced795b79acfc46d1af1443ef7e",
-  "rendererOverlay": "distribution/renderer-source-1.12.90"
+  "recipeSHA256": "9ce2f5605bf77af1c44114966388d49824083f7fe3e97615f5833ca3f3e79761",
+  "rendererOverlay": "distribution/renderer-source-1.12.91"
 }

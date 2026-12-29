@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# BAR Metal4 1.12.90. Never forward inherited renderer trials to the lobby or child engine.
+# BAR Metal4 1.12.91. Never forward inherited renderer trials to the lobby or child engine.
 for release_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_LOCAL_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_SIX_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_NATIVE_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_QA_[A-Za-z0-9_]*\)=.*/\1/p'); do
   unset "$release_key"
 done
@@ -10,7 +10,7 @@ unset MTL_DEBUG_LAYER MTL_SHADER_VALIDATION MTL_SHADER_VALIDATION_ENABLE_ERROR_R
 for native_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_NATIVE_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$native_key"
 done
-# v1.12.90: do not inherit ad hoc QA traces, experiments, or precision overrides.
+# v1.12.91: do not inherit ad hoc QA traces, experiments, or precision overrides.
 # No network or telemetry: choose the locally qualified device/OS profile only.
 for qa_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_QA_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$qa_key"
@@ -38,8 +38,8 @@ case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
       export BAR_NATIVE_RADAR_FULL_FIELD_PACKED89=0
       export BAR_NATIVE_RADAR_FIRST_WINNER89=0
       export BAR_QA_WORLD_LINE_SUPPORT87=0
-      export BAR_QA_JAMMER_R16_SEED87=0
-      export BAR_QA_JAMMER_R16_SEED87_PRECISION_OK=0
+      export BAR_QA_JAMMER_R16_SEED87=1
+      export BAR_QA_JAMMER_R16_SEED87_PRECISION_OK=1
       export BAR_QA_RADAR_PACKED87=1
       export BAR_QA_RADAR_PACKED_FUSED87=1
       export BAR_QA_RADAR_PACKED87_ASYNC=1
@@ -88,6 +88,9 @@ case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
       export BAR_LOCAL_TERRAIN_STOCK_RESERVE89=1
       export BAR_LOCAL_TERRAIN_UNIFORM_RETIRED_POOL89=1
       export BAR_LOCAL_TERRAIN_VIEWPORT_LEXICAL89=1
+      export BAR_LOCAL_SENSOR_CIRCLE_EARLY_LINE89=1
+      export BAR_LOCAL_UI_MAJOR_SLAB_89=1
+      export BAR_LOCAL_UI_FINITE_ZERO_SUFFIX_89=1
       export BAR_LOCAL_UI_SOLID_5PX90=1
       export BAR_LOCAL_WORLD_UNIFORM512_OMIT89=1
       export BAR_NATIVE_TERRAIN_GROUP_CPU89=1
