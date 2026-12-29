@@ -6,7 +6,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.89](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
+[Download BAR Metal4 1.12.90](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -29,11 +29,15 @@ Allow at least 10 GB of free disk space and a stable internet connection. On fir
 
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
-## Performance in the tested scenes
+## 1.12.90 renderer update
+
+The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90) adds cumulative terrain, UI, screen and SSAO rendering changes. Additional automatic settings are qualified on M1 Ultra Mac Studio, Mac13,2, OS build 26D5036l. Eligible 5 px UI lines use a private Metal selector with a triangle fallback. See the release notes for image differences and the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.90/distribution/renderer-source-1.12.90/README.md) for build details.
+
+## Previous 1.12.89 performance observations
 
 **1.12.89 is the validated C11 cumulative renderer baseline.** The tested optional paths are enabled automatically only on M1 Ultra Mac Studio hardware and macOS driver build (Mac13,2, build 26D5036l). Other hardware/OS builds and `BAR_METAL4_VERIFIED_PROFILE=off` use the conservative profile with the ordinary LOS correctness repair retained. No telemetry is used for the check. Other hardware has not been performance-certified.
 
-The new primary measurements are actual OS per-layer on-glass drawable update intervals, cross-checked against native presented callbacks. Tested fullscreen 1920×1080, physical 60 Hz, VSync off, 3/1/5 complete interior 1-second bins (unselected/selected still/selected moving). Cells show **actual drawable updates/s / observed maximum interval (ms)**, not complete physical scanout FPS or whole-phase maxima.
+The 1.12.89 measurements are actual OS per-layer on-glass drawable update intervals, cross-checked against native presented callbacks. Tested fullscreen 1920×1080, physical 60 Hz, VSync off, 3/1/5 complete interior 1-second bins (unselected/selected still/selected moving). Cells show **actual drawable updates/s / observed maximum interval (ms)**, not complete physical scanout FPS or whole-phase maxima.
 
 | Scene | Native Metal4 | Ben Breen bundled app | MoltenVK 3 bundled app |
 |---|---:|---:|---:|
@@ -63,6 +67,7 @@ Whole applications differ in engine/sync version and long-movement trajectory; t
 
 ## Test releases and source
 
+- [v1.12.90 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.90) cover the cumulative renderer and optional hardware profile.
 - [v1.12.89 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.89): cumulative C11 renderer, actual display-update measurement and precise corresponding source.
 - [v1.12.88 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.88): combined radar and jammer preview optimization and benchmark conditions.
 - [v1.12.87 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.87).
