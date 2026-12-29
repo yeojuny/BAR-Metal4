@@ -1,0 +1,179 @@
+{
+  "engine": "f74a0a35fec4f42c150a858a845377bdba7c864e70125bec28f16abb0a0a0760",
+  "base": "1ac110a99cb667b1d1f399c5df64325901757e41d1fa6badf31ea2d552fb622c",
+  "sync": "2026.09.01-24-g01efdf4 master",
+  "changed": {
+    "74": {
+      "old": "5a4e7565bcabd8e08112775544f80a173794e3dc1f405ba1b06b9436108959ec",
+      "new": "652f04b21c79aa61e48093e971a50c3838c2a74b7b7adce8d4469c0e338c538d",
+      "objects": {
+        "SMFGroundDrawer.cpp.o": "652f04b21c79aa61e48093e971a50c3838c2a74b7b7adce8d4469c0e338c538d"
+      }
+    },
+    "79": {
+      "old": "0cf139c209870ad2199d08da1af59ce5dfe653c2c9f7aa7fde3f0dcca97dce91",
+      "new": "314deed57c03e3a1f6e99a655f5306d4e99db5d22b8b11794760bbf524f0f9ba",
+      "objects": {
+        "SMFRenderState.cpp.o": "314deed57c03e3a1f6e99a655f5306d4e99db5d22b8b11794760bbf524f0f9ba"
+      }
+    },
+    "80": {
+      "old": "9bdb578b2f655942cde935a794c961cfcc327aa49304cbf673e370e8b88c440d",
+      "new": "1dfe3de8698acb8ea8798fef1f7e0a14454313aadda72efd19328479a307a24f",
+      "objects": {
+        "BasicMeshDrawer.cpp.o": "1dfe3de8698acb8ea8798fef1f7e0a14454313aadda72efd19328479a307a24f"
+      }
+    },
+    "81": {
+      "old": "309f8a8749bd7371f53bbb839946989f8824067a39c2abd33d9849e9160a8038",
+      "new": "aba9c180cecf3843cde02c76c04aec6d65b93a8f37b7598a98789b485bc00411",
+      "objects": {
+        "Patch.cpp.o": "aba9c180cecf3843cde02c76c04aec6d65b93a8f37b7598a98789b485bc00411"
+      }
+    },
+    "194": {
+      "old": "7246b2e9771544d31639685ec94c08b6abd4c36f0c162e79bbc703a2b1b7d433",
+      "new": "84f3bb03e30f6c8e21d4da93fa901e657ea26edd332e6f46bdb3fbbd9a66d2da",
+      "objects": {
+        "ShaderHandler.cpp.o": "84f3bb03e30f6c8e21d4da93fa901e657ea26edd332e6f46bdb3fbbd9a66d2da"
+      }
+    },
+    "413": {
+      "old": "d258c216089a0a778d61120311387525c0e55d0c7dccc28e0ecd67a6696d8440",
+      "new": "f55d856c656e365bcd12d850a9b1c45f667e7b472ba03083b327faf2f5bbff04",
+      "objects": {
+        "NativeTerrainSourceData.cpp.o": "f55d856c656e365bcd12d850a9b1c45f667e7b472ba03083b327faf2f5bbff04"
+      }
+    },
+    "416": {
+      "old": "b07e2e9247b7ae4d7eeb11d75e90a5b7be1a5a26eb62e3e283adae4f77912bc6",
+      "new": "64c86be3008c6a53f3c02c71e13768dbb57ae9f2591b5eb6844c892fa2d638c0",
+      "objects": {
+        "NativeTerrainProgramSource.cpp.o": "64c86be3008c6a53f3c02c71e13768dbb57ae9f2591b5eb6844c892fa2d638c0"
+      }
+    },
+    "417": {
+      "old": "a7d40380c9ffb5a4a5c5aca473a9609904b13297bded5406ed830576b07b451e",
+      "new": "b1c2c533aeecd58065bb4d5ac85594fda30096cace5d7e4a0b2a4c21fd313c93",
+      "objects": {
+        "NativeWaterGroundSourceCapture.cpp.o": "b1c2c533aeecd58065bb4d5ac85594fda30096cace5d7e4a0b2a4c21fd313c93"
+      }
+    },
+    "418": {
+      "old": "7bed0dd23c500bc84cec906469178f88528916242d89bf0c25dcb9e7cf40d8a5",
+      "new": "7b0c91490bab023dc552217417e245944c54eea355e71661046f049135aba5e8",
+      "objects": {
+        "NativeLegacyWaterData.cpp.o": "7b0c91490bab023dc552217417e245944c54eea355e71661046f049135aba5e8"
+      }
+    },
+    "432": {
+      "old": "2820cce55a60fa8a05cb8672a07e4067574be66eb4c7f68142dd8dec78390f8c",
+      "new": "0b92ae84484fcd7602136e5dccad0c6fb6ff2ecd1e4103a6f1073fa995d7e940",
+      "objects": {
+        "NativeUIRecorder.cpp.o": "0b92ae84484fcd7602136e5dccad0c6fb6ff2ecd1e4103a6f1073fa995d7e940"
+      }
+    },
+    "433": {
+      "old": "3734947bcea058514ba352713bd71043db8cadcc776cdf2448fa1d23ba131d48",
+      "new": "0b781fd1a441612c3a87bdd19a3fca151128272d377160980e05360a6e933b14",
+      "objects": {
+        "LuaNativeUI.cpp.o": "0b781fd1a441612c3a87bdd19a3fca151128272d377160980e05360a6e933b14"
+      }
+    },
+    "513": {
+      "old": "836c9185cda5fe994ac9e32c847f738e1ba880d83f50a044f132b12fe6680141",
+      "new": "969366d87302730bfd97a69e1dce3ef68d21b9a1fe7d3f84e08a692b38f44e43",
+      "objects": {
+        "LuaNativeBlueprint.cpp.o": "969366d87302730bfd97a69e1dce3ef68d21b9a1fe7d3f84e08a692b38f44e43"
+      }
+    },
+    "517": {
+      "old": "82996f075f9ce55992810ade0433e9a0b92888c1baf63cbebd859da463675344",
+      "new": "a821b6429b4250dfe4596ddad8ce37ecc57b5bed998f4087c668f0c8cd0b3ecc",
+      "objects": {
+        "LuaNativePiP.cpp.o": "a821b6429b4250dfe4596ddad8ce37ecc57b5bed998f4087c668f0c8cd0b3ecc"
+      }
+    },
+    "543": {
+      "old": "32025d68fc5aa09505b6fbb5dfc51e0a03b94d7a939a6b865607e83fa3e0679c",
+      "new": "c2790d61b8c02587773adcc235b13ef3dca170b126af3d0ea5c8a0217e1674f6",
+      "objects": {
+        "NativeGroundDecalCapture.cpp.o": "c2790d61b8c02587773adcc235b13ef3dca170b126af3d0ea5c8a0217e1674f6"
+      }
+    },
+    "545": {
+      "old": "bf73614828090135239b064ef3d5d4c5cd8d9970e7dba3d517dd4b2347f57ebb",
+      "new": "faa41d49099c3f6e0a2f1417ded43eda86689bba9ccec9549815d6f6274ccfb4",
+      "objects": {
+        "WorldFrameCapture.cpp.o": "faa41d49099c3f6e0a2f1417ded43eda86689bba9ccec9549815d6f6274ccfb4"
+      }
+    },
+    "546": {
+      "old": "2149aecb7346938c0f9b52f0548379192b48958cbb0b625678d559353e7cdd14",
+      "new": "cfd642a054085b978e0043baaa97c09adf7793f88ff3d9d0626a5d6f896ab378",
+      "objects": {
+        "Metal4SceneBridge.cpp.o": "cfd642a054085b978e0043baaa97c09adf7793f88ff3d9d0626a5d6f896ab378"
+      }
+    },
+    "574": {
+      "old": "4f9bc9e6c5e2f53f6ad3aecafc9fdfafb1bc23187d9ddfa9098a42b2edba0421",
+      "new": "5a29821d5b3d5773c570c7f23298cea1a4bcca0e04c976f277b96c4e714b257b",
+      "objects": {
+        "Metal4TerrainSourceGPU.mm.o": "479742b0f808f40ea04fe97ddd6116efe874c8f702489a06a9858a1b1b6a345a",
+        "Metal4GroundDecal.mm.o": "9e05df82e636a2cedb991cae61a78624aae871b525d55cf782c733c3acd31a85",
+        "Metal4WorldRenderer.mm.o": "0a0ef9a4dd9655d04be830daa095c954948d6579ad97658da5c42bdc44b3ed98",
+        "Metal4EngineShadow.mm.o": "53ca8f1cb269dc445f13737c32217f0e509a359a1f833c8ca0a6c89bb2faa659",
+        "Metal4CubeTextureSource.mm.o": "fddd742ce932c9742f4ecfab5062e995222d04d044ed6d148185080f460efa41",
+        "Metal4Bloom.mm.o": "757223e36d952fd04a58de77abb04e2978d74ded797ec9714927b6f1be80bf33",
+        "Metal4DeferredLights.mm.o": "d01c1b065ec9020d8ba2871aaee914fc5c0071fb855ea07b014669f319dbdb16",
+        "Metal4SSAO.mm.o": "85db618f593942432c7507d559dbd2e3ae159940b399d06b4da5d3978e0a9a88",
+        "Metal4TerrainSquareSource.mm.o": "15a629f858086c9d2c78632c2b1e43fa6b12808ed124e61d53e4bcd38134bac4",
+        "Metal4WorldEnvironment.mm.o": "28fe2fab62a2f22ef1c94e1e1f1d639442416dedcf46568b98594b9c5432ba9e",
+        "NativeWaterSceneData.cpp.o": "42cc5de074d87cb743ec6405a96025a93eace6e45bab026e7b74c7086cc71064"
+      }
+    },
+    "590": {
+      "old": "c158419ad5525569476204f7b4e1e193c5b69dd0276b0e51eb578055c78b879c",
+      "new": "6d6b13f9dc5b0295edbea312de14514e84bf441ebd271e0ed6162859c0657a2f",
+      "objects": {
+        "ScreenDrawList.cpp.o": "71b0ae6cb1e1b1ee8f8e7a472fb7167d9a24886909bd9c27f4cee5dc543b37b9",
+        "Metal4RuntimeNative.mm.o": "a87d0beb6afefd9af54b0f0108d33259816c33f3ddcd87f394ce29c695fdf640",
+        "Metal4ScreenNative.mm.o": "1da9992f5f8c3896d0ecb075871f8e258b452dfacc111a66387da40b85013351",
+        "Metal4PiPNative.mm.o": "08c514300cd1c5abf8659b05420127aa33c48e4ef5b349cebee247a704650a1f"
+      }
+    }
+  },
+  "metadata": {
+    "buildUUID": "92285ec7-871b-8e7a-8d93-225baa361e01",
+    "replacedCompilerPathPrefixes": 361,
+    "textSHA256": "6f0fb76ef6dfd6678c96ef1a625f992662cebdfd3503a1bc97ed09808b39f69d",
+    "codeIdenticalAcrossPathNormalization": true
+  },
+  "validatedRefs": 592,
+  "unchangedRefs": 574,
+  "libraries": [
+    "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+    "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+    "@loader_path/../lib/libIL.dylib",
+    "@loader_path/../lib/libminizip.1.dylib",
+    "/usr/lib/libz.1.dylib",
+    "/usr/lib/system/libunwind.dylib",
+    "@loader_path/../lib/liblzma.5.dylib",
+    "@loader_path/../lib/libfreetype.6.dylib",
+    "@loader_path/../lib/libfontconfig.1.dylib",
+    "/usr/lib/libSystem.B.dylib",
+    "/usr/lib/libcurl.4.dylib",
+    "@loader_path/../lib/libvorbisfile.3.dylib",
+    "@loader_path/../lib/libvorbis.0.dylib",
+    "@loader_path/../lib/libogg.0.8.6.dylib",
+    "@loader_path/../lib/libopenal.1.25.2.dylib",
+    "@loader_path/../lib/libSDL3.0.dylib",
+    "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+    "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+    "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+    "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+    "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+    "/usr/lib/libc++.1.dylib",
+    "/usr/lib/libobjc.A.dylib"
+  ]
+}

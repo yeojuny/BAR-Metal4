@@ -1,5 +1,5 @@
 {
-  "version": "1.12.89",
+  "version": "1.12.90",
   "files": [
     {
       "path": ".gitattributes",
@@ -71,11 +71,11 @@
     },
     {
       "path": "NOTICE.md",
-      "sha256": "555dc29188aee20129a60b3298bd8eb0a248de4c5178825cc09b0945b39c727b"
+      "sha256": "8a9c133c2a10b5d5673367ccc6832a4a8e4ada091ec305c866ffc4aadbf9238a"
     },
     {
       "path": "README.md",
-      "sha256": "3f31dbcd1cf0af81af24827284b8766e1d513ca2ae4718c5625c6fa4229090a0"
+      "sha256": "9fb2ec28f74dd347d3f7acbd0a33b3b37d2bf5d5e5b34992e19067430ca5759b"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -134,8 +134,12 @@
       "sha256": "e768a084d3da4e4abd21cd6259ed85e55ce0b5355117ee8b1f836735da3c2640"
     },
     {
+      "path": "RELEASE-NOTES-1.12.90.md",
+      "sha256": "dc55689045c5f13833d0ae53fdc5e73913c95d7f3f7c61adde3871c35f4549fb"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "cf84a46160b188334ac810e550aa6967533680351b2d7e56742ca592b76aad94"
+      "sha256": "9037569341a57b8b60edc21da2c0ffb9be0882a90344702cec89139b952de0a3"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
@@ -1723,7 +1727,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "388174e199b5c8fa719901ca908662d10b1633dac446df5b0d2e4370fa41c1e9"
+      "sha256": "5bacd6b363cfae32c0cf0a1d75a665f07ff4aa70607b3b97170d66356824f225"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1731,7 +1735,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "609ce766b92a8d7a9616a66822a8ec6e2e785ca5f35b1756cb2a94eb5eaa235e"
+      "sha256": "6d11f11dac0883ee041eea58d96aebbaebdb0cbf4948a12ece43e17f6c11e1d8"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1752,6 +1756,10 @@
     {
       "path": "distribution/native-adapters/1.12.73/LuaUI/NativeWidgets/gui_pip.lua",
       "sha256": "239fc1abc23909b3dd4a9de9f03191a99d36028957da8689a74fabcacd0f01cc"
+    },
+    {
+      "path": "distribution/normalize-lobby-map.py",
+      "sha256": "77dce3c32be3e2bbd1a563a99b10d306e3f4f7031e44607c13e3cf73f59361c5"
     },
     {
       "path": "distribution/official-content-recipe/LOBBY-MEDIA-NOTICES.txt",
@@ -1824,6 +1832,10 @@
     {
       "path": "distribution/renderer-profile-1.12.89.json",
       "sha256": "a649567b75fe6571b352d860f1d19b75aafa082e1b2a8bde6f4946327d66b6f4"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.90.json",
+      "sha256": "30611675fc835faaff9727e4387ef6cf1396899f3bc51b82e084c82184f18171"
     },
     {
       "path": "distribution/renderer-source-1.12.89/README.md",
@@ -2832,6 +2844,306 @@
     {
       "path": "distribution/renderer-source-1.12.89/stock-source.json",
       "sha256": "4d2fcc59cf456762a86037f7161542bdaf366d2465d7fe5f3db29dac01f6d064"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/README.md",
+      "sha256": "48b6ef47c173a45a01ca240c463e8aa7ab85828e0579882aaee39b81b175dabf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/compile-recipes.json",
+      "sha256": "0418309ad874b14cab64eb7200d1f13ba385bced795b79acfc46d1af1443ef7e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/01f20a6c76cf0a8c6339736a75db0a8f744129aa2d8a22942fbdfb021164b063/FlowQuads89.h",
+      "sha256": "01f20a6c76cf0a8c6339736a75db0a8f744129aa2d8a22942fbdfb021164b063"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/06b5baac5ea9bdcbd57d86eab4f3d47f85f0d41a01f02210a4637eb2b19ecdb5/TerrainGroupCPUReflection89.h",
+      "sha256": "06b5baac5ea9bdcbd57d86eab4f3d47f85f0d41a01f02210a4637eb2b19ecdb5"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/0c38ae21fba137f34214f0f4970350efbe879aa0be326bc143b4bd9d549d3026/ScreenDrawList.cpp",
+      "sha256": "0c38ae21fba137f34214f0f4970350efbe879aa0be326bc143b4bd9d549d3026"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/0d3cdabecb31cefdd2521e62743d93ce4d3c7dbb8b1f1d6ac37cffd1964b64b3/Metal4TerrainSquareSource.mm",
+      "sha256": "0d3cdabecb31cefdd2521e62743d93ce4d3c7dbb8b1f1d6ac37cffd1964b64b3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/0ee626d2da6f79f3eba9fd149092e0f00a67250b1365fa6c26072706e912f6de/TerrainWork89.h",
+      "sha256": "0ee626d2da6f79f3eba9fd149092e0f00a67250b1365fa6c26072706e912f6de"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/10b000990053e473f49c1588064abc998add48dfc5bbc1102b1e41df4e8b4de0/NativeTerrainProgramSource.cpp",
+      "sha256": "10b000990053e473f49c1588064abc998add48dfc5bbc1102b1e41df4e8b4de0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/136c08ba2e86b94227c71eb96d61efbb871b36b9fde16b9d497bc70ede7e0b69/RenderOwnerCensus89.h",
+      "sha256": "136c08ba2e86b94227c71eb96d61efbb871b36b9fde16b9d497bc70ede7e0b69"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/16165fbfa6ef7fe8fbea8387de7b99b5fd3b46ed7180bd41e487df89e8182245/Metal4TerrainGeometryCache.inc",
+      "sha256": "16165fbfa6ef7fe8fbea8387de7b99b5fd3b46ed7180bd41e487df89e8182245"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/19c6206311a95a7272ab2a47c878740f818b0f6dbc17249ed8a9e92853a498ce/Metal4GroundDecal.mm",
+      "sha256": "19c6206311a95a7272ab2a47c878740f818b0f6dbc17249ed8a9e92853a498ce"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/1a7b6c0361db9836d26a4787daf8084493d6acc806e9dced1d181666d23b6f2c/Metal4FrameResources.h",
+      "sha256": "1a7b6c0361db9836d26a4787daf8084493d6acc806e9dced1d181666d23b6f2c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/1fd9a84732c82ab457d880e455e4ef2cae320a4effba903f47c6ec39499ab0d4/PanelNative89.h",
+      "sha256": "1fd9a84732c82ab457d880e455e4ef2cae320a4effba903f47c6ec39499ab0d4"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/25386806230a251184486a79af23ab9b00816e5d70e33fda709f7d8a5bfee92b/SSAOImmutableTilesCore89.h",
+      "sha256": "25386806230a251184486a79af23ab9b00816e5d70e33fda709f7d8a5bfee92b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/269e8aea38c9d1c1b9e7c12ab905907c6cba350c3439face4f4dc1c401df014e/Metal4Bloom.mm",
+      "sha256": "269e8aea38c9d1c1b9e7c12ab905907c6cba350c3439face4f4dc1c401df014e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/2a4c1a3cef5c094d89cfbb11e611606d8600566a22ff45fe4263c9ceb0b2a0e9/TerrainSquarePrivateMetadata89.h",
+      "sha256": "2a4c1a3cef5c094d89cfbb11e611606d8600566a22ff45fe4263c9ceb0b2a0e9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/2bfb51da23a1c3ad63429a07d72bcdd468c052db01a9e5ddec8bdcd07e1533be/TerrainUniformRetired89.h",
+      "sha256": "2bfb51da23a1c3ad63429a07d72bcdd468c052db01a9e5ddec8bdcd07e1533be"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/2cb1f81835011d123aa6044ff7c716fa89b2de8208f4dffc46b6c645b47788aa/FineScope89.h",
+      "sha256": "2cb1f81835011d123aa6044ff7c716fa89b2de8208f4dffc46b6c645b47788aa"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/2ee4953694721222a5f682873f3572b464836805e9ca11a3cfb639642a322db9/StockMeter89.h",
+      "sha256": "2ee4953694721222a5f682873f3572b464836805e9ca11a3cfb639642a322db9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/31232fa2a31eba769aa64ae1ac6980368af246135e15665d456ac7d01e31276f/ScreenIconOwnedRootCore89.h",
+      "sha256": "31232fa2a31eba769aa64ae1ac6980368af246135e15665d456ac7d01e31276f"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/36d7c9547674e529c565f1f18c2911de35e2368548dd8b89b9b36de16acb5e36/FlowRecorded89.h",
+      "sha256": "36d7c9547674e529c565f1f18c2911de35e2368548dd8b89b9b36de16acb5e36"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/39948c8a13675b9fd391ae8b40855f4f34bc0bc1df76f688b4085a43c8905984/Metal4TerrainSourceGPU.mm",
+      "sha256": "39948c8a13675b9fd391ae8b40855f4f34bc0bc1df76f688b4085a43c8905984"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/3bb05c50e98f54c4d3ba3706fcf3d4b580096eee719dcac91ccfb8f2dd86c211/ChargedDirectCore89.h",
+      "sha256": "3bb05c50e98f54c4d3ba3706fcf3d4b580096eee719dcac91ccfb8f2dd86c211"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/3be7037e388ffc482d50c59216156ca6e6d079837ab00cc6c5d3b9540e6916a3/NativeUIRecorder.cpp",
+      "sha256": "3be7037e388ffc482d50c59216156ca6e6d079837ab00cc6c5d3b9540e6916a3"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/3c2a22ee66d37c98852ecdedc1f6ad1cc3fb56788f64cb604c6c1a4672e9fc43/Metal4PiPNative.mm",
+      "sha256": "3c2a22ee66d37c98852ecdedc1f6ad1cc3fb56788f64cb604c6c1a4672e9fc43"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/3ce3dca464916a011daa0089309b6b9f732770c530f246de6e2fbaacf1672583/GroundDecalTypeCertCore89.h",
+      "sha256": "3ce3dca464916a011daa0089309b6b9f732770c530f246de6e2fbaacf1672583"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/3df19500368497741360b76628da4e0e1d13bcb54d4702dc96e1613ccfff7900/PiPDirect89.inc",
+      "sha256": "3df19500368497741360b76628da4e0e1d13bcb54d4702dc96e1613ccfff7900"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/40d17b7b65ba8f4418ed9c485c0d0a584f8ce609676b25ba1a092632241474a0/TerrainSquarePrivateMetadataCore89.h",
+      "sha256": "40d17b7b65ba8f4418ed9c485c0d0a584f8ce609676b25ba1a092632241474a0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/48acc14f1190d260a0553d435ebbecfde55686232e54436c00a91d1156bb8fac/Metal4SSAO.mm",
+      "sha256": "48acc14f1190d260a0553d435ebbecfde55686232e54436c00a91d1156bb8fac"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/54804085106f36014c94f64afdfbe67f8a35f7406acf4ee29435eed4076e7464/OwnerGraphPinRuntime89.inc",
+      "sha256": "54804085106f36014c94f64afdfbe67f8a35f7406acf4ee29435eed4076e7464"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/567fe96f8d6f0ef830354528fde4ac90ae27f919259123473f00a7635a0e8434/GroundDecalTypeCert89.h",
+      "sha256": "567fe96f8d6f0ef830354528fde4ac90ae27f919259123473f00a7635a0e8434"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/589dc139671db17301231da13396d6be3618892e631fdd498aac11c935e7843a/RetainedPanel89.inc",
+      "sha256": "589dc139671db17301231da13396d6be3618892e631fdd498aac11c935e7843a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/5be06c80d9e1c95e17dac5df6eca929456ce31b407509cceb12b192f14652a46/GroundDecalCaptureObserver89.h",
+      "sha256": "5be06c80d9e1c95e17dac5df6eca929456ce31b407509cceb12b192f14652a46"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/5e818a276bfb637ace3863473ef1f287c4b5ae826e4708416c0668fdb721ad70/ScreenIconOwnedRoot89.h",
+      "sha256": "5e818a276bfb637ace3863473ef1f287c4b5ae826e4708416c0668fdb721ad70"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/62be932e319e2de2d60f3aa9a5ce4246ccdfd87bd9b8353045f0a16a8433fd53/CommonPrepDepth89.h",
+      "sha256": "62be932e319e2de2d60f3aa9a5ce4246ccdfd87bd9b8353045f0a16a8433fd53"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/67aa2b31de30e97f1e016b3b9da05e86d6d489220e71bb6eb24b3ee995528aaf/Metal4EngineShadow.mm",
+      "sha256": "67aa2b31de30e97f1e016b3b9da05e86d6d489220e71bb6eb24b3ee995528aaf"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/7201e7aa5a2e181f85a5415de831c27203f3dd8ddec53d0a2c60eb4b72470e12/Metal4CubeTextureSource.mm",
+      "sha256": "7201e7aa5a2e181f85a5415de831c27203f3dd8ddec53d0a2c60eb4b72470e12"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/7a3b8028e0c0685cd823f1af51367885ff6d57d10bbdc1b72c4ccf58d1e629d0/TerrainRowAddress89.h",
+      "sha256": "7a3b8028e0c0685cd823f1af51367885ff6d57d10bbdc1b72c4ccf58d1e629d0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/7f2490feff76a512ddb0bc1c626a8ae6a10dce8684f2aae4e290b2a931907126/HighFieldP789.h",
+      "sha256": "7f2490feff76a512ddb0bc1c626a8ae6a10dce8684f2aae4e290b2a931907126"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/801f3d59ac8e155096a3f910f24fc294062cab7e3864a6ba87050f7c71b3eccd/LegacyRowIndices89.h",
+      "sha256": "801f3d59ac8e155096a3f910f24fc294062cab7e3864a6ba87050f7c71b3eccd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/87d43d48ccf24b49c3d48019a2726d4165c13204954aa6e18402bba5765d4aae/TerrainIBLOptical89.h",
+      "sha256": "87d43d48ccf24b49c3d48019a2726d4165c13204954aa6e18402bba5765d4aae"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/8b678c489303408174fe8c3772996fd1871e9cb20f21e8ac0000ab9f677c66aa/IBLRetiredFragment89.h",
+      "sha256": "8b678c489303408174fe8c3772996fd1871e9cb20f21e8ac0000ab9f677c66aa"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/8f06723f8a961b4d8428e565765706c2e7f40dee4c7d2fd79f4e611de2963433/TerrainGroupCPUClean89.h",
+      "sha256": "8f06723f8a961b4d8428e565765706c2e7f40dee4c7d2fd79f4e611de2963433"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/9850be24d36ca75b4f006d341245f19046e476c1d04830a2d6258900c69df36e/NativeWaterGroundSourceData.h",
+      "sha256": "9850be24d36ca75b4f006d341245f19046e476c1d04830a2d6258900c69df36e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/98fce4d83546ff47bf1251c10bc5ea4f1b434216164f6f4b0ed31a72c1cb6332/TerrainLexicalSmall89.h",
+      "sha256": "98fce4d83546ff47bf1251c10bc5ea4f1b434216164f6f4b0ed31a72c1cb6332"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/99f03aaeead0a4cd6c68c52af70311dd140cc2f43b2e50a860b628f38539c98e/GroundDecalChargedDirectObserver89.h",
+      "sha256": "99f03aaeead0a4cd6c68c52af70311dd140cc2f43b2e50a860b628f38539c98e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/9cdf72e14d0d0603f6a0631420a5846556c137baaec2ebd8f30a3dafabe2e210/TerrainRowCost89.inc",
+      "sha256": "9cdf72e14d0d0603f6a0631420a5846556c137baaec2ebd8f30a3dafabe2e210"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/a28567186cace64319d54739f26fe0c2fddfcc3142056e5fd3f281c83ca0d934/Metal4TerrainUniformBatch.inc",
+      "sha256": "a28567186cace64319d54739f26fe0c2fddfcc3142056e5fd3f281c83ca0d934"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/a57b0e0f324b625fd26f3213e9a30b1fb1bf9cd56b1aa63bf764d687315d595d/NativeLegacyWaterData.cpp",
+      "sha256": "a57b0e0f324b625fd26f3213e9a30b1fb1bf9cd56b1aa63bf764d687315d595d"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/a785e07438f71a8e428d644588938748330479e3c543af60e22b9130a81a4d18/LuaNativePiP.cpp",
+      "sha256": "a785e07438f71a8e428d644588938748330479e3c543af60e22b9130a81a4d18"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/a80b2bebb6d7a8010d9844c1e9c49962c802090fa01c83b9b60a0d85749476d1/ScreenRoot29.h",
+      "sha256": "a80b2bebb6d7a8010d9844c1e9c49962c802090fa01c83b9b60a0d85749476d1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/ab12b2b63ef19e7f5ebbd87684b7383714e9ee678f19b9a201ccf4bb75684784/SceneFeedback89.h",
+      "sha256": "ab12b2b63ef19e7f5ebbd87684b7383714e9ee678f19b9a201ccf4bb75684784"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/ac6cc2a8c78bb05e7309baeb4acf641523772e0697d10073189a27e6ad6a5191/GroundDecalAttribution89.h",
+      "sha256": "ac6cc2a8c78bb05e7309baeb4acf641523772e0697d10073189a27e6ad6a5191"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/aff998dc4b04cd2cf45e2961dc439708c4cdc4f0a1af7e26e057625b5311b6bd/SSAOImmutableTiles89.h",
+      "sha256": "aff998dc4b04cd2cf45e2961dc439708c4cdc4f0a1af7e26e057625b5311b6bd"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/bb07d004ce2f1eb27ce11d45e0bc09d654b40b5697ee0de0fd9034558fe77d95/NativeGroundDecalCapture.cpp",
+      "sha256": "bb07d004ce2f1eb27ce11d45e0bc09d654b40b5697ee0de0fd9034558fe77d95"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/c1bbe6a419762e67c4efbd358e42bfde270a032300cd3dc4e414ad9866fca430/Metal4ScreenNative.mm",
+      "sha256": "c1bbe6a419762e67c4efbd358e42bfde270a032300cd3dc4e414ad9866fca430"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/cb310bcdb3bb8cb3b84136c74df1369034af1739185381da68d1c2a01c3520d9/NativeTerrainSourceData.cpp",
+      "sha256": "cb310bcdb3bb8cb3b84136c74df1369034af1739185381da68d1c2a01c3520d9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/d3df59b7e6bed4ba0883bdfe56441ba15f15a477add6140c6c17b57e4e1be1a6/WorldUniform512OmitCore89.h",
+      "sha256": "d3df59b7e6bed4ba0883bdfe56441ba15f15a477add6140c6c17b57e4e1be1a6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/d9121bb8100405478c75706341cbc0a6cbe7c96d726787d87fcd204f7f3efc3f/TerrainIBLProof89.inc",
+      "sha256": "d9121bb8100405478c75706341cbc0a6cbe7c96d726787d87fcd204f7f3efc3f"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/da253c200361872e29e6e0a488ce9c96977ebef2dfe231cf7ef789c76c0526c4/Metal4RuntimeNative.mm",
+      "sha256": "da253c200361872e29e6e0a488ce9c96977ebef2dfe231cf7ef789c76c0526c4"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/dab5cda1a4d15fe206ab9e7641ec32166376ff2e1e51f5ce9b4323139690d7f4/CommonPrepProbe89.h",
+      "sha256": "dab5cda1a4d15fe206ab9e7641ec32166376ff2e1e51f5ce9b4323139690d7f4"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/ddf1bbf6488409980a44e07d370d60ed0730fe791cf5dafe36131d37fefe8236/Metal4WorldRenderer.mm",
+      "sha256": "ddf1bbf6488409980a44e07d370d60ed0730fe791cf5dafe36131d37fefe8236"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/e042249968fcf33702e70e6b7c9c3c9a10a596d7c070012f3532e77a7023d020/Metal4DeferredLights.mm",
+      "sha256": "e042249968fcf33702e70e6b7c9c3c9a10a596d7c070012f3532e77a7023d020"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/e785146bdcefa93e127fc291660215b446d374276efbeca76fabc57b73464a12/PanelStore89.h",
+      "sha256": "e785146bdcefa93e127fc291660215b446d374276efbeca76fabc57b73464a12"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/e97a59c973b413020c7563ffae59657c9646db4694aab96194517b8457612cb9/FlowOutline89.h",
+      "sha256": "e97a59c973b413020c7563ffae59657c9646db4694aab96194517b8457612cb9"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/ede738415e8b618120483976c047c8e38e25df1ae7e4676b7d7decf664adc091/StudioRetiredLight89.h",
+      "sha256": "ede738415e8b618120483976c047c8e38e25df1ae7e4676b7d7decf664adc091"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/f15d902c90535adccaeb4c1d5bbacc5fbb40dd56dc06e85dc9201740dd9b8247/SlotProbe89.h",
+      "sha256": "f15d902c90535adccaeb4c1d5bbacc5fbb40dd56dc06e85dc9201740dd9b8247"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/f35d020c3bc4081daf1221d930582eb89074e683dee768bb7a217ebb841aa277/TerrainGroupCPUCommon89.h",
+      "sha256": "f35d020c3bc4081daf1221d930582eb89074e683dee768bb7a217ebb841aa277"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/files/feea68bdd87a9e165d1dfe393b183007661787f60daaa435a213bde15c91bf01/Metal4LocalWideLine.h",
+      "sha256": "feea68bdd87a9e165d1dfe393b183007661787f60daaa435a213bde15c91bf01"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/link-receipt.json",
+      "sha256": "d941777aa20bae70db7efe3e0f197131f3abb35e3390246269decd303e0f1b69"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/normalize.py",
+      "sha256": "7827adca62254e47c4abe44abe6683ccd29478e5ed2e888e5cda1bdb52d37858"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/primary-delta.json",
+      "sha256": "3240fce0aeef32894fec00f08a74cfea34df6303c6d571ec139248f0696aa2ce"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/recompile.py",
+      "sha256": "51124bfa6b0662928e6c47709c0521abd79f3f653b4aff5eaa8f7eba6aee175c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/reconstruct.py",
+      "sha256": "ddd48db42d352979d442d9dc798949ffce4286809a2f0c3dc7627d2fda68cad2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.90/relink.py",
+      "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
     },
     {
       "path": "distribution/selection-audio-delta/MANIFEST.json",

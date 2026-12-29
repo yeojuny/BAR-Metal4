@@ -1,11 +1,16 @@
 #!/bin/sh
 set -eu
+# BAR Metal4 1.12.90. Never forward inherited renderer trials to the lobby or child engine.
+for release_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_LOCAL_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_SIX_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_NATIVE_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_QA_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  unset "$release_key"
+done
+unset MTL_DEBUG_LAYER MTL_SHADER_VALIDATION MTL_SHADER_VALIDATION_ENABLE_ERROR_REPORTING
 
 # Use the release's tested policy even when a launching shell has old pilot flags.
 for native_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_NATIVE_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$native_key"
 done
-# v1.12.89: do not inherit ad hoc QA traces, experiments, or precision overrides.
+# v1.12.90: do not inherit ad hoc QA traces, experiments, or precision overrides.
 # No network or telemetry: choose the locally qualified device/OS profile only.
 for qa_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_QA_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$qa_key"
@@ -57,6 +62,35 @@ case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
       export BAR_NATIVE_SHADOW_ROOT_EXTRA89=1
       export BAR_NATIVE_PIP_CANNON_SPAN_VIEWPORT89=1
       export BAR_NATIVE_SENSORLOS_PREPOINT89=1
+      export BAR_LOCAL_CPU_PIP_ACCENT89=1
+      export BAR_LOCAL_CPU_PIP_EDGE89=1
+      export BAR_LOCAL_CPU_SHADOW89=1
+      export BAR_LOCAL_CPU_TERRAIN89=1
+      export BAR_LOCAL_GROUND_DECAL_CHARGED_DIRECT89=1
+      export BAR_LOCAL_GROUND_DECAL_TYPE_CERT89=1
+      export BAR_LOCAL_REQUEST_GRAPH_TABLE89=1
+      export BAR_LOCAL_SCREEN_ICON_OWNED_ROOT89=1
+      export BAR_LOCAL_SCREEN_OWNED_INDEX89=1
+      export BAR_LOCAL_SHADOW_TERRAIN_UNIFORM_RETIRED_POOL89=1
+      export BAR_LOCAL_SSAO_IMMUTABLE_TILE_STORAGE89=1
+      export BAR_LOCAL_TERRAIN_ARENA_ROSTER89=1
+      export BAR_LOCAL_TERRAIN_DEPTH_LEXICAL89=1
+      export BAR_LOCAL_TERRAIN_DUPLICATE_MIP_REGISTER89=1
+      export BAR_LOCAL_TERRAIN_DUPLICATE_TABLE_RETAIN89=1
+      export BAR_LOCAL_TERRAIN_GEOMETRY_BYTE_RETENTION89=1
+      export BAR_LOCAL_TERRAIN_GROUP_CPU_IBL89=1
+      export BAR_LOCAL_TERRAIN_IBL_RETIRED_COMMON89=1
+      export BAR_LOCAL_TERRAIN_PSO_LEXICAL89=1
+      export BAR_LOCAL_TERRAIN_ROW_ADDRESS89=1
+      export BAR_LOCAL_TERRAIN_SAMPLER_LEXICAL89=1
+      export BAR_LOCAL_TERRAIN_SLOT_ROOT_COPY89=1
+      export BAR_LOCAL_TERRAIN_SQUARE_PRIVATE_METADATA89=1
+      export BAR_LOCAL_TERRAIN_STOCK_RESERVE89=1
+      export BAR_LOCAL_TERRAIN_UNIFORM_RETIRED_POOL89=1
+      export BAR_LOCAL_TERRAIN_VIEWPORT_LEXICAL89=1
+      export BAR_LOCAL_UI_SOLID_5PX90=1
+      export BAR_LOCAL_WORLD_UNIFORM512_OMIT89=1
+      export BAR_NATIVE_TERRAIN_GROUP_CPU89=1
     fi
     ;;
   off) ;;
@@ -326,7 +360,7 @@ case "${BAR_METAL4_METAL_VALIDATION:-0}" in
   *) echo "BAR_METAL4_METAL_VALIDATION must be 0 or 1" >&2; exit 2 ;;
 esac
 if [ "${1:-}" = "--print-native-environment" ]; then
-  /usr/bin/env | /usr/bin/sed -n '/^BAR_NATIVE_[A-Z0-9_]*=/p; /^BAR_QA_[A-Z0-9_]*=/p; /^BAR_SENSOR_CIRCLE_SATURATE=/p; /^BAR_SENSOR_CIRCLE_HEIGHT_SKIP=/p; /^BAR_MACOS_GAME_ACCESSORY=/p; /^MTL_DEBUG_LAYER=/p; /^MTL_SHADER_VALIDATION=/p; /^MTL_SHADER_VALIDATION_ENABLE_ERROR_REPORTING=/p' | /usr/bin/sort
+  /usr/bin/env | /usr/bin/sed -n '/^BAR_LOCAL_[A-Z0-9_]*=/p; /^BAR_SIX_[A-Z0-9_]*=/p; /^BAR_NATIVE_[A-Z0-9_]*=/p; /^BAR_QA_[A-Z0-9_]*=/p; /^BAR_SENSOR_CIRCLE_SATURATE=/p; /^BAR_SENSOR_CIRCLE_HEIGHT_SKIP=/p; /^BAR_MACOS_GAME_ACCESSORY=/p; /^MTL_DEBUG_LAYER=/p; /^MTL_SHADER_VALIDATION=/p; /^MTL_SHADER_VALIDATION_ENABLE_ERROR_REPORTING=/p' | /usr/bin/sort
   exit 0
 fi
 

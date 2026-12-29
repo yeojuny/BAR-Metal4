@@ -19,3 +19,7 @@ The release uses the Native 220 lineage with verified display and startup defaul
 ## v1.11.71 official-data fresh install
 
 No whole game, modified map, or four stock Recoil base media archives are republished. See distribution/official-content-recipe/SOURCE-RECONSTRUCTION.md, source-omitted-assets.json and LOBBY-MEDIA-NOTICES.txt. The exact upstream resource files are acquired directly on the user/build machine and verified; the original music is unchanged, with noncommercial/no-derivatives attribution.
+
+## 1.12.90
+
+The updated engine renderer sources are under `distribution/renderer-source-1.12.90`, together with the corresponding 1.12.89 base. They retain the engine license and upstream notices. The packaged lobby is derived from the preceding public release. `distribution/normalize-lobby-map.py` replaces a generated temporary prefix in the embedded source text of one JavaScript debugging map and refreshes its integrity metadata. Executable JavaScript, source-map positions and media are unchanged. No game or map is added. The private macOS line width selector used for eligible UI draws is an experimental runtime feature with a triangle fallback.
