@@ -1,13 +1,13 @@
 {
-  "engineSHA256": "ff9bb7f6ae26f9fb329e472e6989ede4f6c584063980d00934d8e55bdfba6272",
-  "engineTextSHA256": "1d7ee7d983ebe14025b3ecc1459de8029ef7558eba1a8a3b0eec3c873cd201dd",
+  "engineSHA256": "a1aa4576249dcc87fedeab8f51fa5bea1e81b6427f2bba4e0e015c27647e788f",
+  "engineTextSHA256": "a92c660cd5f6f9e91d3aef4bb59e7c7fe8be5fa3f8405d4b7cf0b52ff2450a28",
   "engineTree": "7e28eb498e5aacb0ce4c71ce299273da9c686588",
   "lobbyASARSHA256": "0da0ab4d540e7be64befb7729609c8be43bf107a961b91bcdd4b7c93a5cb6d87",
   "contentRecipeSHA256": "10ab71eef758a2fc15bf129edd12521d9349187de6891230b512b8fbbc70aa2d",
   "syncVersion": "2026.09.01-24-g01efdf4 master",
-  "version": "1.12.92",
-  "baseTag": "v1.12.91",
-  "baseSourceCommit": "2784b44bc8216e92650238cf04ea570ef0dafc96",
+  "version": "1.12.93",
+  "baseTag": "v1.12.92",
+  "baseSourceCommit": "d3ebe1c74af2137e122779f97307d300fbfdb483",
   "engineBinaryChanged": true,
   "lobbyCodeChanged": false,
   "pinnedGameChanged": false,
@@ -17,10 +17,10 @@
     "development manifest and profile",
     "nested and outer bundle signatures"
   ],
-  "launcherSHA256": "6fbf90635d8d23fb5f8b364a444de4e900f27792cc4a202bdbb51dfabb25cf04",
-  "rendererProfileSHA256": "8e58e93934ba802ed3f1cc8d533ac190d739260ff3a5f8380b6a67986b7a2d2d",
+  "launcherSHA256": "df3c0a8fd3bb793437246f23994cddf15b9da57f1b640b8e60510fc13095d2bf",
+  "rendererProfileSHA256": "68b4a4a4c4f180a5292ff948be306228bdc13e9f846a208d2a6ee0c694209a61",
   "lobbyBaseASARSHA256": "a64247c255d8e68c1709ca857342435c9cf76b7d5744700ca92207d7627ff127",
   "lobbyDebugMapNormalized": true,
-  "recipeSHA256": "7f3ed4e4097adb3ab09fda802957f767c5fbd87e4894b0fc57b0f54022c4be09",
-  "rendererOverlay": "distribution/renderer-source-1.12.92"
+  "recipeSHA256": "1c2029248f1da04541a51924528d7f54b44046024d1455e020582287b3ee9142",
+  "rendererOverlay": "distribution/renderer-source-1.12.93"
 }

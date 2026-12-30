@@ -31,3 +31,7 @@ This release updates circle rendering, the graphics pipeline dependency and a di
 ## 1.12.92
 
 This release updates general UI drawing and the reuse of small UI resources. The cumulative renderer files in `distribution/renderer-source-1.12.92` use the adjacent 1.12.89, 1.12.90 and 1.12.91 directories. The changes retain the engine license and upstream notices. The launcher profile uses the same optional undocumented Metal line-width selector already present in 1.12.91. No Apple SDK files are added. The lobby and content remain unchanged.
+
+## 1.12.93
+
+Five graphics resource-reuse changes are stored in `distribution/renderer-source-1.12.93`; the preceding source directories are retained. Engine license and upstream notices remain unchanged. The lobby and content are unchanged. No Apple SDK files or private build outputs are included.

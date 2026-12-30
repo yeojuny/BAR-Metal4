@@ -1,5 +1,5 @@
 {
-  "version": "1.12.92",
+  "version": "1.12.93",
   "files": [
     {
       "path": ".gitattributes",
@@ -71,11 +71,11 @@
     },
     {
       "path": "NOTICE.md",
-      "sha256": "bf39df2e0c3920c5bf88b610fb4a7759fe0bc752329cd3af621b2f9da47a3453"
+      "sha256": "70d326801626a575a010ee5307acb63a3b9bf1e2570d2018d71ea4154e7c93c6"
     },
     {
       "path": "README.md",
-      "sha256": "254790e8798137910db5fdf6346348115ec95ab14858984c34193b9e17499c4a"
+      "sha256": "cfe19b344c3f689be7d67a6809792b2f750acf69af678b9a5647cbdf5a4286c1"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -146,8 +146,12 @@
       "sha256": "a551a99db30317f5829361d5de0997db380079859ecd5935bce4bfa0c872f35f"
     },
     {
+      "path": "RELEASE-NOTES-1.12.93.md",
+      "sha256": "75d6978b602495c5065477d259764be203f465f9de4e2dc41ed80c3405cb5d62"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "fe5ca3289bb4f1a834488cb4410c2cb215498c6763adee3a81b686ac63f787e7"
+      "sha256": "17c3e291f82c6f087974cab4dc45870e5bbf87f9a200f75c3d6f84ba9d5e25dd"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
@@ -1735,7 +1739,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "6fbf90635d8d23fb5f8b364a444de4e900f27792cc4a202bdbb51dfabb25cf04"
+      "sha256": "df3c0a8fd3bb793437246f23994cddf15b9da57f1b640b8e60510fc13095d2bf"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1743,7 +1747,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "da4cb5afe83d5ab5f5ef12e92c6cad9b4e72e32bf1b012ddd7cf6dce5d56a5a8"
+      "sha256": "c801418b40530fbfa1cb591c154678769c570c9d8b206c025056d9dc6c0ae4b7"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1852,6 +1856,10 @@
     {
       "path": "distribution/renderer-profile-1.12.92.json",
       "sha256": "8e58e93934ba802ed3f1cc8d533ac190d739260ff3a5f8380b6a67986b7a2d2d"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.93.json",
+      "sha256": "68b4a4a4c4f180a5292ff948be306228bdc13e9f846a208d2a6ee0c694209a61"
     },
     {
       "path": "distribution/renderer-source-1.12.89/README.md",
@@ -3299,6 +3307,58 @@
     },
     {
       "path": "distribution/renderer-source-1.12.92/relink.py",
+      "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/README.md",
+      "sha256": "36f53a2903bbd3095025013226eddf20d9ab93845285623044c437a7e44c6729"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/compile-recipes.json",
+      "sha256": "1c2029248f1da04541a51924528d7f54b44046024d1455e020582287b3ee9142"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/files/1a56a1d12b7ec57131c8d587020f1289309fe73d87edc254460d97978f714509/NativeGroundDecalShaders.h",
+      "sha256": "1a56a1d12b7ec57131c8d587020f1289309fe73d87edc254460d97978f714509"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/files/1c2c727de5b43860afeb515b1b4db954cea8232c8ed7eed135a364bf556e3e51/Metal4GroundDecal.mm",
+      "sha256": "1c2c727de5b43860afeb515b1b4db954cea8232c8ed7eed135a364bf556e3e51"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/files/49a0c59b41b7b713c3db0197221e00109d32977cc7e31cbb04129fd695f8d77b/Metal4Bloom.mm",
+      "sha256": "49a0c59b41b7b713c3db0197221e00109d32977cc7e31cbb04129fd695f8d77b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/files/65ed512b94e3b94190b50f0f88faab43eed3791d579b06458beb46aad03fdb66/Metal4SSAO.mm",
+      "sha256": "65ed512b94e3b94190b50f0f88faab43eed3791d579b06458beb46aad03fdb66"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/files/94474b53491b429fd182b51f875dfb1c694a2f83b02ee20f1d821fdf7686a351/Metal4Grass.mm",
+      "sha256": "94474b53491b429fd182b51f875dfb1c694a2f83b02ee20f1d821fdf7686a351"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/link-receipt.json",
+      "sha256": "13af0799fc036fc4e90624cee047746899e711e846f9ef730d087429e74a6f36"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/normalize.py",
+      "sha256": "7827adca62254e47c4abe44abe6683ccd29478e5ed2e888e5cda1bdb52d37858"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/primary-delta.json",
+      "sha256": "d4c16fa80f40ca542a5cc92ccfca8ad1f6dc54aa3077cee58f54e129d3edb321"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/recompile.py",
+      "sha256": "51124bfa6b0662928e6c47709c0521abd79f3f653b4aff5eaa8f7eba6aee175c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/reconstruct.py",
+      "sha256": "0de87b1a194c2e804db78cf090f38e56e948aa4113c23a0d2f7927cc5bd9fde6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.93/relink.py",
       "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
     },
     {
