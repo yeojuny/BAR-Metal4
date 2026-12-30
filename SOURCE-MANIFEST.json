@@ -1,5 +1,5 @@
 {
-  "version": "1.12.91",
+  "version": "1.12.92",
   "files": [
     {
       "path": ".gitattributes",
@@ -71,11 +71,11 @@
     },
     {
       "path": "NOTICE.md",
-      "sha256": "36e6c52e461448a457a7429f13eda4462910a57b4ee2e211d2428c2b17d86ae4"
+      "sha256": "bf39df2e0c3920c5bf88b610fb4a7759fe0bc752329cd3af621b2f9da47a3453"
     },
     {
       "path": "README.md",
-      "sha256": "6a5c1dabc0e3cf3661a999888818d502c6fd54ea3ea36fe552b48d20e422d600"
+      "sha256": "254790e8798137910db5fdf6346348115ec95ab14858984c34193b9e17499c4a"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -142,8 +142,12 @@
       "sha256": "e7ebb169d5daf326e3caafc4f80e99ad1e78a24b94f8f0b5966ea013fcecd31d"
     },
     {
+      "path": "RELEASE-NOTES-1.12.92.md",
+      "sha256": "a551a99db30317f5829361d5de0997db380079859ecd5935bce4bfa0c872f35f"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "f1ba14c92f841805cdb89a35250420ef4adc5b5d7ef994dea7a7ee9c1f314be3"
+      "sha256": "fe5ca3289bb4f1a834488cb4410c2cb215498c6763adee3a81b686ac63f787e7"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
@@ -1731,7 +1735,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "31805c384d91fcef568564b177ce1c0673e1d42f98277ec6ab07d2c7e518dfc7"
+      "sha256": "6fbf90635d8d23fb5f8b364a444de4e900f27792cc4a202bdbb51dfabb25cf04"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1739,7 +1743,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "342b61d78c2cac2380faeca72773476d56e74617d469806b68df22e32dbcf132"
+      "sha256": "da4cb5afe83d5ab5f5ef12e92c6cad9b4e72e32bf1b012ddd7cf6dce5d56a5a8"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1844,6 +1848,10 @@
     {
       "path": "distribution/renderer-profile-1.12.91.json",
       "sha256": "2f018a53de0bdac6110620549d7254e8910df9f247b6f03131cf745e08d72e63"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.92.json",
+      "sha256": "8e58e93934ba802ed3f1cc8d533ac190d739260ff3a5f8380b6a67986b7a2d2d"
     },
     {
       "path": "distribution/renderer-source-1.12.89/README.md",
@@ -3195,6 +3203,102 @@
     },
     {
       "path": "distribution/renderer-source-1.12.91/relink.py",
+      "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/README.md",
+      "sha256": "982649a4b746429472a519fe7e93fda26c507872c98d069e2c7175b1e9c18899"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/compile-recipes.json",
+      "sha256": "7f3ed4e4097adb3ab09fda802957f767c5fbd87e4894b0fc57b0f54022c4be09"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/0a817cc9e294d3b35c87666924fb487556cc2409bca3117814bf419672ca1310/Metal4PlacementGrid128.inc",
+      "sha256": "0a817cc9e294d3b35c87666924fb487556cc2409bca3117814bf419672ca1310"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/13237cd510d1176901f350d68fc1d61fd24798fe42f6db1ae63069c58f7da91b/Metal4Blueprint.mm",
+      "sha256": "13237cd510d1176901f350d68fc1d61fd24798fe42f6db1ae63069c58f7da91b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/166c6d93c5aab9b0feb13b43e162a776426a97fdc8d8838b8d8cc5ea5a66aa5b/UIOptions92.h",
+      "sha256": "166c6d93c5aab9b0feb13b43e162a776426a97fdc8d8838b8d8cc5ea5a66aa5b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/21b3a9fc76ab52fcdd0c5a1203cbb8760d96edb2ef5176888801f73de7eb9e42/UIJoin91.h",
+      "sha256": "21b3a9fc76ab52fcdd0c5a1203cbb8760d96edb2ef5176888801f73de7eb9e42"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/42e7d1006b5de01c50958e8f50b5c5da51bd041c6aabd1c28dd101055ed6728b/MiniMap.cpp",
+      "sha256": "42e7d1006b5de01c50958e8f50b5c5da51bd041c6aabd1c28dd101055ed6728b"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/4d252fb937faeb7a8351f2e697a09c1dd138af748b087856418c93e8fc4d6124/UIReclaim91.h",
+      "sha256": "4d252fb937faeb7a8351f2e697a09c1dd138af748b087856418c93e8fc4d6124"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/57e2f78665f2967af65e1096c6939ac487f5ead4a27302735dcba6ec971eeb15/UIDecor91.h",
+      "sha256": "57e2f78665f2967af65e1096c6939ac487f5ead4a27302735dcba6ec971eeb15"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/5cd2175e49bffffab704aaabf30ca8195704f6928d2fba9087e17eb993e8b6c2/Metal4Placement.mm",
+      "sha256": "5cd2175e49bffffab704aaabf30ca8195704f6928d2fba9087e17eb993e8b6c2"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/6444d7022b995f5cb8b4ed18f95fb089e37c5af190b4ff1c4a457c33663adc83/NativeUIRecorder.cpp",
+      "sha256": "6444d7022b995f5cb8b4ed18f95fb089e37c5af190b4ff1c4a457c33663adc83"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/96466b85a3da55fe3221300c92f45a7d4cefbafbf47b2e246982efea6b390435/UIShapes91.h",
+      "sha256": "96466b85a3da55fe3221300c92f45a7d4cefbafbf47b2e246982efea6b390435"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/9fd1ab11ee41996726b9d8bada6df899a79d58eea9301d34b517618d42f3e07c/Metal4ReclaimSourceInputs131.inc",
+      "sha256": "9fd1ab11ee41996726b9d8bada6df899a79d58eea9301d34b517618d42f3e07c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/a18252ecb4b2c2f8e4a4293d69f8bad7ad2ea5e96953fa4058a0bbdd7aed8d11/Metal4BlueprintOutline129.inc",
+      "sha256": "a18252ecb4b2c2f8e4a4293d69f8bad7ad2ea5e96953fa4058a0bbdd7aed8d11"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/c9ac2f11d8b1c7fe725b87378ce0aa2cc7b8f2629cb4e2ed67a2c206506e1d67/LuaNativeMiniMap.cpp",
+      "sha256": "c9ac2f11d8b1c7fe725b87378ce0aa2cc7b8f2629cb4e2ed67a2c206506e1d67"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/d7cbfde16c4a6dfd1a57a96e02fa80c84dfe7f1a5fde15ee9d6cad43c03d8dac/Metal4ReclaimField.mm",
+      "sha256": "d7cbfde16c4a6dfd1a57a96e02fa80c84dfe7f1a5fde15ee9d6cad43c03d8dac"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/e44a8d4e29b706ce90e93b9fd61044f8129d8a92b24496d5fc7df11091910dde/Metal4ScreenNative.mm",
+      "sha256": "e44a8d4e29b706ce90e93b9fd61044f8129d8a92b24496d5fc7df11091910dde"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/files/f9dc7ee5be2c8bd7501d0807319a0da1f6ab4583cced564b91e0ed650740848a/UILease91.h",
+      "sha256": "f9dc7ee5be2c8bd7501d0807319a0da1f6ab4583cced564b91e0ed650740848a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/link-receipt.json",
+      "sha256": "059d5c527aa69a4af48bb0da047b98ee94783775d392aa019317b85a981de3ef"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/normalize.py",
+      "sha256": "7827adca62254e47c4abe44abe6683ccd29478e5ed2e888e5cda1bdb52d37858"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/primary-delta.json",
+      "sha256": "2f6643f772ac354c07116f2e178ab42b38f750b00b5224a5e7a091c85cc96b58"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/recompile.py",
+      "sha256": "51124bfa6b0662928e6c47709c0521abd79f3f653b4aff5eaa8f7eba6aee175c"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/reconstruct.py",
+      "sha256": "3feba0951cf55f3e678aed707e3e809633a30a80b582c0904253bd2d33be1c63"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.92/relink.py",
       "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
     },
     {
