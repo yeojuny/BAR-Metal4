@@ -6,7 +6,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.92](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
+[Download BAR Metal4 1.12.93](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -29,9 +29,13 @@ Allow at least 10 GB of free disk space and a stable internet connection. On fir
 
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
-## 1.12.92 renderer update
+## 1.12.93 renderer update
 
-The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) reduces repeated UI preparation and uses native lines for eligible minimap guides, resource area outlines, placement grids and blueprint outlines. These settings turn on automatically for Mac Studio with M1 Ultra, Mac13,2, OS build 26D5036l. Other configurations keep the conservative profile. Eligible line draws use the same undocumented Metal selector `setLineWidth:` as the previous release and retain a triangle fallback. See the [release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) and the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.92/distribution/renderer-source-1.12.92/README.md).
+The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93) brings five cumulative ordinary graphics improvements: track material payload efficiency, SSAO sampler reuse, retired grass uniform uploads, and retired Bloom/SSAO argument table reuse. Qualified Mac Studio M1 Ultra / Mac13,2 / OS build 26D5036l auto profile enables the tested track option. The explicit off profile keeps the prior settings; four resource-reuse changes are compiled into the engine. Full-app pixel equivalence and multiplayer remain uncertified. The previous [1.12.92 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) remains available for complete rollback. See the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.93/distribution/renderer-source-1.12.93/README.md).
+
+## Previous 1.12.92 renderer update
+
+The [1.12.92 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) reduces repeated UI preparation and uses native lines for eligible minimap guides, resource area outlines, placement grids and blueprint outlines. These settings turn on automatically for Mac Studio with M1 Ultra, Mac13,2, OS build 26D5036l. Other configurations keep the conservative profile. Eligible line draws use the same undocumented Metal selector `setLineWidth:` as the previous release and retain a triangle fallback. See the [release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) and the [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.92/distribution/renderer-source-1.12.92/README.md).
 
 ## Previous 1.12.89 performance observations
 
@@ -66,6 +70,8 @@ M1 Ultra Mac Studio, actual fullscreen 1920×1080. Compared with the fixed **loc
 Whole applications differ in engine/sync version and long-movement trajectory; these are not driver-only measurements or full graphics-equivalence proof. Separate moving mixed-200 observations were essentially tied (MVK ~93, native 92.93 FPS).
 
 ## Test releases and source
+
+- [v1.12.93 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93): five cumulative graphics resource improvements.
 
 - [v1.12.92 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.92) cover UI line drawing and per-frame resource reuse.
 - [v1.12.91 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.91) cover circle rendering and display compositing.
