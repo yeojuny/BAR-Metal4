@@ -1,0 +1,242 @@
+{
+  "rts/Rendering/Backend/NativeUIRecorder.cpp": {
+    "old": "b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73",
+    "source": "@PREVIOUS@/files/b7313ae767387da8c6d56d545e902a58a11983f80b70432c62199176509b1d73/NativeUIRecorder.cpp",
+    "new": "6444d7022b995f5cb8b4ed18f95fb089e37c5af190b4ff1c4a457c33663adc83",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/6444d7022b995f5cb8b4ed18f95fb089e37c5af190b4ff1c4a457c33663adc83/NativeUIRecorder.cpp"
+  },
+  "rts/Rendering/Backend/ScreenDrawList.cpp": {
+    "old": "bab36585cdc3413f93057afb9abbd234319312a6611ab6805cb0c07d207f6df7",
+    "source": "@ENGINE@/rts/Rendering/Backend/ScreenDrawList.cpp",
+    "new": "0c38ae21fba137f34214f0f4970350efbe879aa0be326bc143b4bd9d549d3026",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/0c38ae21fba137f34214f0f4970350efbe879aa0be326bc143b4bd9d549d3026/ScreenDrawList.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4TerrainSourceGPU.mm": {
+    "old": "8e765bdc104147f4c562b748861caf292592c01f750cef1763608861eb641dc2",
+    "source": "@PREVIOUS@/files/8e765bdc104147f4c562b748861caf292592c01f750cef1763608861eb641dc2/Metal4TerrainSourceGPU.mm",
+    "new": "8ef065dafdf2ffb8f6a7d96012bb242e6e405745d3cb64b34addb794cdccaaee",
+    "after": "@PATCH@/files/8ef065dafdf2ffb8f6a7d96012bb242e6e405745d3cb64b34addb794cdccaaee/Metal4TerrainSourceGPU.mm"
+  },
+  "rts/Rendering/Metal4/Metal4GroundDecal.mm": {
+    "old": "f7c30a36cd664eb18e92b09d132268efb1a0f242d7baeeb01cb4f3a95a895e6b",
+    "source": "@PREVIOUS@/files/f7c30a36cd664eb18e92b09d132268efb1a0f242d7baeeb01cb4f3a95a895e6b/Metal4GroundDecal.mm",
+    "new": "1c2c727de5b43860afeb515b1b4db954cea8232c8ed7eed135a364bf556e3e51",
+    "after": "@PATCH@/../renderer-source-1.12.93/files/1c2c727de5b43860afeb515b1b4db954cea8232c8ed7eed135a364bf556e3e51/Metal4GroundDecal.mm"
+  },
+  "rts/Rendering/Env/Decals/NativeGroundDecalCapture.cpp": {
+    "old": "c8ec6487fead44e9c9ad4630263a816c65fb7aded997eaae1d915d7a5854d1b8",
+    "source": "@PREVIOUS@/files/c8ec6487fead44e9c9ad4630263a816c65fb7aded997eaae1d915d7a5854d1b8/NativeGroundDecalCapture.cpp",
+    "new": "bb07d004ce2f1eb27ce11d45e0bc09d654b40b5697ee0de0fd9034558fe77d95",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/bb07d004ce2f1eb27ce11d45e0bc09d654b40b5697ee0de0fd9034558fe77d95/NativeGroundDecalCapture.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4WorldRenderer.mm": {
+    "old": "ea3fb57d111245d2ca705a487cde6949ee939f240aef9ec81e2c8fb433d8df43",
+    "source": "@PREVIOUS@/files/ea3fb57d111245d2ca705a487cde6949ee939f240aef9ec81e2c8fb433d8df43/Metal4WorldRenderer.mm",
+    "new": "42178c1d01da4bffe5771f3063cb6794c81742378e2989fa6f6baf2860b6b771",
+    "after": "@PATCH@/../renderer-source-1.12.91/files/42178c1d01da4bffe5771f3063cb6794c81742378e2989fa6f6baf2860b6b771/Metal4WorldRenderer.mm"
+  },
+  "rts/Rendering/Metal4/Metal4EngineShadow.mm": {
+    "old": "375d5caadc0a74680fbf3de663040db336e2a636d9a7e0dedbea12f9f15e759d",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4EngineShadow.mm",
+    "new": "67aa2b31de30e97f1e016b3b9da05e86d6d489220e71bb6eb24b3ee995528aaf",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/67aa2b31de30e97f1e016b3b9da05e86d6d489220e71bb6eb24b3ee995528aaf/Metal4EngineShadow.mm"
+  },
+  "rts/Rendering/Metal4/Metal4CubeTextureSource.mm": {
+    "old": "9a018a0a7c34d9a1e5587d8b0c8fdb3fe8bc8edd5424c5cb5e7acd20e4f7fb15",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4CubeTextureSource.mm",
+    "new": "7201e7aa5a2e181f85a5415de831c27203f3dd8ddec53d0a2c60eb4b72470e12",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/7201e7aa5a2e181f85a5415de831c27203f3dd8ddec53d0a2c60eb4b72470e12/Metal4CubeTextureSource.mm"
+  },
+  "rts/Rendering/Backend/NativeTerrainSourceData.cpp": {
+    "old": "4300d79db2610b5c23c259f7bf90b27310414d4ac4a18809e60c5d47f29d4031",
+    "source": "@ENGINE@/rts/Rendering/Backend/NativeTerrainSourceData.cpp",
+    "new": "cb310bcdb3bb8cb3b84136c74df1369034af1739185381da68d1c2a01c3520d9",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/cb310bcdb3bb8cb3b84136c74df1369034af1739185381da68d1c2a01c3520d9/NativeTerrainSourceData.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4RuntimeNative.mm": {
+    "old": "77f8cc1d05bb05bd98e5351d659d0fec52c43ee5984facae42887cb04095a0cf",
+    "source": "@PREVIOUS@/files/77f8cc1d05bb05bd98e5351d659d0fec52c43ee5984facae42887cb04095a0cf/Metal4RuntimeNative.mm",
+    "new": "da253c200361872e29e6e0a488ce9c96977ebef2dfe231cf7ef789c76c0526c4",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/da253c200361872e29e6e0a488ce9c96977ebef2dfe231cf7ef789c76c0526c4/Metal4RuntimeNative.mm"
+  },
+  "rts/Rendering/Metal4/Metal4Bloom.mm": {
+    "old": "0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007",
+    "source": "@PREVIOUS@/files/0312d5857581bb8b4f5d53d7f444455529782feed00d64ed9615ed40c682f007/Metal4Bloom.mm",
+    "new": "d941887e1582a4968f9ab1cbd99facfefa8538c8391dd1ad5b5e28d4b1f30c6d",
+    "after": "@PATCH@/files/d941887e1582a4968f9ab1cbd99facfefa8538c8391dd1ad5b5e28d4b1f30c6d/Metal4Bloom.mm"
+  },
+  "rts/Rendering/Metal4/Metal4DeferredLights.mm": {
+    "old": "e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0",
+    "source": "@PREVIOUS@/files/e5b2dc95e78cce21b2dd8d54f61d634876ccc618eced863800dba49c7438a6a0/Metal4DeferredLights.mm",
+    "new": "e042249968fcf33702e70e6b7c9c3c9a10a596d7c070012f3532e77a7023d020",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/e042249968fcf33702e70e6b7c9c3c9a10a596d7c070012f3532e77a7023d020/Metal4DeferredLights.mm"
+  },
+  "rts/Rendering/Metal4/Metal4ScreenNative.mm": {
+    "old": "6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9",
+    "source": "@PREVIOUS@/files/6c15aa23b25906453c1fe3513c116503ab1427da7f31e10e3c56e1b76476c0b9/Metal4ScreenNative.mm",
+    "new": "e44a8d4e29b706ce90e93b9fd61044f8129d8a92b24496d5fc7df11091910dde",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/e44a8d4e29b706ce90e93b9fd61044f8129d8a92b24496d5fc7df11091910dde/Metal4ScreenNative.mm"
+  },
+  "rts/Rendering/Metal4/Metal4PiPNative.mm": {
+    "old": "18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05",
+    "source": "@PREVIOUS@/files/18b900439f5bc3c7f168d26d0d2d5289d0f5c83a64208b9bb776886fab5c9f05/Metal4PiPNative.mm",
+    "new": "3c2a22ee66d37c98852ecdedc1f6ad1cc3fb56788f64cb604c6c1a4672e9fc43",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/3c2a22ee66d37c98852ecdedc1f6ad1cc3fb56788f64cb604c6c1a4672e9fc43/Metal4PiPNative.mm"
+  },
+  "rts/Lua/LuaNativePiP.cpp": {
+    "old": "2e10f2bad54c1130c6e951f7ccda8458d5040b11b00069aa02cf06da5726a960",
+    "source": "@ENGINE@/rts/Lua/LuaNativePiP.cpp",
+    "new": "a785e07438f71a8e428d644588938748330479e3c543af60e22b9130a81a4d18",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/a785e07438f71a8e428d644588938748330479e3c543af60e22b9130a81a4d18/LuaNativePiP.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4SSAO.mm": {
+    "old": "c9de73f5c0b78635a69f22adbe2b1775801cf3e7fd41effed0cf05b93c096a62",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4SSAO.mm",
+    "new": "65ed512b94e3b94190b50f0f88faab43eed3791d579b06458beb46aad03fdb66",
+    "after": "@PATCH@/../renderer-source-1.12.93/files/65ed512b94e3b94190b50f0f88faab43eed3791d579b06458beb46aad03fdb66/Metal4SSAO.mm"
+  },
+  "rts/Rendering/Metal4/Metal4TerrainSquareSource.mm": {
+    "old": "4fce72ef6f8e54f61d42a3e622a3e3884d79b5764f66f58cc3995e418a0c16ef",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4TerrainSquareSource.mm",
+    "new": "0d3cdabecb31cefdd2521e62743d93ce4d3c7dbb8b1f1d6ac37cffd1964b64b3",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/0d3cdabecb31cefdd2521e62743d93ce4d3c7dbb8b1f1d6ac37cffd1964b64b3/Metal4TerrainSquareSource.mm"
+  },
+  "rts/Rendering/EngineBridge/NativeTerrainProgramSource.cpp": {
+    "old": "9e274e3ff9e4e5142507c57c4d0ec4410d1e7ca496f1ff6320b8b59dfb0771bb",
+    "source": "@ENGINE@/rts/Rendering/EngineBridge/NativeTerrainProgramSource.cpp",
+    "new": "10b000990053e473f49c1588064abc998add48dfc5bbc1102b1e41df4e8b4de0",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/10b000990053e473f49c1588064abc998add48dfc5bbc1102b1e41df4e8b4de0/NativeTerrainProgramSource.cpp"
+  },
+  "rts/Rendering/Backend/NativeLegacyWaterData.cpp": {
+    "old": "f93bd5892b0ec2aff4a68936098a00d1ccefcad05f179d8e181b781a3a4a50f5",
+    "source": "@ENGINE@/rts/Rendering/Backend/NativeLegacyWaterData.cpp",
+    "new": "a57b0e0f324b625fd26f3213e9a30b1fb1bf9cd56b1aa63bf764d687315d595d",
+    "after": "@PATCH@/../renderer-source-1.12.90/files/a57b0e0f324b625fd26f3213e9a30b1fb1bf9cd56b1aa63bf764d687315d595d/NativeLegacyWaterData.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4Sensor31657CircleNative.mm": {
+    "old": "c46ef07d5b3ef2695a102cbfa310b36b888bae9cee5a257e438dc7bfa00b5984",
+    "source": "@PREVIOUS@/files/c46ef07d5b3ef2695a102cbfa310b36b888bae9cee5a257e438dc7bfa00b5984/Metal4Sensor31657CircleNative.mm",
+    "new": "454c76cee98e9f4792932e724642896de996e13c7ef56588af3d1b335483ec2b",
+    "after": "@PATCH@/../renderer-source-1.12.91/files/454c76cee98e9f4792932e724642896de996e13c7ef56588af3d1b335483ec2b/Metal4Sensor31657CircleNative.mm"
+  },
+  "rts/Rendering/Metal4/NativeSensor31657CircleShaders.h": {
+    "old": "01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1",
+    "source": "@PREVIOUS@/files/01cc3c726da9f72650cf9398b77f1e7762702632fcb6603e34fc08c4ebbc2cc1/NativeSensor31657CircleShaders.h",
+    "new": "f01484c21357721aeebf0635114d0449f7a617d780397664859e48419d2371a6",
+    "after": "@PATCH@/../renderer-source-1.12.91/files/f01484c21357721aeebf0635114d0449f7a617d780397664859e48419d2371a6/NativeSensor31657CircleShaders.h"
+  },
+  "rts/Game/UI/MiniMap.cpp": {
+    "old": "bf58d379217f11fd9d36b657b4a5ffce251becad023531cfbdbff9546d609040",
+    "source": "@ENGINE@/rts/Game/UI/MiniMap.cpp",
+    "new": "42e7d1006b5de01c50958e8f50b5c5da51bd041c6aabd1c28dd101055ed6728b",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/42e7d1006b5de01c50958e8f50b5c5da51bd041c6aabd1c28dd101055ed6728b/MiniMap.cpp"
+  },
+  "rts/Lua/LuaNativeMiniMap.cpp": {
+    "old": "3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41",
+    "source": "@PREVIOUS@/files/3087b80ec430d3faaed9d7b66d2025ea627b3c1e47541ea0cc8bf2daafce6e41/LuaNativeMiniMap.cpp",
+    "new": "c9ac2f11d8b1c7fe725b87378ce0aa2cc7b8f2629cb4e2ed67a2c206506e1d67",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/c9ac2f11d8b1c7fe725b87378ce0aa2cc7b8f2629cb4e2ed67a2c206506e1d67/LuaNativeMiniMap.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4ReclaimSourceInputs131.inc": {
+    "old": "0c280ae88e7906353df56d2866b89d638ca5d245ea447585cb8b890a6ae2509f",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4ReclaimSourceInputs131.inc",
+    "new": "9fd1ab11ee41996726b9d8bada6df899a79d58eea9301d34b517618d42f3e07c",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/9fd1ab11ee41996726b9d8bada6df899a79d58eea9301d34b517618d42f3e07c/Metal4ReclaimSourceInputs131.inc"
+  },
+  "rts/Rendering/Metal4/Metal4ReclaimField.mm": {
+    "old": "d98951d9810993b6aa7ab2988234c10fdbce80f97f2fda6ece68ff8dbdd08c2d",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4ReclaimField.mm",
+    "new": "d7cbfde16c4a6dfd1a57a96e02fa80c84dfe7f1a5fde15ee9d6cad43c03d8dac",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/d7cbfde16c4a6dfd1a57a96e02fa80c84dfe7f1a5fde15ee9d6cad43c03d8dac/Metal4ReclaimField.mm"
+  },
+  "rts/Rendering/Metal4/Metal4PlacementGrid128.inc": {
+    "old": "bb36755e119360fca023fb9c2444758d97550d223cefa3cd361e30d2099ff692",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4PlacementGrid128.inc",
+    "new": "0a817cc9e294d3b35c87666924fb487556cc2409bca3117814bf419672ca1310",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/0a817cc9e294d3b35c87666924fb487556cc2409bca3117814bf419672ca1310/Metal4PlacementGrid128.inc"
+  },
+  "rts/Rendering/Metal4/Metal4Placement.mm": {
+    "old": "cdb037799aff59477923648d9af2758cf3d2903368cd2ae5d0605fd5340b270c",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4Placement.mm",
+    "new": "5cd2175e49bffffab704aaabf30ca8195704f6928d2fba9087e17eb993e8b6c2",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/5cd2175e49bffffab704aaabf30ca8195704f6928d2fba9087e17eb993e8b6c2/Metal4Placement.mm"
+  },
+  "rts/Rendering/Metal4/Metal4BlueprintOutline129.inc": {
+    "old": "628d872a90b7d2eef1ff33484f0e6da7d0e042a76841abaa1d91942436b33a8d",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4BlueprintOutline129.inc",
+    "new": "a18252ecb4b2c2f8e4a4293d69f8bad7ad2ea5e96953fa4058a0bbdd7aed8d11",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/a18252ecb4b2c2f8e4a4293d69f8bad7ad2ea5e96953fa4058a0bbdd7aed8d11/Metal4BlueprintOutline129.inc"
+  },
+  "rts/Rendering/Metal4/Metal4Blueprint.mm": {
+    "old": "d3c0b2cb4981d90bef02f960b80db1bd7d75680a71c7b48cf57166564391ad82",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4Blueprint.mm",
+    "new": "13237cd510d1176901f350d68fc1d61fd24798fe42f6db1ae63069c58f7da91b",
+    "after": "@PATCH@/../renderer-source-1.12.92/files/13237cd510d1176901f350d68fc1d61fd24798fe42f6db1ae63069c58f7da91b/Metal4Blueprint.mm"
+  },
+  "rts/Rendering/Metal4/NativeGroundDecalShaders.h": {
+    "old": "cd5dbfc05719d70f38e1ebbccf3886dfb53e53fca01b8b669452f5748fdef9d3",
+    "source": "@ENGINE@/rts/Rendering/Metal4/NativeGroundDecalShaders.h",
+    "new": "1a56a1d12b7ec57131c8d587020f1289309fe73d87edc254460d97978f714509",
+    "after": "@PATCH@/../renderer-source-1.12.93/files/1a56a1d12b7ec57131c8d587020f1289309fe73d87edc254460d97978f714509/NativeGroundDecalShaders.h"
+  },
+  "rts/Rendering/Metal4/Metal4Grass.mm": {
+    "old": "a11a42ef4cb96b7a371b94e2b4646e21632b8f65445d060d18ec5180a4d5eb89",
+    "source": "@PREVIOUS@/files/a11a42ef4cb96b7a371b94e2b4646e21632b8f65445d060d18ec5180a4d5eb89/Metal4Grass.mm",
+    "new": "95183ac7bdd16c19a905e3d2d84acf9960d4a071c0a14b064f951fd1247004be",
+    "after": "@PATCH@/files/95183ac7bdd16c19a905e3d2d84acf9960d4a071c0a14b064f951fd1247004be/Metal4Grass.mm"
+  },
+  "rts/Lua/LuaNativeUI.cpp": {
+    "old": "f57e27d776b83f06764a7b6ed8dcb29e53211855112c0a06c51c2b548ea217e7",
+    "source": "@ENGINE@/rts/Lua/LuaNativeUI.cpp",
+    "new": "c9a9fdde16265f0c003ac53f97b46a60f3ebb931092f4791eaeb91bce7d5bfac",
+    "after": "@PATCH@/files/c9a9fdde16265f0c003ac53f97b46a60f3ebb931092f4791eaeb91bce7d5bfac/LuaNativeUI.cpp"
+  },
+  "rts/Rendering/WorldFrameCapture.cpp": {
+    "old": "fc65ba10c06a967e1cd90b6a08ca2e9c20232bc94d01523caa0f5de77d8990a2",
+    "source": "@PREVIOUS@/files/fc65ba10c06a967e1cd90b6a08ca2e9c20232bc94d01523caa0f5de77d8990a2/WorldFrameCapture.cpp",
+    "new": "39cd7c97cbabc79422058faff5c0f28c4ee6a99adf4f4bdb237aa397e7bc49d8",
+    "after": "@PATCH@/files/39cd7c97cbabc79422058faff5c0f28c4ee6a99adf4f4bdb237aa397e7bc49d8/WorldFrameCapture.cpp"
+  },
+  "rts/Rendering/Env/CubeMapHandler.cpp": {
+    "old": "2905228cbadb9bf51ce966ebc3d923f02dc089c372d97edf049f808e881d3026",
+    "source": "@ENGINE@/rts/Rendering/Env/CubeMapHandler.cpp",
+    "new": "1e0cb4c0130b826aa521b95c4285d41e2a21ee061c3542449c686c2071cc6383",
+    "after": "@PATCH@/files/1e0cb4c0130b826aa521b95c4285d41e2a21ee061c3542449c686c2071cc6383/CubeMapHandler.cpp"
+  },
+  "rts/Rendering/Backend/NativeVolumetricCloudData.cpp": {
+    "old": "5c6b577e689916059b85650aba3d17d8788d48023f743581c34b2dac9c8dfdab",
+    "source": "@ENGINE@/rts/Rendering/Backend/NativeVolumetricCloudData.cpp",
+    "new": "7589bedd858c612585a36b0470339a42aa15a541c545630d2d3b404b5aa9b407",
+    "after": "@PATCH@/files/7589bedd858c612585a36b0470339a42aa15a541c545630d2d3b404b5aa9b407/NativeVolumetricCloudData.cpp"
+  },
+  "rts/Rendering/Backend/NativeBloomData.cpp": {
+    "old": "02c2248258941ba4c9bc18612eae921b2a56c73a86a432561be38d3fec97704f",
+    "source": "@ENGINE@/rts/Rendering/Backend/NativeBloomData.cpp",
+    "new": "b6ac9cdfd7f639a50bb0f1bbb8e299fcb0c191315cbeafac446c619ea41b94b2",
+    "after": "@PATCH@/files/b6ac9cdfd7f639a50bb0f1bbb8e299fcb0c191315cbeafac446c619ea41b94b2/NativeBloomData.cpp"
+  },
+  "rts/Rendering/Backend/NativePostprocessData.cpp": {
+    "old": "600514fd46fda989af3aee891c9bd3a8a168ce3cdb6d69ba857d61beaf13a4d6",
+    "source": "@ENGINE@/rts/Rendering/Backend/NativePostprocessData.cpp",
+    "new": "843df33a85603a9f528af8c769e5608a9970d5aadd24979b426066ac1ddd65b1",
+    "after": "@PATCH@/files/843df33a85603a9f528af8c769e5608a9970d5aadd24979b426066ac1ddd65b1/NativePostprocessData.cpp"
+  },
+  "rts/Rendering/Metal4/Metal4PostprocessNative.mm": {
+    "old": "5fe11e08019cf93659b08a8904b561a9aab95b42ce820a4fc0131c44af1c3b38",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4PostprocessNative.mm",
+    "new": "98bf48743ca7166b7d67d4080b9f94077bdbdd187e3c59f2f9e26c8bd3ebe7c5",
+    "after": "@PATCH@/files/98bf48743ca7166b7d67d4080b9f94077bdbdd187e3c59f2f9e26c8bd3ebe7c5/Metal4PostprocessNative.mm"
+  },
+  "rts/Rendering/Metal4/Metal4DynamicWater.mm": {
+    "old": "6d20d755356d6c689e89a402bc81b96ea08b494f69000e6b4fb71c5e195b78d9",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4DynamicWater.mm",
+    "new": "51aca47ad78c87235ab835a3873c6bb9c5dd0b81b35365e72f16bbf23f8e93c8",
+    "after": "@PATCH@/files/51aca47ad78c87235ab835a3873c6bb9c5dd0b81b35365e72f16bbf23f8e93c8/Metal4DynamicWater.mm"
+  },
+  "rts/Rendering/Metal4/Metal4BumpWater.mm": {
+    "old": "a91178a037db00c78bdd9463342764676205a8ccbb78dedfd652f18af71d6e87",
+    "source": "@ENGINE@/rts/Rendering/Metal4/Metal4BumpWater.mm",
+    "new": "833801e98c76a8346424f2d27cd7ab1de7391ee5de83235f2f9082056358c533",
+    "after": "@PATCH@/files/833801e98c76a8346424f2d27cd7ab1de7391ee5de83235f2f9082056358c533/Metal4BumpWater.mm"
+  }
+}

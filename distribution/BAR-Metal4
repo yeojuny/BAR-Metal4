@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# BAR Metal4 1.12.93. Never forward inherited renderer trials to the lobby or child engine.
+# BAR Metal4 1.12.94. Never forward inherited renderer trials to the lobby or child engine.
 for release_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_LOCAL_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_SIX_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_NATIVE_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_QA_[A-Za-z0-9_]*\)=.*/\1/p'); do
   unset "$release_key"
 done
@@ -10,7 +10,7 @@ unset MTL_DEBUG_LAYER MTL_SHADER_VALIDATION MTL_SHADER_VALIDATION_ENABLE_ERROR_R
 for native_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_NATIVE_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$native_key"
 done
-# v1.12.93: do not inherit ad hoc QA traces, experiments, or precision overrides.
+# v1.12.94: do not inherit ad hoc QA traces, experiments, or precision overrides.
 # No network or telemetry: choose the locally qualified device/OS profile only.
 for qa_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_QA_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$qa_key"
@@ -93,6 +93,23 @@ case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
       export BAR_LOCAL_UI_FINITE_ZERO_SUFFIX_89=1
       export BAR_LOCAL_UI_GENERAL92=1
       export BAR_LOCAL_TRACK_MATERIAL90=1
+      export BAR_LOCAL_UI_BITMAP_INVERT_NEON93=1
+      export BAR_LOCAL_UI_BITMAP_GRAY_NEON93=1
+      export BAR_LOCAL_UI_BITMAP_TINT_NEON93=1
+      export BAR_LOCAL_UI_BITMAP_HALF_NEON93=1
+      export BAR_LOCAL_BLOOM_VERTEX_REUSE94=1
+      export BAR_LOCAL_TERRAIN_CAMERA_NEON93=1
+      export BAR_LOCAL_TERRAIN_FINITE_NEON93=1
+      export BAR_LOCAL_CUBE_SPECULAR_NEON93=1
+      export BAR_LOCAL_CLOUD_MATRIX_NEON93=1
+      export BAR_LOCAL_BLOOM_FINITE_NEON93=1
+      export BAR_LOCAL_DOF_FINITE_NEON93=1
+      export BAR_LOCAL_CAS_FINITE_NEON93=1
+      export BAR_LOCAL_WATER_COLD_MIP_BATCH94=1
+      export BAR_LOCAL_WATER_COLD_CLEAR_BATCH94=1
+      export BAR_LOCAL_DOF_PER_PASS_COPY94=1
+      export BAR_LOCAL_POSTPROCESS_PREDECLARE_NULL_COMPLETION94=1
+      export BAR_LOCAL_BLOOM_PRECOPY_DAG94=1
       export BAR_LOCAL_UI_SOLID_5PX90=1
       export BAR_LOCAL_WORLD_UNIFORM512_OMIT89=1
       export BAR_NATIVE_TERRAIN_GROUP_CPU89=1

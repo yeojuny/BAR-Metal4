@@ -35,3 +35,7 @@ This release updates general UI drawing and the reuse of small UI resources. The
 ## 1.12.93
 
 Five graphics resource-reuse changes are stored in `distribution/renderer-source-1.12.93`; the preceding source directories are retained. Engine license and upstream notices remain unchanged. The lobby and content are unchanged. No Apple SDK files or private build outputs are included.
+
+## 1.12.94 candidate
+
+Ordinary graphical resource/preparation changes are stored in distribution/renderer-source-1.12.94. Prior source, GPL terms, copyright and upstream notices remain unchanged. Lobby/content are unchanged. No SDK, raw diagnostic logs or private build artifacts are included.
