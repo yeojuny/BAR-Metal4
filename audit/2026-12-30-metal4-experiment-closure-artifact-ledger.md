@@ -199,3 +199,14 @@ The corresponding actual historical source SHA and patch SHA were verified again
 **Disposition:** candidate for retirement of only the reconciled inactive direct derived files after final per-file identity, recoverability and live dependency checks. No source, patch, unique evidence, parent or current dependency, signed application bundle or packaged engine is in this retirement scope. A mismatching, unreconciled or referenced artifact remains held. No individual performance improvement or acceptance is asserted, and no comparison with present rendering conditions is made.
 
 The allocation listed is a metadata count before retirement, not a claim of actual removed bytes. No software or release is changed by this record.
+
+## 13. Additional historical combined graphics/diagnostic storage cohort
+
+A further historical combined graphics/diagnostic lineage was reconciled for storage retention only. Its specific individual experimental purpose and outcome are **not independently attributable**. This is not a review of technical behavior or an assertion of performance, acceptance, integration or current release contents.
+
+- Reconciled inactive derived-output shortlist: **16 groups / 58 direct derived files / 2,084,937,728 per-file private allocated bytes**.
+- Actual retained source receipt hashes, staged/prior source and parent overlay/relink/link-log evidence matched in the metadata reconciliation.
+- Signed parent/result application packages, source, patches, build and relink recipes, receipts and raw evidence are preserved. Three same-cohort artifacts with parent references and current dependency/reference pins remain protected.
+- Three additional groups were excluded: two with unresolved external dependency references and one with missing source-receipt evidence.
+
+Disposition: **storage-only retirement candidate** after final file identity, retained source/recipe/recoverability and current dependency checks. The protected or unresolved objects and all signed applications or unique evidence are outside this scope. Unknown historical results remain unknown. The listed allocation is not a claim of actual disk-space reclamation. No source, software, benchmark or public release is changed by this record.
