@@ -210,3 +210,19 @@ A further historical combined graphics/diagnostic lineage was reconciled for sto
 - Three additional groups were excluded: two with unresolved external dependency references and one with missing source-receipt evidence.
 
 Disposition: **storage-only retirement candidate** after final file identity, retained source/recipe/recoverability and current dependency checks. The protected or unresolved objects and all signed applications or unique evidence are outside this scope. Unknown historical results remain unknown. The listed allocation is not a claim of actual disk-space reclamation. No source, software, benchmark or public release is changed by this record.
+
+## 14. Conditional earlier historical leaf-build storage candidates
+
+Two earlier historical combined-diagnostic leaf-build cohorts have been identified with matching retained source/staged/patch hashes, build recipe/actual link-argument records and existing parent/result signing provenance. The specific individual experimental purpose and outcome are not independently attributable. These are **conditional storage candidates only**, not a technical review, a result, a merge/adoption claim or a new benchmark.
+
+| Historical storage cohort | Groups | Direct derived files | Per-file private allocated bytes |
+|---|---:|---:|---:|
+| Earlier .87 combined historical leaf-build lineage | 14 | 47 | 2,877,566,976 |
+| Earlier historical backlog leaf-build lineage | 7 | 26 | 1,283,141,632 |
+| **Total conditional candidates** | **21** | **73** | **4,160,708,608** |
+
+Current reference pins and artifacts used as same-family parents were excluded. Signed parent/result applications, source, patches, recipes, link arguments, receipts and raw evidence remain protected.
+
+**Disposition: HOLD pending final independent provenance and recoverability verification.** Before any removal, verify exact parent engine/archive identity, all required external reference hashes, each candidate file's identity and absence from current dependencies, and preserve unique inputs and evidence. Unresolved parent/recovery references and mismatches remain held; no removal is authorized by the aggregate count alone. Historical performance and release incorporation remain unknown and are not comparable with the current release without matched evidence.
+
+The listed allocation is metadata-counted potential, not actual deleted or reclaimed bytes. No code or release is changed by this record.
