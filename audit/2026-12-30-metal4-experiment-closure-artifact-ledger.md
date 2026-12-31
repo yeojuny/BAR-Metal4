@@ -167,3 +167,19 @@ The earlier release-preparation lineage reconciled the same authoritative .89 ba
 - Retire only obsolete derived compiler/link outputs after checking corresponding retained inputs and available evidence. Source/recipe-based functional reconstruction is sufficient for obsolete derived outputs where explicitly authorized; it does not establish byte-identical reconstruction of a unique binary.
 - The original historical test outcome stays **unknown**, not "passed", "rejected", "accepted", or "current release included". Do not infer an individual result from a build label, age, size, or lineage alone.
 - This is an artifact-retention policy update, not a code, renderer, benchmark or public release change.
+
+## 11. Storage-only retention classification of the remaining 40 historical groups
+
+This section updates §10's storage hold for the specifically reconciled 40 mixed or unclassified historical groups. It does **not** classify or approve their technical content, reopen their experiments, infer an outcome, or enable any code. The owner has delegated the storage-retention decision for reproducible obsolete derived outputs whose historical result is no longer comparable with current conditions. The classification below is deliberately limited to asset provenance and recoverability.
+
+| Historical storage cohort | Groups | Derived compiled files | Per-file private allocated bytes | Historical purpose / outcome |
+|---|---:|---:|---:|---|
+| Earlier release-preparation lineage, remaining unclassified groups | 20 | 76 | 3,050,250,240 | Combined historical diagnostic; specific purpose and individual result not independently attributable. |
+| Earlier renderer source-snapshot lineage, remaining unclassified groups | 20 | 98 | 5,570,412,544 | Combined historical diagnostic; specific purpose and individual result not independently attributable. |
+| **Total storage-only candidates** | **40** | **174** | **8,620,662,784** | **Unknown outcomes; no acceptance, rejection, integration, or current-performance claim.** |
+
+The existing metadata reconciliation identifies corresponding original source/patch, build-receipt and ordered relink/reference evidence, and excluded direct references in the checked later .93/current isolated build plans. No individual experiment purpose or technical behavior was reviewed for this classification. Groups with separately available result leads or recognized terminal evidence outside this cohort are excluded.
+
+**Disposition: candidate for storage-only retirement of verified obsolete derived artifacts, with final checks pending.** Before any removal, independently recheck each file's identity and inactive status against the retained evidence and present dependency closure; preserve the exact source and patch, build/relink recipe, parent references, available raw logs/results, unique resources/configurations, and authoritative/current release reference. Mismatch, missing evidence, current references, or unreconciled artifacts remain held. Do not delete any source or unique evidence under this classification.
+
+The 8,620,662,784 bytes are metadata-counted candidate private allocation, not verified disk-space savings or a claim that any files were removed. Final per-file revalidation and physical cleanup remained pending when this record was written. Together with §10's 52 ordinary graphics groups, the historical metadata inventory totals 92 groups and 390 derived files; the two sections are disjoint. Neither classification changes software or published releases.
