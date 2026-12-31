@@ -6,7 +6,7 @@ An independent, experimental Apple Silicon port of Beyond All Reason with a nati
 
 ## Install the current downloadable build
 
-[Download BAR Metal4 1.12.95](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.95). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
+[Download BAR Metal4 1.12.96](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.96). Homebrew installations follow the cask version, which may lag the direct download. Install the cask from this project’s tap:
 
 ```sh
 brew tap yeojuny/bar-metal4
@@ -107,3 +107,8 @@ This is not an official Beyond All Reason release. The underlying engine, game, 
 ### Optional 1.12.95 experimental profile
 
 Default Auto retains 1.12.94 hardware gating. On Apple M1 Ultra or M4 Pro, see [1.12.95 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.95) for the explicit `experimental95` launcher command, measured scope and rollback. No full-screen visual parity or multiplayer certification is implied.
+
+
+### Qualified 1.12.96 profile
+
+The generic high profile is enabled automatically on the tested M1 Ultra and M4 Pro model/OS configurations. See [1.12.96 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.96) for exact scope, incremental measurements, conservative off mode and rollback. No full-application pixel or multiplayer certification is implied.
