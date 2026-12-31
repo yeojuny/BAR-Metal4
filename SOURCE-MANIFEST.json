@@ -1,5 +1,5 @@
 {
-  "version": "1.12.95",
+  "version": "1.12.96",
   "files": [
     {
       "path": ".gitattributes",
@@ -71,11 +71,11 @@
     },
     {
       "path": "NOTICE.md",
-      "sha256": "99dd62d08d78cbad58c74cdb50e365abe562f21d46b090e782ad318f010c9658"
+      "sha256": "ad927716843001518397bddfc3c99bf0fe94a30e9076f7902c2d0f1b1f1d2065"
     },
     {
       "path": "README.md",
-      "sha256": "14d78b51dba7ee74a34894c97dd9e2d1b6884f9f04d353d12f899e3dec14a47c"
+      "sha256": "7d9cfdcb2695f51155222c5c6e1aa4bd65f14de5cda89974787b3517f4e54c7b"
     },
     {
       "path": "RELEASE-NOTES-1.12.61.md",
@@ -158,8 +158,12 @@
       "sha256": "e281321ddb436a84626618ed201e871f991c7ddc0335e9d2a4287d4373974f63"
     },
     {
+      "path": "RELEASE-NOTES-1.12.96.md",
+      "sha256": "c73ef46be355b026e07f453cd26500cebfd2541e4fd0d91546f2011487b671a9"
+    },
+    {
       "path": "RELEASE-SOURCE-PINS.json",
-      "sha256": "f13ebdad6e9c70f14e44c2832c5d4b3a63a52a5adc351767bfac692ff4b60ca7"
+      "sha256": "53bce36c852873ab74ff792cfbe0345bb738be966e6fdcefd0b70c8f9688e8da"
     },
     {
       "path": "RENDERING-PATH-STATUS.ko.md",
@@ -1747,7 +1751,7 @@
     },
     {
       "path": "distribution/BAR-Metal4",
-      "sha256": "9bf67dc64987c97d8a284be4a412ecfc1017c59706095de5b8b43f7c0f5e1f13"
+      "sha256": "00d04bd1bc2fb12bcf13789f23791aa7901025c428c19fd654d51fc72dbcc92c"
     },
     {
       "path": "distribution/CONTENT-DELTA.json",
@@ -1755,7 +1759,7 @@
     },
     {
       "path": "distribution/Info.plist",
-      "sha256": "27d8612b9b124efc1139aa245012e754647d0cb24f28ebe9b911dc8e22b51786"
+      "sha256": "f5d2325c3cbe52dc25f8163587bd1b0ec83486c02124d2ca186a6d4332da1eb4"
     },
     {
       "path": "distribution/finalize-native-macos-package.py",
@@ -1876,6 +1880,10 @@
     {
       "path": "distribution/renderer-profile-1.12.95.json",
       "sha256": "0648a2ccde254ba9163c1d92f91582af4fbe77eea39d356c1ac0bc2576a894f7"
+    },
+    {
+      "path": "distribution/renderer-profile-1.12.96.json",
+      "sha256": "21eba9c7f96d012a7183304bf8ddaf8dbdda2210363f1d944f133b6f492951d2"
     },
     {
       "path": "distribution/renderer-source-1.12.89/README.md",
@@ -3723,6 +3731,78 @@
     },
     {
       "path": "distribution/renderer-source-1.12.95/relink.py",
+      "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/README.md",
+      "sha256": "225c2a46988d3445a682e845c2abbec12a797d3f51b67827907a4c7b826aab58"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/candidate-delta.json",
+      "sha256": "5a35617a05c35fd4035e0158adffdef74e10cae01030d9e9b39cadcf835584e0"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/compile-recipes.json",
+      "sha256": "c8fddf42de89e9046e91d874997532f46954d54e08d6e0c18b17a9329cd77cc1"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755/NativeExactWorldLine.h",
+      "sha256": "2b0b02ff9e4aaf67aaa90eb7a1aa2d8319478b592afe3836f87af6332b242755"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880/NativeWorldDrawData.h",
+      "sha256": "31b3c51e7c99579c541a51498add1d43a2c4c94f3201aa15d5a8dc24a71f0880"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90/NativeShadowTextureSource.h",
+      "sha256": "5ca0a1065c296c035b4649d9f948134669a41e375d9763f1cb2dba07102ced90"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/6e4246cfccf22674df376f76b81e62ce37de7d1afadf8db1e6cd09fc54e5aaf6/Metal4WorldEnvironment.mm",
+      "sha256": "6e4246cfccf22674df376f76b81e62ce37de7d1afadf8db1e6cd09fc54e5aaf6"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/83b41c1e7be396f9e4ec7c409cd7d105d78c0142df5918b9791ad35ebd93d19a/Metal4BumpWater.mm",
+      "sha256": "83b41c1e7be396f9e4ec7c409cd7d105d78c0142df5918b9791ad35ebd93d19a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/9850be24d36ca75b4f006d341245f19046e476c1d04830a2d6258900c69df36e/NativeWaterGroundSourceData.h",
+      "sha256": "9850be24d36ca75b4f006d341245f19046e476c1d04830a2d6258900c69df36e"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/b879338474c2aa2616196bdbb804b9c2a23149edae134952afb3b02011c85a99/NativeUIRecorder.cpp",
+      "sha256": "b879338474c2aa2616196bdbb804b9c2a23149edae134952afb3b02011c85a99"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18/NativeWorldDrawRecorder.h",
+      "sha256": "c10454ca167ef7bb990fc03c6e30b8b3ad03dccf4153688708d0971204c61e18"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/files/c51a0a16c0f1b88475176f51e05d76cb2516c68fc4f854ec65a13a6f1da41c80/FontBounds96.h",
+      "sha256": "c51a0a16c0f1b88475176f51e05d76cb2516c68fc4f854ec65a13a6f1da41c80"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/link-receipt.json",
+      "sha256": "22031db860e9a8312b33b9c8df62b32cc7f19acaae69a570ab2d7a43e884413a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/normalize.py",
+      "sha256": "f6a5139a6e8f5d9a2462111e59ae914c1d9ee03006065dbb8c99f2084bbd1e6a"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/primary-delta.json",
+      "sha256": "ee96b6c2df08b2c2a21a6c23abfde3d3cd2a97c0bb04977ad8e70f90e6496944"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/recompile.py",
+      "sha256": "1898087db6c543ca9ba9f33e5d707f559258f35920f9f8aa190a8a727395b861"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/reconstruct.py",
+      "sha256": "2e0aceeec44e826ba0453b5f31a4939971b93abc79ccb398e7479aac73bf5f35"
+    },
+    {
+      "path": "distribution/renderer-source-1.12.96/relink.py",
       "sha256": "cc86fc3c49a99fa9653339754785269f27723f1fe7b27dd5dd3c129d8dc2a363"
     },
     {

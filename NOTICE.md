@@ -43,3 +43,5 @@ Ordinary graphical resource/preparation changes are stored in distribution/rende
 ## 1.12.95
 
 The ordinary graphical preparation and bounded ground-decal payload journal source is in distribution/renderer-source-1.12.95. Existing upstream copyright and GPL terms, lobby and official game content are unchanged. No external SDK or raw private diagnostics are distributed.
+
+1.12.96: ordinary graphical font-bound accumulation, sky uniform argument reuse and optional bump-water uniform reuse are carried in the corresponding renderer source. Existing license texts and upstream content are unchanged.

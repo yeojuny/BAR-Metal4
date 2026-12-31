@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# BAR Metal4 1.12.95. Never forward inherited renderer trials to the lobby or child engine.
+# BAR Metal4 1.12.96. Never forward inherited renderer trials to the lobby or child engine.
 for release_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_LOCAL_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_SIX_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_NATIVE_[A-Za-z0-9_]*\)=.*/\1/p; s/^\(BAR_QA_[A-Za-z0-9_]*\)=.*/\1/p'); do
   unset "$release_key"
 done
@@ -10,7 +10,7 @@ unset MTL_DEBUG_LAYER MTL_SHADER_VALIDATION MTL_SHADER_VALIDATION_ENABLE_ERROR_R
 for native_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_NATIVE_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$native_key"
 done
-# v1.12.95: do not inherit ad hoc QA traces, experiments, or precision overrides.
+# v1.12.96: do not inherit ad hoc QA traces, experiments, or precision overrides.
 # No network or telemetry: choose the locally qualified device/OS profile only.
 for qa_key in $(/usr/bin/env | /usr/bin/sed -n 's/^\(BAR_QA_[A-Z0-9_]*\)=.*/\1/p'); do
   unset "$qa_key"
@@ -20,16 +20,29 @@ export BAR_NATIVE_LOS_SOURCE_FULL_COPY89=1
 export BAR_NATIVE_LOS_TRUSTED_WRITER89=0
 # An OS update or untested GPU may change numerical behavior. Fall back by default.
 case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
-  auto|experimental95)
+  auto|experimental95|experimental96)
     if [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = experimental95 ]; then
       case "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" in
         "Apple M1 Ultra"|"Apple M4 Pro") ;;
         *) echo "experimental95 is restricted to Apple M1 Ultra or M4 Pro; use auto or off" >&2; exit 2 ;;
       esac
     fi
+    if [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = experimental96 ]; then
+      if ! { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac13,2" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M1 Ultra" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; } && ! { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac16,8" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M4 Pro" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
+        echo "experimental96: exact tested device and OS build required; use auto or off" >&2; exit 2
+      fi
+    fi
     if [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = experimental95 ] ||
+       [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = experimental96 ] ||
        { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac13,2" ] &&
        [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M1 Ultra" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; } ||
+       { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac16,8" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M4 Pro" ] &&
        [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
       export BAR_NATIVE_WORLD_SENSOR_INVARIANTS_ASYNC=1
       export BAR_NATIVE_ATTACK_MASK_TRUE_RETAIN84=1
@@ -131,8 +144,50 @@ case "${BAR_METAL4_VERIFIED_PROFILE:-auto}" in
     fi
     ;;
   off) ;;
-  *) echo "BAR_METAL4_VERIFIED_PROFILE must be auto, off, or experimental95" >&2; exit 2 ;;
+  *) echo "BAR_METAL4_VERIFIED_PROFILE must be auto, off, experimental95, or experimental96" >&2; exit 2 ;;
 esac
+# Exact tested-device profile; unknown OS/hardware keeps original conservative Auto.
+if [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = auto ]; then
+  if { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac13,2" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M1 Ultra" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
+    :
+    export BAR_LOCAL_DECAL_PAYLOAD_JOURNAL95=1
+    export BAR_LOCAL_G94_SKY_UPLOAD_POOL=1
+    export BAR_LOCAL_G94_POSTPROCESS_SMALL_RESET_PLAN=1
+    export BAR_LOCAL_FONT_BOUNDS_NEON96=1
+    export BAR_LOCAL_G96_SKY_ARGUMENT_POOL=1
+  elif { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac16,8" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M4 Pro" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
+    :
+    export BAR_LOCAL_DECAL_PAYLOAD_JOURNAL95=1
+    export BAR_LOCAL_G94_SKY_UPLOAD_POOL=1
+    export BAR_LOCAL_G94_POSTPROCESS_SMALL_RESET_PLAN=1
+    export BAR_LOCAL_FONT_BOUNDS_NEON96=1
+    export BAR_LOCAL_G96_SKY_ARGUMENT_POOL=1
+  fi
+elif [ "${BAR_METAL4_VERIFIED_PROFILE:-auto}" = experimental96 ]; then
+  if { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac13,2" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M1 Ultra" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
+    :
+    export BAR_LOCAL_DECAL_PAYLOAD_JOURNAL95=1
+    export BAR_LOCAL_G94_SKY_UPLOAD_POOL=1
+    export BAR_LOCAL_G94_POSTPROCESS_SMALL_RESET_PLAN=1
+    export BAR_LOCAL_FONT_BOUNDS_NEON96=1
+    export BAR_LOCAL_G96_SKY_ARGUMENT_POOL=1
+  elif { [ "$(/usr/sbin/sysctl -n hw.model 2>/dev/null || :)" = "Mac16,8" ] &&
+       [ "$(/usr/sbin/sysctl -n machdep.cpu.brand_string 2>/dev/null || :)" = "Apple M4 Pro" ] &&
+       [ "$(/usr/bin/sw_vers -buildVersion 2>/dev/null || :)" = "26D5036l" ]; }; then
+    :
+    export BAR_LOCAL_DECAL_PAYLOAD_JOURNAL95=1
+    export BAR_LOCAL_G94_SKY_UPLOAD_POOL=1
+    export BAR_LOCAL_G94_POSTPROCESS_SMALL_RESET_PLAN=1
+    export BAR_LOCAL_FONT_BOUNDS_NEON96=1
+    export BAR_LOCAL_G96_SKY_ARGUMENT_POOL=1
+  fi
+fi
 export BAR_NATIVE_INTERVENTION_RENDER_WORKER=1
 export BAR_NATIVE_CAPTURE_READY_BOUNDARY=1
 export BAR_NATIVE_BEGIN_PREPARE_OVERLAP=1

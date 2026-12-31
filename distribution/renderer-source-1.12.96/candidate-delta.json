@@ -1,0 +1,23 @@
+[
+  {
+    "name": "NativeUIRecorder.cpp",
+    "reference": 432,
+    "sourceSHA": "b879338474c2aa2616196bdbb804b9c2a23149edae134952afb3b02011c85a99",
+    "objectSHA": "d3c3605b4a3798ea1f1285c2178ec3f5aab34b5f47b27e17004bfd163ce080e1",
+    "priorObjectSHA": "04d11867c9a7d591bca8a93414e40a4335441785f1accffd76e2d477516448b1"
+  },
+  {
+    "name": "Metal4WorldEnvironment.mm",
+    "reference": 574,
+    "sourceSHA": "6e4246cfccf22674df376f76b81e62ce37de7d1afadf8db1e6cd09fc54e5aaf6",
+    "objectSHA": "f9ea56528f2a7eacb65448279dded94fc26e99dd256066cc3733669e1d66b9fb",
+    "priorObjectSHA": "e8c7225c9dcfd9b2a1b2d8e0587da074d410522bdb7b1afef1c2cf60da967138"
+  },
+  {
+    "name": "Metal4BumpWater.mm",
+    "reference": 574,
+    "sourceSHA": "83b41c1e7be396f9e4ec7c409cd7d105d78c0142df5918b9791ad35ebd93d19a",
+    "objectSHA": "9a40433d5205d59d3eb0dc7ee82ee6eb87e4d135ee56652e815fada33deebbae",
+    "priorObjectSHA": "cdb23af785968231cdc8a9aa16dd39a6298a04f8136fe185eaa4d3f5345d86a4"
+  }
+]
