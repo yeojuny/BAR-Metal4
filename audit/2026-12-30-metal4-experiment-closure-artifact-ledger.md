@@ -183,3 +183,19 @@ The existing metadata reconciliation identifies corresponding original source/pa
 **Disposition: candidate for storage-only retirement of verified obsolete derived artifacts, with final checks pending.** Before any removal, independently recheck each file's identity and inactive status against the retained evidence and present dependency closure; preserve the exact source and patch, build/relink recipe, parent references, available raw logs/results, unique resources/configurations, and authoritative/current release reference. Mismatch, missing evidence, current references, or unreconciled artifacts remain held. Do not delete any source or unique evidence under this classification.
 
 The 8,620,662,784 bytes are metadata-counted candidate private allocation, not verified disk-space savings or a claim that any files were removed. Final per-file revalidation and physical cleanup remained pending when this record was written. Together with §10's 52 ordinary graphics groups, the historical metadata inventory totals 92 groups and 390 derived files; the two sections are disjoint. Neither classification changes software or published releases.
+
+## 12. Additional receipt-reconciled historical derived outputs
+
+Two additional historical metadata cohorts were checked under the storage-only retention decision in §10–11. This is an archival inventory, not a technical review, a benchmark, or a release.
+
+| Historical cohort | Groups | Direct derived files | Per-file private allocated bytes | Historical purpose / result |
+|---|---:|---:|---:|---|
+| Earlier decorative ground-decal copy/preparation variants | 4 | 24 | 826,056,704 | Broad intended graphics category inferred from the retained build metadata; individual result and adoption unknown. |
+| Earlier combined historical diagnostic variants | 5 | 13 | 680,587,264 | Specific individual intent/result not independently attributable; no technical behavior or performance conclusion inferred. |
+| **Total storage-only candidates** | **9** | **37** | **1,506,643,968** | **Unknown individual outcomes.** |
+
+The corresponding actual historical source SHA and patch SHA were verified against the retained receipts; each group's 581 parent link references were present at the metadata reconciliation. Packaged parent/result engines, exact source/patch/build/recipe/receipt and available raw evidence remain protected. Current public baseline, current isolated build and visual assessment reference pins were excluded; two additional cross-group parent artifacts were explicitly held.
+
+**Disposition:** candidate for retirement of only the reconciled inactive direct derived files after final per-file identity, recoverability and live dependency checks. No source, patch, unique evidence, parent or current dependency, signed application bundle or packaged engine is in this retirement scope. A mismatching, unreconciled or referenced artifact remains held. No individual performance improvement or acceptance is asserted, and no comparison with present rendering conditions is made.
+
+The allocation listed is a metadata count before retirement, not a claim of actual removed bytes. No software or release is changed by this record.
