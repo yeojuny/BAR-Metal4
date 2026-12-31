@@ -137,3 +137,33 @@ Initially six groups (approximately 1.138 GB) had a terminal/result record and 5
 | DisplayFiniteZeroSuffix89 | Aggregate historical summary records small regional optional whole-GPU gain, but displayed peak limitation. The compact summary does not include numerical results; do not invent a gain. | **HOLD, default OFF; no official release.** Aggregate receipt `9ee789fa3756208c96fb7c80fc6c0c04f6e702afb7a32f18a08f41c8a3a0e73f`. |
 
 The displayed update rates are original OS observation metrics, not physical panel scanout; sampled optical parity is not whole-application temporal equivalence. Historical options, exact implementation details outside ordinary graphics and unrelated private data are intentionally excluded. A terminal receipt verifies the terminal result it actually contains, not a stronger unsupported release or score claim. Before retiring a derived compiled file, preserve its exact source, build and parent references, result/reduction evidence, and confirm it is neither an active dependency nor an unmatched unique artifact. Older groups without individually verified conclusions are **not** declared concluded on the basis of this aggregate inventory.
+
+## 10. Historical derived artifacts with unknown individual experiment outcomes
+
+**Updated retention decision.** The current renderer and measurement conditions have changed substantially since the historical .89 experiments. The owner has authorized retirement of inactive, reproducible derived build outputs even where the historical per-arm result cannot be independently attributed, provided exact historical source/build lineage is verified and source, patch, recipe, parent references, available raw evidence and unique configurations are preserved. This updates the conservative result-missing retirement hold in §9 **only for the specifically reconciled, independently scoped inactive ordinary graphics derived outputs below**. An unknown result remains unknown; this is neither a claim of acceptance/integration nor a new technical optimization.
+
+The metadata cohorts contain 50 earlier release-preparation and 42 earlier renderer source-snapshot groups, excluding the separately reviewed result leads in §9. Generic intended-change classifications were inferred from source/recipe labels, not from individual measured outcomes or implementation inspection.
+
+| Historical cohort / inferred general purpose | Groups | Direct compiled files | Per-file private allocated bytes | Result / retention disposition |
+|---|---:|---:|---:|---|
+| Earlier release-preparation lineage: decorative terrain/decal preparation | 10 | 33 | 1,889,558,528 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier release-preparation: display/UI primitive preparation | 8 | 29 | 864,366,592 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier release-preparation: ordinary lighting/material/sampler | 4 | 18 | 792,117,248 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier release-preparation: generic rendering CPU/ownership/allocation census | 8 | 46 | 780,705,792 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier release-preparation: mixed/ambiguous scope | 20 | 76 | 3,050,250,240 | **HOLD**; outside independently classified ordinary graphics scope |
+| Earlier renderer source-snapshot: decorative terrain/background graphics preparation | 20 | 80 | 4,334,739,456 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier renderer source-snapshot: display/UI | 2 | 10 | 566,784,000 | Individual outcome unknown; inactive derived retirement candidate |
+| Earlier renderer source-snapshot: generic census/attachment scope unresolved | 2 | 7 | 440,602,624 | **HOLD**; scope unresolved |
+| Earlier renderer source-snapshot: mixed/ambiguous scope | 18 | 91 | 5,129,809,920 | **HOLD**; outside independently classified ordinary graphics scope |
+
+For the complete historical metadata inventory: 92 groups, 390 direct compiled files, 17,848,934,400 per-file private allocated bytes. The independently scoped ordinary graphics candidate subset is **52 groups / 216 files / 9,228,271,616 bytes**. The other 40 groups and 174 files remain held. These are metadata counts before retirement, not claims of disk space already reclaimed.
+
+The earlier release-preparation lineage reconciled the same authoritative .89 base, exact source manifest, build script, parent-reference map and actual link-log receipt hashes; source and object maps remain retained. The earlier renderer source-snapshot lineage reconciled receipt source-manifest SHA, ordered relink input references, link-log and retained source/patch evidence. Direct references in the checked current .93/latest isolated build and visual measurement plans were excluded. Generic label-based categories do not establish the exact technical intent of unidentified arms. The available historical observations remain useful provenance, but no comparison against the current source, renderer, scene, display or timing conditions is asserted.
+
+### Required per-artifact retention gate
+
+- Verify the recorded artifact identity against the exact source manifest/build recipe/reference mapping where available; retain mismatching or partial artifacts pending reconciliation.
+- Preserve authoritative release material, the active signed reference/app and all current dependency objects. Exclude unresolved references, unique source, patches, complete recipes, parent maps, raw logs and result receipts, unique resources/configurations, unverified artifacts, and all out-of-scope categories marked HOLD.
+- Retire only obsolete derived compiler/link outputs after checking corresponding retained inputs and available evidence. Source/recipe-based functional reconstruction is sufficient for obsolete derived outputs where explicitly authorized; it does not establish byte-identical reconstruction of a unique binary.
+- The original historical test outcome stays **unknown**, not "passed", "rejected", "accepted", or "current release included". Do not infer an individual result from a build label, age, size, or lineage alone.
+- This is an artifact-retention policy update, not a code, renderer, benchmark or public release change.
