@@ -1,0 +1,13 @@
+# BAR Metal4 1.12.95
+
+Experimental native Metal 4 single-player development release; retains .94 automatic hardware gating and rollback. New compile-time ordinary UI image ownership improvement is always compiled in. Five prior independently verified graphics preparation switches and the new bounded ground-decal payload journal are available through the explicitly experimental opt-in profile. The DOF-only retired reset, CPU fixed-ID path and grass candidate remain disabled.
+
+On Apple M1 Ultra or M4 Pro, launch the regular application through Terminal with:
+```sh
+BAR_METAL4_VERIFIED_PROFILE=experimental95 "/Applications/BAR Metal4.app/Contents/MacOS/BAR-Metal4"
+```
+Quit and reopen normally to restore the .94 Auto policy, or set `BAR_METAL4_VERIFIED_PROFILE=off` for the conservative profile. The six experimental switches are not silently enabled in Auto. The opt-in on M4 Pro explicitly enables the earlier .94 M1-qualified options as well; earlier options are not globally validated on M4 Pro. The option is experimental, with no promise for a different OS or configuration.
+
+The new ordinary visual decal journal reuses an already retired shared buffer only when exact writer provenance, generation history and CPU/GPU ownership permit. Unknown paths use the existing full-copy fallback; no new GPU allocation pool. In a controlled 10,000-unit ordinary noncombat movement fixture (selected 625, moving 9,993, far overview, requested 1x speed), M4 Pro full-screen 1920x1080 render and drawable, VSync OFF, Retina OFF, four same-binary OFF/ON/ON/OFF runs using the previously cumulative experimental profile measured 20.429 to 24.690 actual displayed FPS (+20.86%); GPU 23.439 to 22.624 ms, inter-frame GPU command gap 25.921 to 17.659 ms (not whole-device idle), simulation progression 27.444 to 28.007 ticks/s (30 is requested full speed). Selected stationary 51.001 to 52.346 FPS aggregate, mixed pairs. Separate M1 Ultra locked-windowed diagnostic measured ordinary moving decal preparation CPU 3.744 to 0.922 ms; renderer submission throughput 16.971 to 20.200/s, not display FPS. This is the incremental journal comparison with prior experiment options held constant, not a .94 default versus .95 default comparison.
+
+Independent actual CPU and same-buffer GPU byte checks passed, plus 2,500 synthetic historical generations and sanitizers. Whole-application temporal pixel parity, 2k/5k, rare custom Lua/save/load paths, multiplayer/desync and all other devices/displays are not certified. Sync version unchanged, not proof of multiplayer compatibility. No universal FPS guarantee. Use v1.12.94 for rollback. Ad hoc signed, not notarized.

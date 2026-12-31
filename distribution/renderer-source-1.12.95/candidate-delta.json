@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Metal4PostprocessNative.mm",
+    "reference": 590,
+    "sourceSHA": "b67735a37ef8ee44923b1bdb8d5d40db3bce2657d7557b5e49b05d508d980e31",
+    "objectSHA": "f4b2b62b616921da173771d3541892463e8d0ea15e9abe368d66719425408c46"
+  },
+  {
+    "name": "Metal4WorldEnvironment.mm",
+    "reference": 574,
+    "sourceSHA": "fe18cc28289a0eab6b2bd6fc13286245e7e5c3829ee1a28e7d53dd7d68b8b651",
+    "objectSHA": "e8c7225c9dcfd9b2a1b2d8e0587da074d410522bdb7b1afef1c2cf60da967138"
+  },
+  {
+    "name": "Metal4Bloom.mm",
+    "reference": 574,
+    "sourceSHA": "46ee9b8700914108ffff64472f5ebb59425d09c5fc57fb8a4c9e141d2f9c9d36",
+    "objectSHA": "f81f2f374dd1455486c9292693182ee0b603abb35a7c79998f1fc1550cd23ab1"
+  },
+  {
+    "name": "Metal4SSAO.mm",
+    "reference": 574,
+    "sourceSHA": "684ed908977fec5f7db55654a7310b0f3821d1bf40dd984b5cb82d6a97810c7a",
+    "objectSHA": "991d9063147e9cdbfcc3d2150422a6b8d587f5095eec5199aee1eb7c28f25710"
+  },
+  {
+    "name": "NativeUIRecorder.cpp",
+    "reference": 432,
+    "sourceSHA": "4d1248ebd17feed1cb95e8b1893c535b70a5d39a9cb9bb1f334930da0f8521d7",
+    "objectSHA": "04d11867c9a7d591bca8a93414e40a4335441785f1accffd76e2d477516448b1"
+  },
+  {
+    "name": "NativeGroundDecalCapture.cpp",
+    "reference": 543,
+    "sourceSHA": "5ba11ae8ebfd9ce3ed7d1609e837b7cc394dff5eefc210783dd2b66e754519cb",
+    "objectSHA": "638670bb51471a0bc0f48e1f1ab10bc8952374add8b812d13497be642076a564"
+  },
+  {
+    "name": "GroundDecalHandler.cpp",
+    "reference": 110,
+    "sourceSHA": "0ba82ee94927430759edcdeaca3f3bfe6a189e72839e094372d5cbb02af93eb4",
+    "objectSHA": "545c83887f3bd8bd095e2caabe398e9c21742ba9b4d31ec13820b6975d05a616"
+  }
+]
