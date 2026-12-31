@@ -29,9 +29,9 @@ Allow at least 10 GB of free disk space and a stable internet connection. On fir
 
 The app is ad-hoc signed, not notarized. If macOS blocks the first launch, use Privacy & Security to approve this app. Automatic Retina is off by default. The v1.12.2 package passed startup smoke tests on three maps on Mac Studio. The experimental sharp UI and unit-stat panel changes are not included.
 
-## 1.12.94 renderer update
+## Historical 1.12.94 renderer update
 
-The [current release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.94) adds guarded ARM64 graphics preparation, resource reuse and conservative native graphics scheduling. The existing qualified automatic profile enables 17 additional options; the Grass argument-table reuse option remains OFF by default. A matched windowed native-renderer comparison reduced mean GPU time from 16.23118 to 16.15080 ms (−0.495%, both pairs improving); screen-presented FPS and full-screen visual parity were not measured in this final comparison. There is no universal frame-rate or multiplayer/synchronization certification. See the [release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.94), [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.94/distribution/renderer-source-1.12.94/README.md) and the previous [1.12.93 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93) for complete rollback.
+The [1.12.94 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.94) adds guarded ARM64 graphics preparation, resource reuse and conservative native graphics scheduling. The existing qualified automatic profile enables 17 additional options; the Grass argument-table reuse option remains OFF by default. A matched windowed native-renderer comparison reduced mean GPU time from 16.23118 to 16.15080 ms (−0.495%, both pairs improving); screen-presented FPS and full-screen visual parity were not measured in this final comparison. There is no universal frame-rate or multiplayer/synchronization certification. See the [release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.94), [source reconstruction guide](https://github.com/yeojuny/BAR-Metal4/blob/v1.12.94/distribution/renderer-source-1.12.94/README.md) and the previous [1.12.93 release](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93) for complete rollback.
 
 ## 1.12.93 renderer update
 
@@ -75,6 +75,9 @@ Whole applications differ in engine/sync version and long-movement trajectory; t
 
 ## Test releases and source
 
+- [v1.12.96 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.96): current experimental single-player release, qualified automatic configuration and conservative fallback.
+- [v1.12.95 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.95): exact rollback and the historical explicit experimental profile.
+
 - [v1.12.94 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.94): guarded graphics preparation and scheduling updates; final matched windowed GPU validation only.
 
 - [v1.12.93 release notes and source archive](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.93): five cumulative graphics resource improvements.
@@ -106,9 +109,9 @@ This is not an official Beyond All Reason release. The underlying engine, game, 
 
 ### Optional 1.12.95 experimental profile
 
-Default Auto retains 1.12.94 hardware gating. On Apple M1 Ultra or M4 Pro, see [1.12.95 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.95) for the explicit `experimental95` launcher command, measured scope and rollback. No full-screen visual parity or multiplayer certification is implied.
+In 1.12.95, default Auto retains 1.12.94 hardware gating. On Apple M1 Ultra or M4 Pro, see [1.12.95 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.95) for the explicit `experimental95` launcher command, measured scope and rollback. No full-screen visual parity or multiplayer certification is implied.
 
 
 ### Qualified 1.12.96 profile
 
-The generic high profile is enabled automatically on the tested M1 Ultra and M4 Pro model/OS configurations. See [1.12.96 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.96) for exact scope, incremental measurements, conservative off mode and rollback. No full-application pixel or multiplayer certification is implied.
+The generic high profile is enabled automatically on the tested M1 Ultra (Mac13,2) and M4 Pro (Mac16,8) configurations on OS build 26D5036l. Other configurations retain conservative Auto; explicit Off remains available. See [1.12.96 release notes](https://github.com/yeojuny/BAR-Metal4/releases/tag/v1.12.96) for exact scope, incremental measurements, conservative off mode and rollback. No full-application pixel or multiplayer certification is implied.
